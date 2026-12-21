@@ -7,7 +7,18 @@
     "dev:platform": "pnpm --filter @proofpass/platform dev",
     "dev:issuer": "pnpm --filter @proofpass/issuer dev",
     "build": "pnpm --recursive --if-present build",
-    "lint": "pnpm --recursive --if-present lint",
-    "typecheck": "pnpm --recursive --if-present typecheck"
+    "lint": "pnpm -r --if-present lint",
+    "typecheck": "pnpm -r --if-present typecheck",
+    "dev": "pnpm -r --parallel dev",
+    "test": "pnpm -r --if-present test",
+    "test:frontend": "node --test tests/*.test.ts"
+  },
+  "devDependencies": {
+    "tsx": "^4.19.0",
+    "prettier": "^3.5.0",
+    "eslint": "^9.28.0",
+    "typescript": "^5.8.3",
+    "@eslint/eslintrc": "^3.3.1",
+    "eslint-config-next": "^15.3.3"
   }
 }

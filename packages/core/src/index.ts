@@ -1,1 +1,11 @@
-export {};
+export * from './vct';
+export * from './outcome';
+export * from './api/errors';
+export * from './api/common';
+export * from './api/passphrase';
+export { COMMON_PASSWORDS } from './api/common-passwords';
+export * as issuerApi from './api/issuer';
+export * as platformApi from './api/platform';
+export * from './policy/types';
+export * from './policy/validate';
+export * from './policy/seeds';

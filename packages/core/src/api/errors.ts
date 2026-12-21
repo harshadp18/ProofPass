@@ -1,0 +1,115 @@
+import { z } from 'zod';
+
+/** Network error codes (SPEC §8.3). */
+export const ERROR_CODES = [
+  'VALIDATION_FAILED',
+  'UNAUTHENTICATED',
+  'INVALID_CREDENTIALS',
+  'FORBIDDEN',
+  'ORIGIN_NOT_ALLOWED',
+  'NOT_FOUND',
+  'ALREADY_EXISTS',
+  'ALREADY_REDEEMED',
+  'REQUEST_ALREADY_USED',
+  'REQUEST_BUSY',
+  'REQUEST_ATTEMPTS_EXHAUSTED',
+  'REQUEST_EXPIRED',
+  'OFFER_EXPIRED',
+  'PAYLOAD_TOO_LARGE',
+  'UNSUPPORTED_MEDIA_TYPE',
+  'LOCKED',
+  'RATE_LIMITED',
+  'INTERNAL',
+  'UPSTREAM_UNAVAILABLE',
+  'CHAIN_UNAVAILABLE',
+  'CHAIN_TX_REVERTED',
+  'BAD_OFFER_CODE',
+  'BAD_CLAIM_CODE',
+  'BAD_PROOF',
+  'BAD_MAILBOX',
+  'NO_CURRENT_KEY',
+  'MEMBER_NOT_ACTIVE',
+  'NO_DEGREE',
+  'VCT_NOT_ALLOWED',
+  'WALLET_NOT_LINKED',
+  'API_KEY_LIMIT',
+  'INVALID_TRANSITION',
+  'ISSUER_METADATA_UNAVAILABLE',
+  'BAD_METADATA',
+  'DOMAIN_CHALLENGE_NOT_FOUND',
+  'POLICY_NOT_FOUND',
+  'POLICY_VIOLATION',
+  'VERIFIER_NOT_ACTIVE',
+] as const;
+export type ErrorCode = (typeof ERROR_CODES)[number];
+export const ErrorCodeSchema = z.enum(ERROR_CODES);
+
+/** Wallet-local codes, never sent over the network. */
+export const WALLET_ERROR_CODES = [
+  'WRONG_PASSPHRASE',
+  'VAULT_LOCKED',
+  'DISCLOSURE_NOT_AVAILABLE',
+  'IDB_UNAVAILABLE',
+  'LINK_NOT_ALLOWED',
+  'NO_QR_IN_IMAGE',
+  'IMAGE_TOO_LARGE',
+] as const;
+export type WalletErrorCode = (typeof WALLET_ERROR_CODES)[number];
+
+/** Server-internal safeFetch codes (§4.6); mapped before leaving the server. */
+export const SAFE_FETCH_CODES = [
+  'SAFE_FETCH_BLOCKED',
+  'SAFE_FETCH_REDIRECT',
+  'SAFE_FETCH_TOO_LARGE',
+  'SAFE_FETCH_BAD_TYPE',
+  'SAFE_FETCH_UNAVAILABLE',
+] as const;
+export type SafeFetchCode = (typeof SAFE_FETCH_CODES)[number];
+
+/** HTTP status per code (SPEC §4.2 and the per-endpoint tables of §8). */
+export const ERROR_HTTP_STATUS: Record<ErrorCode, number> = {
+  VALIDATION_FAILED: 400,
+  BAD_PROOF: 400,
+  BAD_METADATA: 400,
+  POLICY_VIOLATION: 400,
+  UNAUTHENTICATED: 401,
+  INVALID_CREDENTIALS: 401,
+  BAD_OFFER_CODE: 401,
+  BAD_CLAIM_CODE: 401,
+  BAD_MAILBOX: 401,
+  FORBIDDEN: 403,
+  ORIGIN_NOT_ALLOWED: 403,
+  VERIFIER_NOT_ACTIVE: 403,
+  NOT_FOUND: 404,
+  POLICY_NOT_FOUND: 404,
+  ALREADY_EXISTS: 409,
+  ALREADY_REDEEMED: 409,
+  REQUEST_ALREADY_USED: 409,
+  REQUEST_BUSY: 409,
+  REQUEST_ATTEMPTS_EXHAUSTED: 409,
+  NO_CURRENT_KEY: 409,
+  MEMBER_NOT_ACTIVE: 409,
+  NO_DEGREE: 409,
+  VCT_NOT_ALLOWED: 409,
+  WALLET_NOT_LINKED: 409,
+  API_KEY_LIMIT: 409,
+  INVALID_TRANSITION: 409,
+  REQUEST_EXPIRED: 410,
+  OFFER_EXPIRED: 410,
+  PAYLOAD_TOO_LARGE: 413,
+  UNSUPPORTED_MEDIA_TYPE: 415,
+  DOMAIN_CHALLENGE_NOT_FOUND: 422,
+  LOCKED: 423,
+  RATE_LIMITED: 429,
+  INTERNAL: 500,
+  UPSTREAM_UNAVAILABLE: 502,
+  CHAIN_UNAVAILABLE: 502,
+  CHAIN_TX_REVERTED: 502,
+  ISSUER_METADATA_UNAVAILABLE: 502,
+};
+
+/** Error envelope of every non-2xx JSON response (§4.2). */
+export const ErrorEnvelopeSchema = z.object({
+  error: z.object({ code: ErrorCodeSchema, message: z.string() }),
+});
+export type ErrorEnvelope = z.infer<typeof ErrorEnvelopeSchema>;
