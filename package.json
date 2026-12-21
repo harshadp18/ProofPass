@@ -1,0 +1,13 @@
+{
+  "name": "proofpass",
+  "version": "0.1.0",
+  "private": true,
+  "packageManager": "pnpm@10.34.10",
+  "scripts": {
+    "dev:platform": "pnpm --filter @proofpass/platform dev",
+    "dev:issuer": "pnpm --filter @proofpass/issuer dev",
+    "build": "pnpm --recursive --if-present build",
+    "lint": "pnpm --recursive --if-present lint",
+    "typecheck": "pnpm --recursive --if-present typecheck"
+  }
+}

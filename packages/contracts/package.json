@@ -1,0 +1,17 @@
+{
+  "name": "@proofpass/contracts",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {"build": "hardhat build",
+  "test": "hardhat test",
+  "deploy:baseSepolia": "hardhat ignition deploy ignition/modules/IssuerRegistry.ts --network baseSepolia",
+  "verify:baseSepolia": "tsx scripts/verify.ts",
+  "export-abi": "tsx scripts/export-abi.ts"},
+  "devDependencies": {
+    "@nomicfoundation/hardhat-toolbox-viem": "5.0.7",
+    "@openzeppelin/contracts": "5.6.1",
+    "hardhat": "3.25.0",
+    "solc": "0.8.28"
+  }
+}
