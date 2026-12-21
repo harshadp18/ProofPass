@@ -1,5 +1,8 @@
 export * from './vct';
 export * from './outcome';
+export * from './encoding';
+export * from './hash';
+export * from './keys';
 export * from './api/errors';
 export * from './api/common';
 export * from './api/passphrase';
@@ -9,3 +12,16 @@ export * as platformApi from './api/platform';
 export * from './policy/types';
 export * from './policy/validate';
 export * from './policy/seeds';
+export * from './policy/canonical';
+export * from './sdjwt/errors';
+export * from './sdjwt/disclosure';
+export * from './sdjwt/parse';
+export * from './sdjwt/issue';
+export * from './sdjwt/present';
+export * from './sdjwt/verify';
+export * from './status/constants';
+export * from './status/bits';
+export * from './proof/pop';
+export * from './chain/ids';
+export { ISSUER_REGISTRY_ABI } from './chain/abi';
+// Node-only: '@proofpass/core/status/token'

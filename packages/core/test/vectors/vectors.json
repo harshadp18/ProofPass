@@ -1,0 +1,421 @@
+{
+  "description": "ProofPass SD-JWT VC test vectors (SPEC §5.12). Status of every credential is 0 (VALID). TEST KEYS ONLY.",
+  "generatedAt": "2026-12-21T20:13:26.496Z",
+  "issuer": {
+    "iss": "https://college.example",
+    "kid": "OHTyfiWRL44-ig-ZGqeT2woyL7uIBQWPIBVD6DdSXHQ",
+    "publicJwk": {
+      "kty": "EC",
+      "crv": "P-256",
+      "x": "KcGSQsjpSv0xDxOSoc4Pv_g8JzbEnzEE6ZNj_04IkEc",
+      "y": "GxgTFWTNVnc8cSYFXMrlhuMGZZkNeE5pF1BAJmJrojo"
+    }
+  },
+  "holderPublicJwk": {
+    "kty": "EC",
+    "crv": "P-256",
+    "x": "LyuS7bIpF-jjI5pDttqA7GWyrze8B3oQl3vuTia1B14",
+    "y": "c-unYHwW69S2-4M6bTvQjAplureuJjkfgzAY9_fjpGk"
+  },
+  "credentials": {
+    "urn:proofpass:vct:student-enrolment:v1": "eyJhbGciOiJFUzI1NiIsInR5cCI6ImRjK3NkLWp3dCIsImtpZCI6Ik9IVHlmaVdSTDQ0LWlnLVpHcWVUMndveUw3dUlCUVdQSUJWRDZEZFNYSFEifQ.eyJpc3MiOiJodHRwczovL2NvbGxlZ2UuZXhhbXBsZSIsImlhdCI6MTc2NjM2MTYwMCwibmJmIjoxNzY2MzYxNjAwLCJleHAiOjE3ODE5MTM2MDAsInZjdCI6InVybjpwcm9vZnBhc3M6dmN0OnN0dWRlbnQtZW5yb2xtZW50OnYxIiwiY25mIjp7Imp3ayI6eyJrdHkiOiJFQyIsImNydiI6IlAtMjU2IiwieCI6Ikx5dVM3YklwRi1qakk1cER0dHFBN0dXeXJ6ZThCM29RbDN2dVRpYTFCMTQiLCJ5IjoiYy11bllId1c2OVMyLTRNNmJUdlFqQXBsdXJldUpqa2ZnekFZOV9manBHayJ9fSwic3RhdHVzIjp7InN0YXR1c19saXN0Ijp7ImlkeCI6NywidXJpIjoiaHR0cHM6Ly9jb2xsZWdlLmV4YW1wbGUvc3RhdHVzLzBiNmMwZDFlLTdkOGUtNGYxYS05YTZiLTJmM2M0ZDVlNmY3MCJ9fSwiX3NkIjpbIjJTZHBQa2lpR1dEaHlkNVdnaXNkamJxVE44QzFObHVGNGtuN0hRYU9ZelEiLCJMR3FiVTd1UmRCcEFJV0RlM1dGNUJ4RXFrcFljSU9kZENpVElxUFJnZ0s4IiwiUThLZ0hzYmFEcXB0bU84ODNCVFVGZmtTU2xOWGl1UDRoNGJaN0pFS0xrNCIsIl84Q0xCZ2ZrWXFWNWxkRGhpaVUyT0MxSlF4TDZUUE8wcFlWZ0kwbnZMU1EiLCJmendSTWZFcmdKOUtqZVYyQnlOYnRDb1dlQ1RrOXlQdmszTC1zeGhNX3g4IiwiZ2htRUJRUWwwc2hkVERLRGI0TU1ELVhfS0ZpeVFqOVdIc0xyd2lyZktqTSIsIm96NVJ5b2l2cFpJeERpeFh0cnY2MjEzZkFrWVNDTVBGSWx2MkRMS2dQMzAiLCJxRUNVa1c5ZFpYUFotbDhwS2xhZzBjWkk5cVcydVowN2s5M3FWSHJEeGJrIl0sIl9zZF9hbGciOiJzaGEtMjU2In0.LtUWDAaoay2GJYUYDI6iiEVQtnxLBUT_rXJHvMr2t92xPfFR1h9ONMiDiKk8CdAyuiON2y1XY88jIzXJ_HZqdA~WyJtVlZfTGY0Snp6eXhyS1U0U0hGOGV3IiwiY3VycmVudFN0dWRlbnQiLHRydWVd~WyJEd28tMGpUSW5fSmpiY21jYlZBSHJBIiwiaW5zdGl0dXRpb25OYW1lIiwiRGVtbyBDb2xsZWdlIG9mIEVuZ2luZWVyaW5nIl0~WyJmWWhrZnQ1bEVfWWM3alNLelZJSFhnIiwicHJvZ3JhbW1lIiwiQi5UZWNoIENvbXB1dGVyIFNjaWVuY2UiXQ~WyI3UWtaMDdzZVNDS2FYVE1SRUZ5RzBBIiwiYWNhZGVtaWNZZWFyIiwiMjAyNS0yNiJd~WyJvdlYzUDA0TFlQZkRpUWNZZmRlcXNnIiwiYWdlT3ZlcjE4Iix0cnVlXQ~WyJFNHFranRtTmdLQlpaV0hLM3JxUXdRIiwiYWdlT3ZlcjIxIixmYWxzZV0~",
+    "urn:proofpass:vct:semester-result:v1": "eyJhbGciOiJFUzI1NiIsInR5cCI6ImRjK3NkLWp3dCIsImtpZCI6Ik9IVHlmaVdSTDQ0LWlnLVpHcWVUMndveUw3dUlCUVdQSUJWRDZEZFNYSFEifQ.eyJpc3MiOiJodHRwczovL2NvbGxlZ2UuZXhhbXBsZSIsImlhdCI6MTc2NjM2MTYwMCwibmJmIjoxNzY2MzYxNjAwLCJleHAiOjE3OTc4OTc2MDAsInZjdCI6InVybjpwcm9vZnBhc3M6dmN0OnNlbWVzdGVyLXJlc3VsdDp2MSIsImNuZiI6eyJqd2siOnsia3R5IjoiRUMiLCJjcnYiOiJQLTI1NiIsIngiOiJMeXVTN2JJcEYtampJNXBEdHRxQTdHV3lyemU4QjNvUWwzdnVUaWExQjE0IiwieSI6ImMtdW5ZSHdXNjlTMi00TTZiVHZRakFwbHVyZXVKamtmZ3pBWTlfZmpwR2sifX0sInN0YXR1cyI6eyJzdGF0dXNfbGlzdCI6eyJpZHgiOjcsInVyaSI6Imh0dHBzOi8vY29sbGVnZS5leGFtcGxlL3N0YXR1cy8wYjZjMGQxZS03ZDhlLTRmMWEtOWE2Yi0yZjNjNGQ1ZTZmNzAifX0sIl9zZCI6WyI0V3RIbHFJMHJ3dmFpZVlibmxXd0hOYWxYNmlTM0RBNXhnV2JrTE81V1ZjIiwiQTNRZ3p2MXVvWWd6SFVJOXhyenRteUxfQ090MU5KSFNKU1A5N3lNZVhpcyIsIkFYLXFYekxjZ0NocXZPQm5RQy1nOWcwQUNZQk04allVTmo4YXk4THZadzAiLCJUdnBVcmtteW1Ma0p4OEdEREMyTXJRblZYMVBSZThsdEVmS2FUa0tHOVh3IiwiYU1INGg4eWRmck03NXBCSVlSTVpXTU9qNW93dGVsS0NIS0Z0Rmd1MGNTVSIsInlITlk2TnAtOFYyQWNleEZKU0dQMThYODNDanY5Y3FxZFZfUkVkbENtLVUiLCJ5dDFLdXV6dVRtZlJnZmVQZW9NVnBiR01YZTFmbnNONzg1V283c3V0dHpBIl0sIl9zZF9hbGciOiJzaGEtMjU2In0.i88XCEHbq3_n4gmpKpK99ErKH_-3KZuI1C71kMiHX92rI3jjGBUbMU_DTW7D62qdJnHHVM0JqsQHf4i_AoYKVg~WyJOLVRPWkgtNmhGb0YwMmVrUDBLZ3VRIiwicmVzdWx0IiwiUEFTUyJd~WyIwd1d4VkVPZ2xoX0VKTnhOOWdjd0ZRIiwic2dwYSIsOC40Ml0~WyJUZzlnLUZiU1cwNTBOMDhFMGV1alJRIiwic2VtZXN0ZXIiLDNd~WyJjYzlOeVViUk52WEVwcTUtWEpLUElRIiwicHJvZ3JhbW1lIiwiQi5UZWNoIENvbXB1dGVyIFNjaWVuY2UiXQ~WyJQRjdfajR5LTdXUG41dk9fZ2hQNjNnIiwiYWNhZGVtaWNZZWFyIiwiMjAyNS0yNiJd~",
+    "urn:proofpass:vct:degree:v1": "eyJhbGciOiJFUzI1NiIsInR5cCI6ImRjK3NkLWp3dCIsImtpZCI6Ik9IVHlmaVdSTDQ0LWlnLVpHcWVUMndveUw3dUlCUVdQSUJWRDZEZFNYSFEifQ.eyJpc3MiOiJodHRwczovL2NvbGxlZ2UuZXhhbXBsZSIsImlhdCI6MTc2NjM2MTYwMCwibmJmIjoxNzY2MzYxNjAwLCJleHAiOjIwODE3MjE2MDAsInZjdCI6InVybjpwcm9vZnBhc3M6dmN0OmRlZ3JlZTp2MSIsImNuZiI6eyJqd2siOnsia3R5IjoiRUMiLCJjcnYiOiJQLTI1NiIsIngiOiJMeXVTN2JJcEYtampJNXBEdHRxQTdHV3lyemU4QjNvUWwzdnVUaWExQjE0IiwieSI6ImMtdW5ZSHdXNjlTMi00TTZiVHZRakFwbHVyZXVKamtmZ3pBWTlfZmpwR2sifX0sInN0YXR1cyI6eyJzdGF0dXNfbGlzdCI6eyJpZHgiOjcsInVyaSI6Imh0dHBzOi8vY29sbGVnZS5leGFtcGxlL3N0YXR1cy8wYjZjMGQxZS03ZDhlLTRmMWEtOWE2Yi0yZjNjNGQ1ZTZmNzAifX0sIl9zZCI6WyJCbTEzZVdfaXdwRTNSV2Rzbm5COTNYbGRYZGpwdmNvWlc5VHdZYWtvTlo0IiwiRE1rNWVMRjNra25XS1o0MHJURU4yRVgwdjg2aUFKeDh6N2JIRjhoSGRvUSIsIk9hdHVVVXhhZGZyeVlUbXRKd0pwc1ZlUTlVS2tibFFtbjdWQUh2dnNqaWMiLCJhcFRiTGlFV1Z4OW1mQlhJb3pVTi1YM180aC13cjdIbkUyZzN3dDZnRVZ3IiwiaWVyVmVza3ctOVpKc3lzWG14S0JfYjJ4U1pGUElIQldDZ0htV1o3MjRYbyIsInJnTjJrWEZXN1BIYnNINUdfLWhEeVF4YUhmZ0NYR1h1V3NrdDA1Y3ZxZG8iXSwiX3NkX2FsZyI6InNoYS0yNTYifQ.DguP5NL29JxveF1aTJmYrwV-yT2YE5vU8leZiR4Nt-UUxkm2-xKrJ47NBYHeE4x1VZBKCJpdF6MTSSwFMVVGKA~WyJxLUxqa2tIenlEWE1FMWhmMVBqUnN3IiwiZGVncmVlQXdhcmRlZCIsdHJ1ZV0~WyIwR0E0a3VwZnNqc3FKckRGT2piMmZ3IiwiZGVncmVlTmFtZSIsIkIuVGVjaCJd~WyJiSVptRnVaMHVGel9yUzlnUjN1dFlBIiwiaW5zdGl0dXRpb25OYW1lIiwiRGVtbyBDb2xsZWdlIG9mIEVuZ2luZWVyaW5nIl0~WyJQQzM1OEdCWm5HM0kxbDhfdDRmdFZRIiwiZ3JhZHVhdGlvblllYXIiLDIwMjZd~",
+    "urn:proofpass:vct:employment:v1": "eyJhbGciOiJFUzI1NiIsInR5cCI6ImRjK3NkLWp3dCIsImtpZCI6Ik9IVHlmaVdSTDQ0LWlnLVpHcWVUMndveUw3dUlCUVdQSUJWRDZEZFNYSFEifQ.eyJpc3MiOiJodHRwczovL2NvbGxlZ2UuZXhhbXBsZSIsImlhdCI6MTc2NjM2MTYwMCwibmJmIjoxNzY2MzYxNjAwLCJleHAiOjE3OTc4OTc2MDAsInZjdCI6InVybjpwcm9vZnBhc3M6dmN0OmVtcGxveW1lbnQ6djEiLCJjbmYiOnsiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiTHl1UzdiSXBGLWpqSTVwRHR0cUE3R1d5cnplOEIzb1FsM3Z1VGlhMUIxNCIsInkiOiJjLXVuWUh3VzY5UzItNE02YlR2UWpBcGx1cmV1SmprZmd6QVk5X2ZqcEdrIn19LCJzdGF0dXMiOnsic3RhdHVzX2xpc3QiOnsiaWR4Ijo3LCJ1cmkiOiJodHRwczovL2NvbGxlZ2UuZXhhbXBsZS9zdGF0dXMvMGI2YzBkMWUtN2Q4ZS00ZjFhLTlhNmItMmYzYzRkNWU2ZjcwIn19LCJfc2QiOlsiQjQxYTlYckNBQk01NUEzaXltWEEtSHdYWHFRTHNkdDNzdjlteGtvSW5WdyIsIkRTdUVmQm83ZVpTVVhLM0hqQkxQSmFPYnRCNE5mOW1hT0xycGozQjFmYlkiLCJHNE5nQkNWMkdXajJLM2hWSDhFTmZYcHUzMTJCNmZtLVNkM2k4UTJ5VVpRIiwiR0RxYUV4WkRMNXlwenpLUi1qc085QzJ4Vmg2a3RqREtYUTI0VmZLUHZuNCIsIl9XY2JwVWxEWlg3X3N3XzRqQTRLOUdHNGE2Si05d3huNkRIelliX1k5RWciLCJmTjl5QlJONlkzMHpSSHNQeWN5VW5RYm1Kb3RkUV8xcTZDOGE4Z0JFQVVzIiwiZ01MT0RwQWs3NFItMVRlSmFubl9XZkRYTktIejE3RndaN3h1ZF9LTU9MbyIsImpfTno3RHo3dzNFQlVXSkxiMlE5OXF6enplSWlFSjNKT2UtcmFzbS04ajgiLCJwZGJQa0xtUWx2UXZyUmY5MnA2LVNBbFpiT0JWNjcwM1F5RThzN2RWTktNIl0sIl9zZF9hbGciOiJzaGEtMjU2In0.pf_pC7x76Z454OWXH8pWPCKKtgI7Xp-3LoytTvt_YDG2KQHp5PFGeWtyK6Ak2Fzcoy7PXQ-khtb0fYIDNVQX2Q~WyJoSW9xZ1NEY3R4UEtIblI2U2h4V3VRIiwiY3VycmVudEVtcGxveWVlIix0cnVlXQ~WyJmem9EZlFweDVUcnVIN2FLdUFSaTN3IiwiZW1wbG95ZXJOYW1lIiwiRGVtbyBDb3JwIFRlY2hub2xvZ2llcyJd~WyJHbEZhbnpzTGdyU05xalJnMXlfbExRIiwicm9sZSIsIkVuZ2luZWVyIl0~WyJkRXNVOVdvemhvTUVTMk1ZaS0yU0FnIiwiZGVwYXJ0bWVudCIsIlBsYXRmb3JtIl0~WyIySGFlY1ViWUpnZ0FlMFFKbjhXMW1nIiwiZW1wbG95ZWRTaW5jZSIsIjIwMjQtMDciXQ~WyIwX3hSdkozbVc4ZUVTclhOb25vOXhRIiwiYWdlT3ZlcjE4Iix0cnVlXQ~WyJjYUxEX1VkeFJyaVM2WVh1NllzSF9nIiwiYWdlT3ZlcjIxIix0cnVlXQ~",
+    "urn:proofpass:vct:membership:v1": "eyJhbGciOiJFUzI1NiIsInR5cCI6ImRjK3NkLWp3dCIsImtpZCI6Ik9IVHlmaVdSTDQ0LWlnLVpHcWVUMndveUw3dUlCUVdQSUJWRDZEZFNYSFEifQ.eyJpc3MiOiJodHRwczovL2NvbGxlZ2UuZXhhbXBsZSIsImlhdCI6MTc2NjM2MTYwMCwibmJmIjoxNzY2MzYxNjAwLCJleHAiOjE3OTc4OTc2MDAsInZjdCI6InVybjpwcm9vZnBhc3M6dmN0Om1lbWJlcnNoaXA6djEiLCJjbmYiOnsiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiTHl1UzdiSXBGLWpqSTVwRHR0cUE3R1d5cnplOEIzb1FsM3Z1VGlhMUIxNCIsInkiOiJjLXVuWUh3VzY5UzItNE02YlR2UWpBcGx1cmV1SmprZmd6QVk5X2ZqcEdrIn19LCJzdGF0dXMiOnsic3RhdHVzX2xpc3QiOnsiaWR4Ijo3LCJ1cmkiOiJodHRwczovL2NvbGxlZ2UuZXhhbXBsZS9zdGF0dXMvMGI2YzBkMWUtN2Q4ZS00ZjFhLTlhNmItMmYzYzRkNWU2ZjcwIn19LCJfc2QiOlsiRDBxbm42Rnk4T0NIcTNTQnpZRjdWd3dGb0RxOW5UOFl5ekdLemxDRGVrRSIsIkpvYlZCeFBkaVctczQ0UktGeGhpSE8xcGM5bGItWUlGMmV1UHBRX0IzVm8iLCJXU1RUMEFWTmNyRUxPN29uMUZnQjlGb0hnd01RTEppWVJrR0NzRS1fVElVIiwiWENYTTRnOUNrVk85cXRMS3ZHcHlOM2JNZlJiSUw3NndvMlpORXR6SFhzUSIsImJoUzFQUmNpZWJMajJ4Wk5PazZyWDVJVkE3NzhxcWs0NnhielN0TmEwVnciLCJmNk4xcURtd3FFWGJ4bTBGYnFJcThlZzhERTdSUzduYjQ2MGlhOHBlWXNVIiwicW5WbXFzZ1ByU3FQS2tqTFZEdGU1c3BwNmNEa1JGYVdJNUNmdHUtbDFocyIsInhuNklQWmI1ZGp2SEZlRUN6d0lIc19OZVVtbzVQQjZFaEluWVZVZVJ0eUUiXSwiX3NkX2FsZyI6InNoYS0yNTYifQ.LzLSkRQKOPK93lQGsz544KmbouINdsHlHnf2jfNP21su6vNUBw5NUw7NWKgpCtr-xkJzT00iPvQ0h6O6tYazpA~WyJJZ0lxLWt0ajVmN1JPb2Y5QlVNUW1nIiwiYWN0aXZlTWVtYmVyIix0cnVlXQ~WyJaTl9Za3hzenE2QmFMbVlpRnZ5RTNRIiwiY29tbXVuaXR5TmFtZSIsIkRlbW8gQnVpbGRlcnMgQ2x1YiJd~WyJqUU1QWDZUODJRMHBIZE9qWGNwYmJRIiwibWVtYmVyc2hpcFRpZXIiLCJDb3JlIl0~WyJEeGNHRTc1M0cyWE43RWRZbmwtbkdRIiwibWVtYmVyU2luY2UiLCIyMDIzLTA5Il0~WyJnMkR2RlZNczV2YVZYekRBNmY1Q093IiwiYWdlT3ZlcjE4IixmYWxzZV0~WyJ6Y2J5VlJuYXp1dkxBeHgya0pObTlRIiwiYWdlT3ZlcjIxIixmYWxzZV0~"
+  },
+  "vectors": [
+    {
+      "name": "valid:student-discount",
+      "presentation": "eyJhbGciOiJFUzI1NiIsInR5cCI6ImRjK3NkLWp3dCIsImtpZCI6Ik9IVHlmaVdSTDQ0LWlnLVpHcWVUMndveUw3dUlCUVdQSUJWRDZEZFNYSFEifQ.eyJpc3MiOiJodHRwczovL2NvbGxlZ2UuZXhhbXBsZSIsImlhdCI6MTc2NjM2MTYwMCwibmJmIjoxNzY2MzYxNjAwLCJleHAiOjE3ODE5MTM2MDAsInZjdCI6InVybjpwcm9vZnBhc3M6dmN0OnN0dWRlbnQtZW5yb2xtZW50OnYxIiwiY25mIjp7Imp3ayI6eyJrdHkiOiJFQyIsImNydiI6IlAtMjU2IiwieCI6Ikx5dVM3YklwRi1qakk1cER0dHFBN0dXeXJ6ZThCM29RbDN2dVRpYTFCMTQiLCJ5IjoiYy11bllId1c2OVMyLTRNNmJUdlFqQXBsdXJldUpqa2ZnekFZOV9manBHayJ9fSwic3RhdHVzIjp7InN0YXR1c19saXN0Ijp7ImlkeCI6NywidXJpIjoiaHR0cHM6Ly9jb2xsZWdlLmV4YW1wbGUvc3RhdHVzLzBiNmMwZDFlLTdkOGUtNGYxYS05YTZiLTJmM2M0ZDVlNmY3MCJ9fSwiX3NkIjpbIjJTZHBQa2lpR1dEaHlkNVdnaXNkamJxVE44QzFObHVGNGtuN0hRYU9ZelEiLCJMR3FiVTd1UmRCcEFJV0RlM1dGNUJ4RXFrcFljSU9kZENpVElxUFJnZ0s4IiwiUThLZ0hzYmFEcXB0bU84ODNCVFVGZmtTU2xOWGl1UDRoNGJaN0pFS0xrNCIsIl84Q0xCZ2ZrWXFWNWxkRGhpaVUyT0MxSlF4TDZUUE8wcFlWZ0kwbnZMU1EiLCJmendSTWZFcmdKOUtqZVYyQnlOYnRDb1dlQ1RrOXlQdmszTC1zeGhNX3g4IiwiZ2htRUJRUWwwc2hkVERLRGI0TU1ELVhfS0ZpeVFqOVdIc0xyd2lyZktqTSIsIm96NVJ5b2l2cFpJeERpeFh0cnY2MjEzZkFrWVNDTVBGSWx2MkRMS2dQMzAiLCJxRUNVa1c5ZFpYUFotbDhwS2xhZzBjWkk5cVcydVowN2s5M3FWSHJEeGJrIl0sIl9zZF9hbGciOiJzaGEtMjU2In0.LtUWDAaoay2GJYUYDI6iiEVQtnxLBUT_rXJHvMr2t92xPfFR1h9ONMiDiKk8CdAyuiON2y1XY88jIzXJ_HZqdA~WyJtVlZfTGY0Snp6eXhyS1U0U0hGOGV3IiwiY3VycmVudFN0dWRlbnQiLHRydWVd~WyJEd28tMGpUSW5fSmpiY21jYlZBSHJBIiwiaW5zdGl0dXRpb25OYW1lIiwiRGVtbyBDb2xsZWdlIG9mIEVuZ2luZWVyaW5nIl0~eyJhbGciOiJFUzI1NiIsInR5cCI6ImtiK2p3dCJ9.eyJpYXQiOjE3NjY0MDAwMDAsImF1ZCI6Imh0dHBzOi8vcGxhdGZvcm0uZXhhbXBsZSIsIm5vbmNlIjoidmVjdG9ycy1ub25jZS14eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eCIsInNkX2hhc2giOiJ5ZGx2UXVfYzdFUHRha19SWl9zM2w5OS1RdWVUUmxjSW5QWDdkdUJJblRzIn0.CW6eAvRxELRoFBx3c_7NRH5QsAM9eK9zpP6fqUGvnbrZeROR0YNskYvKnzx8LKB73iYsIV1lYEAtCGxlcl1Syw",
+      "request": {
+        "audience": "https://platform.example",
+        "nonce": "vectors-nonce-xxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "vcts": ["urn:proofpass:vct:student-enrolment:v1"],
+        "requiredClaims": ["currentStudent"],
+        "optionalClaims": ["institutionName"]
+      },
+      "now": 1766400000,
+      "expected": {
+        "outcome": "VERIFIED",
+        "code": "OK"
+      }
+    },
+    {
+      "name": "valid:internship-eligibility",
+      "presentation": "eyJhbGciOiJFUzI1NiIsInR5cCI6ImRjK3NkLWp3dCIsImtpZCI6Ik9IVHlmaVdSTDQ0LWlnLVpHcWVUMndveUw3dUlCUVdQSUJWRDZEZFNYSFEifQ.eyJpc3MiOiJodHRwczovL2NvbGxlZ2UuZXhhbXBsZSIsImlhdCI6MTc2NjM2MTYwMCwibmJmIjoxNzY2MzYxNjAwLCJleHAiOjE3ODE5MTM2MDAsInZjdCI6InVybjpwcm9vZnBhc3M6dmN0OnN0dWRlbnQtZW5yb2xtZW50OnYxIiwiY25mIjp7Imp3ayI6eyJrdHkiOiJFQyIsImNydiI6IlAtMjU2IiwieCI6Ikx5dVM3YklwRi1qakk1cER0dHFBN0dXeXJ6ZThCM29RbDN2dVRpYTFCMTQiLCJ5IjoiYy11bllId1c2OVMyLTRNNmJUdlFqQXBsdXJldUpqa2ZnekFZOV9manBHayJ9fSwic3RhdHVzIjp7InN0YXR1c19saXN0Ijp7ImlkeCI6NywidXJpIjoiaHR0cHM6Ly9jb2xsZWdlLmV4YW1wbGUvc3RhdHVzLzBiNmMwZDFlLTdkOGUtNGYxYS05YTZiLTJmM2M0ZDVlNmY3MCJ9fSwiX3NkIjpbIjJTZHBQa2lpR1dEaHlkNVdnaXNkamJxVE44QzFObHVGNGtuN0hRYU9ZelEiLCJMR3FiVTd1UmRCcEFJV0RlM1dGNUJ4RXFrcFljSU9kZENpVElxUFJnZ0s4IiwiUThLZ0hzYmFEcXB0bU84ODNCVFVGZmtTU2xOWGl1UDRoNGJaN0pFS0xrNCIsIl84Q0xCZ2ZrWXFWNWxkRGhpaVUyT0MxSlF4TDZUUE8wcFlWZ0kwbnZMU1EiLCJmendSTWZFcmdKOUtqZVYyQnlOYnRDb1dlQ1RrOXlQdmszTC1zeGhNX3g4IiwiZ2htRUJRUWwwc2hkVERLRGI0TU1ELVhfS0ZpeVFqOVdIc0xyd2lyZktqTSIsIm96NVJ5b2l2cFpJeERpeFh0cnY2MjEzZkFrWVNDTVBGSWx2MkRMS2dQMzAiLCJxRUNVa1c5ZFpYUFotbDhwS2xhZzBjWkk5cVcydVowN2s5M3FWSHJEeGJrIl0sIl9zZF9hbGciOiJzaGEtMjU2In0.LtUWDAaoay2GJYUYDI6iiEVQtnxLBUT_rXJHvMr2t92xPfFR1h9ONMiDiKk8CdAyuiON2y1XY88jIzXJ_HZqdA~WyJtVlZfTGY0Snp6eXhyS1U0U0hGOGV3IiwiY3VycmVudFN0dWRlbnQiLHRydWVd~WyJEd28tMGpUSW5fSmpiY21jYlZBSHJBIiwiaW5zdGl0dXRpb25OYW1lIiwiRGVtbyBDb2xsZWdlIG9mIEVuZ2luZWVyaW5nIl0~WyJmWWhrZnQ1bEVfWWM3alNLelZJSFhnIiwicHJvZ3JhbW1lIiwiQi5UZWNoIENvbXB1dGVyIFNjaWVuY2UiXQ~eyJhbGciOiJFUzI1NiIsInR5cCI6ImtiK2p3dCJ9.eyJpYXQiOjE3NjY0MDAwMDAsImF1ZCI6Imh0dHBzOi8vcGxhdGZvcm0uZXhhbXBsZSIsIm5vbmNlIjoidmVjdG9ycy1ub25jZS14eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eCIsInNkX2hhc2giOiJMNER6TGVKSjhjUlBQY3BlNXJtZzlKYmtNUE5Wb3dqaTRiMHNESWJqeXZvIn0.LL8Q194tVhQ_1noAk8BcgtbQftZhf_0TjtSSyNBbCxGPb_LEqVAkLeyNoZfnQNgzsgjQOMcZbMnlXXcsoWWDpg",
+      "request": {
+        "audience": "https://platform.example",
+        "nonce": "vectors-nonce-xxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "vcts": ["urn:proofpass:vct:student-enrolment:v1"],
+        "requiredClaims": ["currentStudent"],
+        "optionalClaims": ["institutionName", "programme"]
+      },
+      "now": 1766400000,
+      "expected": {
+        "outcome": "VERIFIED",
+        "code": "OK"
+      }
+    },
+    {
+      "name": "valid:college-event",
+      "presentation": "eyJhbGciOiJFUzI1NiIsInR5cCI6ImRjK3NkLWp3dCIsImtpZCI6Ik9IVHlmaVdSTDQ0LWlnLVpHcWVUMndveUw3dUlCUVdQSUJWRDZEZFNYSFEifQ.eyJpc3MiOiJodHRwczovL2NvbGxlZ2UuZXhhbXBsZSIsImlhdCI6MTc2NjM2MTYwMCwibmJmIjoxNzY2MzYxNjAwLCJleHAiOjE3ODE5MTM2MDAsInZjdCI6InVybjpwcm9vZnBhc3M6dmN0OnN0dWRlbnQtZW5yb2xtZW50OnYxIiwiY25mIjp7Imp3ayI6eyJrdHkiOiJFQyIsImNydiI6IlAtMjU2IiwieCI6Ikx5dVM3YklwRi1qakk1cER0dHFBN0dXeXJ6ZThCM29RbDN2dVRpYTFCMTQiLCJ5IjoiYy11bllId1c2OVMyLTRNNmJUdlFqQXBsdXJldUpqa2ZnekFZOV9manBHayJ9fSwic3RhdHVzIjp7InN0YXR1c19saXN0Ijp7ImlkeCI6NywidXJpIjoiaHR0cHM6Ly9jb2xsZWdlLmV4YW1wbGUvc3RhdHVzLzBiNmMwZDFlLTdkOGUtNGYxYS05YTZiLTJmM2M0ZDVlNmY3MCJ9fSwiX3NkIjpbIjJTZHBQa2lpR1dEaHlkNVdnaXNkamJxVE44QzFObHVGNGtuN0hRYU9ZelEiLCJMR3FiVTd1UmRCcEFJV0RlM1dGNUJ4RXFrcFljSU9kZENpVElxUFJnZ0s4IiwiUThLZ0hzYmFEcXB0bU84ODNCVFVGZmtTU2xOWGl1UDRoNGJaN0pFS0xrNCIsIl84Q0xCZ2ZrWXFWNWxkRGhpaVUyT0MxSlF4TDZUUE8wcFlWZ0kwbnZMU1EiLCJmendSTWZFcmdKOUtqZVYyQnlOYnRDb1dlQ1RrOXlQdmszTC1zeGhNX3g4IiwiZ2htRUJRUWwwc2hkVERLRGI0TU1ELVhfS0ZpeVFqOVdIc0xyd2lyZktqTSIsIm96NVJ5b2l2cFpJeERpeFh0cnY2MjEzZkFrWVNDTVBGSWx2MkRMS2dQMzAiLCJxRUNVa1c5ZFpYUFotbDhwS2xhZzBjWkk5cVcydVowN2s5M3FWSHJEeGJrIl0sIl9zZF9hbGciOiJzaGEtMjU2In0.LtUWDAaoay2GJYUYDI6iiEVQtnxLBUT_rXJHvMr2t92xPfFR1h9ONMiDiKk8CdAyuiON2y1XY88jIzXJ_HZqdA~WyJtVlZfTGY0Snp6eXhyS1U0U0hGOGV3IiwiY3VycmVudFN0dWRlbnQiLHRydWVd~WyI3UWtaMDdzZVNDS2FYVE1SRUZ5RzBBIiwiYWNhZGVtaWNZZWFyIiwiMjAyNS0yNiJd~eyJhbGciOiJFUzI1NiIsInR5cCI6ImtiK2p3dCJ9.eyJpYXQiOjE3NjY0MDAwMDAsImF1ZCI6Imh0dHBzOi8vcGxhdGZvcm0uZXhhbXBsZSIsIm5vbmNlIjoidmVjdG9ycy1ub25jZS14eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eCIsInNkX2hhc2giOiJtYjJWRjVLZHRucDVEZjIyVnZNTF9JYlN3M0VyeXJpZ2gwbjNPa3gzNl80In0.HeLK_3ASBV_wGHMCehntdWhH3YgjiWGddJnSTiy91vL04_qJ8RtNqzVdr51zV-V5Z_8XBaqv-wY3JGAOnQ2u2Q",
+      "request": {
+        "audience": "https://platform.example",
+        "nonce": "vectors-nonce-xxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "vcts": ["urn:proofpass:vct:student-enrolment:v1"],
+        "requiredClaims": ["currentStudent"],
+        "optionalClaims": ["academicYear"]
+      },
+      "now": 1766400000,
+      "expected": {
+        "outcome": "VERIFIED",
+        "code": "OK"
+      }
+    },
+    {
+      "name": "valid:exam-pass-check",
+      "presentation": "eyJhbGciOiJFUzI1NiIsInR5cCI6ImRjK3NkLWp3dCIsImtpZCI6Ik9IVHlmaVdSTDQ0LWlnLVpHcWVUMndveUw3dUlCUVdQSUJWRDZEZFNYSFEifQ.eyJpc3MiOiJodHRwczovL2NvbGxlZ2UuZXhhbXBsZSIsImlhdCI6MTc2NjM2MTYwMCwibmJmIjoxNzY2MzYxNjAwLCJleHAiOjE3OTc4OTc2MDAsInZjdCI6InVybjpwcm9vZnBhc3M6dmN0OnNlbWVzdGVyLXJlc3VsdDp2MSIsImNuZiI6eyJqd2siOnsia3R5IjoiRUMiLCJjcnYiOiJQLTI1NiIsIngiOiJMeXVTN2JJcEYtampJNXBEdHRxQTdHV3lyemU4QjNvUWwzdnVUaWExQjE0IiwieSI6ImMtdW5ZSHdXNjlTMi00TTZiVHZRakFwbHVyZXVKamtmZ3pBWTlfZmpwR2sifX0sInN0YXR1cyI6eyJzdGF0dXNfbGlzdCI6eyJpZHgiOjcsInVyaSI6Imh0dHBzOi8vY29sbGVnZS5leGFtcGxlL3N0YXR1cy8wYjZjMGQxZS03ZDhlLTRmMWEtOWE2Yi0yZjNjNGQ1ZTZmNzAifX0sIl9zZCI6WyI0V3RIbHFJMHJ3dmFpZVlibmxXd0hOYWxYNmlTM0RBNXhnV2JrTE81V1ZjIiwiQTNRZ3p2MXVvWWd6SFVJOXhyenRteUxfQ090MU5KSFNKU1A5N3lNZVhpcyIsIkFYLXFYekxjZ0NocXZPQm5RQy1nOWcwQUNZQk04allVTmo4YXk4THZadzAiLCJUdnBVcmtteW1Ma0p4OEdEREMyTXJRblZYMVBSZThsdEVmS2FUa0tHOVh3IiwiYU1INGg4eWRmck03NXBCSVlSTVpXTU9qNW93dGVsS0NIS0Z0Rmd1MGNTVSIsInlITlk2TnAtOFYyQWNleEZKU0dQMThYODNDanY5Y3FxZFZfUkVkbENtLVUiLCJ5dDFLdXV6dVRtZlJnZmVQZW9NVnBiR01YZTFmbnNONzg1V283c3V0dHpBIl0sIl9zZF9hbGciOiJzaGEtMjU2In0.i88XCEHbq3_n4gmpKpK99ErKH_-3KZuI1C71kMiHX92rI3jjGBUbMU_DTW7D62qdJnHHVM0JqsQHf4i_AoYKVg~WyJOLVRPWkgtNmhGb0YwMmVrUDBLZ3VRIiwicmVzdWx0IiwiUEFTUyJd~WyJUZzlnLUZiU1cwNTBOMDhFMGV1alJRIiwic2VtZXN0ZXIiLDNd~WyJjYzlOeVViUk52WEVwcTUtWEpLUElRIiwicHJvZ3JhbW1lIiwiQi5UZWNoIENvbXB1dGVyIFNjaWVuY2UiXQ~eyJhbGciOiJFUzI1NiIsInR5cCI6ImtiK2p3dCJ9.eyJpYXQiOjE3NjY0MDAwMDAsImF1ZCI6Imh0dHBzOi8vcGxhdGZvcm0uZXhhbXBsZSIsIm5vbmNlIjoidmVjdG9ycy1ub25jZS14eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eCIsInNkX2hhc2giOiJXQkoyNE02NnI5T0w1UWFXZFNDd2NMN0tjX1M2TEU5bW5rdk9ld1FFY0ZnIn0.ziSAcsGkLRUQQebq0-mKr5IPMlFtKc6gJpLujcMhLra0LbUBrg9SDvAIoLoHzSb0trf02QfUAN7NSGr6U8LAeg",
+      "request": {
+        "audience": "https://platform.example",
+        "nonce": "vectors-nonce-xxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "vcts": ["urn:proofpass:vct:semester-result:v1"],
+        "requiredClaims": ["result"],
+        "optionalClaims": ["semester", "programme"]
+      },
+      "now": 1766400000,
+      "expected": {
+        "outcome": "VERIFIED",
+        "code": "OK"
+      }
+    },
+    {
+      "name": "valid:age-over-18",
+      "presentation": "eyJhbGciOiJFUzI1NiIsInR5cCI6ImRjK3NkLWp3dCIsImtpZCI6Ik9IVHlmaVdSTDQ0LWlnLVpHcWVUMndveUw3dUlCUVdQSUJWRDZEZFNYSFEifQ.eyJpc3MiOiJodHRwczovL2NvbGxlZ2UuZXhhbXBsZSIsImlhdCI6MTc2NjM2MTYwMCwibmJmIjoxNzY2MzYxNjAwLCJleHAiOjE3ODE5MTM2MDAsInZjdCI6InVybjpwcm9vZnBhc3M6dmN0OnN0dWRlbnQtZW5yb2xtZW50OnYxIiwiY25mIjp7Imp3ayI6eyJrdHkiOiJFQyIsImNydiI6IlAtMjU2IiwieCI6Ikx5dVM3YklwRi1qakk1cER0dHFBN0dXeXJ6ZThCM29RbDN2dVRpYTFCMTQiLCJ5IjoiYy11bllId1c2OVMyLTRNNmJUdlFqQXBsdXJldUpqa2ZnekFZOV9manBHayJ9fSwic3RhdHVzIjp7InN0YXR1c19saXN0Ijp7ImlkeCI6NywidXJpIjoiaHR0cHM6Ly9jb2xsZWdlLmV4YW1wbGUvc3RhdHVzLzBiNmMwZDFlLTdkOGUtNGYxYS05YTZiLTJmM2M0ZDVlNmY3MCJ9fSwiX3NkIjpbIjJTZHBQa2lpR1dEaHlkNVdnaXNkamJxVE44QzFObHVGNGtuN0hRYU9ZelEiLCJMR3FiVTd1UmRCcEFJV0RlM1dGNUJ4RXFrcFljSU9kZENpVElxUFJnZ0s4IiwiUThLZ0hzYmFEcXB0bU84ODNCVFVGZmtTU2xOWGl1UDRoNGJaN0pFS0xrNCIsIl84Q0xCZ2ZrWXFWNWxkRGhpaVUyT0MxSlF4TDZUUE8wcFlWZ0kwbnZMU1EiLCJmendSTWZFcmdKOUtqZVYyQnlOYnRDb1dlQ1RrOXlQdmszTC1zeGhNX3g4IiwiZ2htRUJRUWwwc2hkVERLRGI0TU1ELVhfS0ZpeVFqOVdIc0xyd2lyZktqTSIsIm96NVJ5b2l2cFpJeERpeFh0cnY2MjEzZkFrWVNDTVBGSWx2MkRMS2dQMzAiLCJxRUNVa1c5ZFpYUFotbDhwS2xhZzBjWkk5cVcydVowN2s5M3FWSHJEeGJrIl0sIl9zZF9hbGciOiJzaGEtMjU2In0.LtUWDAaoay2GJYUYDI6iiEVQtnxLBUT_rXJHvMr2t92xPfFR1h9ONMiDiKk8CdAyuiON2y1XY88jIzXJ_HZqdA~WyJvdlYzUDA0TFlQZkRpUWNZZmRlcXNnIiwiYWdlT3ZlcjE4Iix0cnVlXQ~eyJhbGciOiJFUzI1NiIsInR5cCI6ImtiK2p3dCJ9.eyJpYXQiOjE3NjY0MDAwMDAsImF1ZCI6Imh0dHBzOi8vcGxhdGZvcm0uZXhhbXBsZSIsIm5vbmNlIjoidmVjdG9ycy1ub25jZS14eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eCIsInNkX2hhc2giOiJsX2NibGluU2xDVkU0LWxrQmQ4Y2JOTldxN2QwRGZCV256dGRDS3hQbWtrIn0.MDQSXBtp6c0Y68rJMCXC45uhENtj5vZLEOydZqeq3FdNxAu9Twy0aTruPBR8ZTy-01Inv1Wnu1jA3YVR2KGA0Q",
+      "request": {
+        "audience": "https://platform.example",
+        "nonce": "vectors-nonce-xxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "vcts": [
+          "urn:proofpass:vct:student-enrolment:v1",
+          "urn:proofpass:vct:employment:v1",
+          "urn:proofpass:vct:membership:v1"
+        ],
+        "requiredClaims": ["ageOver18"],
+        "optionalClaims": []
+      },
+      "now": 1766400000,
+      "expected": {
+        "outcome": "VERIFIED",
+        "code": "OK"
+      }
+    },
+    {
+      "name": "valid:age-over-21",
+      "presentation": "eyJhbGciOiJFUzI1NiIsInR5cCI6ImRjK3NkLWp3dCIsImtpZCI6Ik9IVHlmaVdSTDQ0LWlnLVpHcWVUMndveUw3dUlCUVdQSUJWRDZEZFNYSFEifQ.eyJpc3MiOiJodHRwczovL2NvbGxlZ2UuZXhhbXBsZSIsImlhdCI6MTc2NjM2MTYwMCwibmJmIjoxNzY2MzYxNjAwLCJleHAiOjE3ODE5MTM2MDAsInZjdCI6InVybjpwcm9vZnBhc3M6dmN0OnN0dWRlbnQtZW5yb2xtZW50OnYxIiwiY25mIjp7Imp3ayI6eyJrdHkiOiJFQyIsImNydiI6IlAtMjU2IiwieCI6Ikx5dVM3YklwRi1qakk1cER0dHFBN0dXeXJ6ZThCM29RbDN2dVRpYTFCMTQiLCJ5IjoiYy11bllId1c2OVMyLTRNNmJUdlFqQXBsdXJldUpqa2ZnekFZOV9manBHayJ9fSwic3RhdHVzIjp7InN0YXR1c19saXN0Ijp7ImlkeCI6NywidXJpIjoiaHR0cHM6Ly9jb2xsZWdlLmV4YW1wbGUvc3RhdHVzLzBiNmMwZDFlLTdkOGUtNGYxYS05YTZiLTJmM2M0ZDVlNmY3MCJ9fSwiX3NkIjpbIjJTZHBQa2lpR1dEaHlkNVdnaXNkamJxVE44QzFObHVGNGtuN0hRYU9ZelEiLCJMR3FiVTd1UmRCcEFJV0RlM1dGNUJ4RXFrcFljSU9kZENpVElxUFJnZ0s4IiwiUThLZ0hzYmFEcXB0bU84ODNCVFVGZmtTU2xOWGl1UDRoNGJaN0pFS0xrNCIsIl84Q0xCZ2ZrWXFWNWxkRGhpaVUyT0MxSlF4TDZUUE8wcFlWZ0kwbnZMU1EiLCJmendSTWZFcmdKOUtqZVYyQnlOYnRDb1dlQ1RrOXlQdmszTC1zeGhNX3g4IiwiZ2htRUJRUWwwc2hkVERLRGI0TU1ELVhfS0ZpeVFqOVdIc0xyd2lyZktqTSIsIm96NVJ5b2l2cFpJeERpeFh0cnY2MjEzZkFrWVNDTVBGSWx2MkRMS2dQMzAiLCJxRUNVa1c5ZFpYUFotbDhwS2xhZzBjWkk5cVcydVowN2s5M3FWSHJEeGJrIl0sIl9zZF9hbGciOiJzaGEtMjU2In0.LtUWDAaoay2GJYUYDI6iiEVQtnxLBUT_rXJHvMr2t92xPfFR1h9ONMiDiKk8CdAyuiON2y1XY88jIzXJ_HZqdA~WyJFNHFranRtTmdLQlpaV0hLM3JxUXdRIiwiYWdlT3ZlcjIxIixmYWxzZV0~eyJhbGciOiJFUzI1NiIsInR5cCI6ImtiK2p3dCJ9.eyJpYXQiOjE3NjY0MDAwMDAsImF1ZCI6Imh0dHBzOi8vcGxhdGZvcm0uZXhhbXBsZSIsIm5vbmNlIjoidmVjdG9ycy1ub25jZS14eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eCIsInNkX2hhc2giOiJENnNKMExTUTByMkZ0eS1fOFppbHVxY3VGYVJqMW5qTGtjX19aajZ1NlBJIn0.n2tyPZYklbvvvzaE0d0MU_7AQN8rhBaVWFEq5YcEK6Mor5axYFEh8aMFzFmZJfMkNp82a0Ilig4yn9gW74zx0A",
+      "request": {
+        "audience": "https://platform.example",
+        "nonce": "vectors-nonce-xxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "vcts": [
+          "urn:proofpass:vct:student-enrolment:v1",
+          "urn:proofpass:vct:employment:v1",
+          "urn:proofpass:vct:membership:v1"
+        ],
+        "requiredClaims": ["ageOver21"],
+        "optionalClaims": []
+      },
+      "now": 1766400000,
+      "expected": {
+        "outcome": "VERIFIED",
+        "code": "OK"
+      }
+    },
+    {
+      "name": "valid:degree-check",
+      "presentation": "eyJhbGciOiJFUzI1NiIsInR5cCI6ImRjK3NkLWp3dCIsImtpZCI6Ik9IVHlmaVdSTDQ0LWlnLVpHcWVUMndveUw3dUlCUVdQSUJWRDZEZFNYSFEifQ.eyJpc3MiOiJodHRwczovL2NvbGxlZ2UuZXhhbXBsZSIsImlhdCI6MTc2NjM2MTYwMCwibmJmIjoxNzY2MzYxNjAwLCJleHAiOjIwODE3MjE2MDAsInZjdCI6InVybjpwcm9vZnBhc3M6dmN0OmRlZ3JlZTp2MSIsImNuZiI6eyJqd2siOnsia3R5IjoiRUMiLCJjcnYiOiJQLTI1NiIsIngiOiJMeXVTN2JJcEYtampJNXBEdHRxQTdHV3lyemU4QjNvUWwzdnVUaWExQjE0IiwieSI6ImMtdW5ZSHdXNjlTMi00TTZiVHZRakFwbHVyZXVKamtmZ3pBWTlfZmpwR2sifX0sInN0YXR1cyI6eyJzdGF0dXNfbGlzdCI6eyJpZHgiOjcsInVyaSI6Imh0dHBzOi8vY29sbGVnZS5leGFtcGxlL3N0YXR1cy8wYjZjMGQxZS03ZDhlLTRmMWEtOWE2Yi0yZjNjNGQ1ZTZmNzAifX0sIl9zZCI6WyJCbTEzZVdfaXdwRTNSV2Rzbm5COTNYbGRYZGpwdmNvWlc5VHdZYWtvTlo0IiwiRE1rNWVMRjNra25XS1o0MHJURU4yRVgwdjg2aUFKeDh6N2JIRjhoSGRvUSIsIk9hdHVVVXhhZGZyeVlUbXRKd0pwc1ZlUTlVS2tibFFtbjdWQUh2dnNqaWMiLCJhcFRiTGlFV1Z4OW1mQlhJb3pVTi1YM180aC13cjdIbkUyZzN3dDZnRVZ3IiwiaWVyVmVza3ctOVpKc3lzWG14S0JfYjJ4U1pGUElIQldDZ0htV1o3MjRYbyIsInJnTjJrWEZXN1BIYnNINUdfLWhEeVF4YUhmZ0NYR1h1V3NrdDA1Y3ZxZG8iXSwiX3NkX2FsZyI6InNoYS0yNTYifQ.DguP5NL29JxveF1aTJmYrwV-yT2YE5vU8leZiR4Nt-UUxkm2-xKrJ47NBYHeE4x1VZBKCJpdF6MTSSwFMVVGKA~WyJxLUxqa2tIenlEWE1FMWhmMVBqUnN3IiwiZGVncmVlQXdhcmRlZCIsdHJ1ZV0~WyIwR0E0a3VwZnNqc3FKckRGT2piMmZ3IiwiZGVncmVlTmFtZSIsIkIuVGVjaCJd~WyJiSVptRnVaMHVGel9yUzlnUjN1dFlBIiwiaW5zdGl0dXRpb25OYW1lIiwiRGVtbyBDb2xsZWdlIG9mIEVuZ2luZWVyaW5nIl0~WyJQQzM1OEdCWm5HM0kxbDhfdDRmdFZRIiwiZ3JhZHVhdGlvblllYXIiLDIwMjZd~eyJhbGciOiJFUzI1NiIsInR5cCI6ImtiK2p3dCJ9.eyJpYXQiOjE3NjY0MDAwMDAsImF1ZCI6Imh0dHBzOi8vcGxhdGZvcm0uZXhhbXBsZSIsIm5vbmNlIjoidmVjdG9ycy1ub25jZS14eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eCIsInNkX2hhc2giOiJxeWViNkVKQUsya2FZY0hNVk9vSW8wN3ZwVjIyOGhfSG5Ra1Z5M2cyVV9vIn0.HPzURVn0kcGZHjhL-3AJ89I8XJyBqeoXRGGRNq_z0_ouxbH_dzSaPdGYfU37ZqGc7CDRXpWzkn3RdLt3_bIYjg",
+      "request": {
+        "audience": "https://platform.example",
+        "nonce": "vectors-nonce-xxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "vcts": ["urn:proofpass:vct:degree:v1"],
+        "requiredClaims": ["degreeAwarded"],
+        "optionalClaims": ["degreeName", "institutionName", "graduationYear"]
+      },
+      "now": 1766400000,
+      "expected": {
+        "outcome": "VERIFIED",
+        "code": "OK"
+      }
+    },
+    {
+      "name": "valid:employment-check",
+      "presentation": "eyJhbGciOiJFUzI1NiIsInR5cCI6ImRjK3NkLWp3dCIsImtpZCI6Ik9IVHlmaVdSTDQ0LWlnLVpHcWVUMndveUw3dUlCUVdQSUJWRDZEZFNYSFEifQ.eyJpc3MiOiJodHRwczovL2NvbGxlZ2UuZXhhbXBsZSIsImlhdCI6MTc2NjM2MTYwMCwibmJmIjoxNzY2MzYxNjAwLCJleHAiOjE3OTc4OTc2MDAsInZjdCI6InVybjpwcm9vZnBhc3M6dmN0OmVtcGxveW1lbnQ6djEiLCJjbmYiOnsiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiTHl1UzdiSXBGLWpqSTVwRHR0cUE3R1d5cnplOEIzb1FsM3Z1VGlhMUIxNCIsInkiOiJjLXVuWUh3VzY5UzItNE02YlR2UWpBcGx1cmV1SmprZmd6QVk5X2ZqcEdrIn19LCJzdGF0dXMiOnsic3RhdHVzX2xpc3QiOnsiaWR4Ijo3LCJ1cmkiOiJodHRwczovL2NvbGxlZ2UuZXhhbXBsZS9zdGF0dXMvMGI2YzBkMWUtN2Q4ZS00ZjFhLTlhNmItMmYzYzRkNWU2ZjcwIn19LCJfc2QiOlsiQjQxYTlYckNBQk01NUEzaXltWEEtSHdYWHFRTHNkdDNzdjlteGtvSW5WdyIsIkRTdUVmQm83ZVpTVVhLM0hqQkxQSmFPYnRCNE5mOW1hT0xycGozQjFmYlkiLCJHNE5nQkNWMkdXajJLM2hWSDhFTmZYcHUzMTJCNmZtLVNkM2k4UTJ5VVpRIiwiR0RxYUV4WkRMNXlwenpLUi1qc085QzJ4Vmg2a3RqREtYUTI0VmZLUHZuNCIsIl9XY2JwVWxEWlg3X3N3XzRqQTRLOUdHNGE2Si05d3huNkRIelliX1k5RWciLCJmTjl5QlJONlkzMHpSSHNQeWN5VW5RYm1Kb3RkUV8xcTZDOGE4Z0JFQVVzIiwiZ01MT0RwQWs3NFItMVRlSmFubl9XZkRYTktIejE3RndaN3h1ZF9LTU9MbyIsImpfTno3RHo3dzNFQlVXSkxiMlE5OXF6enplSWlFSjNKT2UtcmFzbS04ajgiLCJwZGJQa0xtUWx2UXZyUmY5MnA2LVNBbFpiT0JWNjcwM1F5RThzN2RWTktNIl0sIl9zZF9hbGciOiJzaGEtMjU2In0.pf_pC7x76Z454OWXH8pWPCKKtgI7Xp-3LoytTvt_YDG2KQHp5PFGeWtyK6Ak2Fzcoy7PXQ-khtb0fYIDNVQX2Q~WyJoSW9xZ1NEY3R4UEtIblI2U2h4V3VRIiwiY3VycmVudEVtcGxveWVlIix0cnVlXQ~WyJmem9EZlFweDVUcnVIN2FLdUFSaTN3IiwiZW1wbG95ZXJOYW1lIiwiRGVtbyBDb3JwIFRlY2hub2xvZ2llcyJd~WyJHbEZhbnpzTGdyU05xalJnMXlfbExRIiwicm9sZSIsIkVuZ2luZWVyIl0~eyJhbGciOiJFUzI1NiIsInR5cCI6ImtiK2p3dCJ9.eyJpYXQiOjE3NjY0MDAwMDAsImF1ZCI6Imh0dHBzOi8vcGxhdGZvcm0uZXhhbXBsZSIsIm5vbmNlIjoidmVjdG9ycy1ub25jZS14eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eCIsInNkX2hhc2giOiJ2SGZ6QWswX3NWOEczVXFFS0x0Z212bzBVcUFZbE9Fc0dHSzFtV0FYcUJjIn0.edGfFI6HZDlpyzbJlp3A8e9eouDxvclu30N4lLv1U9Ap43NX2pb3AswK5w_spicXXgUp5vtR52dTQyiPxSfaFw",
+      "request": {
+        "audience": "https://platform.example",
+        "nonce": "vectors-nonce-xxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "vcts": ["urn:proofpass:vct:employment:v1"],
+        "requiredClaims": ["currentEmployee"],
+        "optionalClaims": ["employerName", "role"]
+      },
+      "now": 1766400000,
+      "expected": {
+        "outcome": "VERIFIED",
+        "code": "OK"
+      }
+    },
+    {
+      "name": "valid:member-access",
+      "presentation": "eyJhbGciOiJFUzI1NiIsInR5cCI6ImRjK3NkLWp3dCIsImtpZCI6Ik9IVHlmaVdSTDQ0LWlnLVpHcWVUMndveUw3dUlCUVdQSUJWRDZEZFNYSFEifQ.eyJpc3MiOiJodHRwczovL2NvbGxlZ2UuZXhhbXBsZSIsImlhdCI6MTc2NjM2MTYwMCwibmJmIjoxNzY2MzYxNjAwLCJleHAiOjE3OTc4OTc2MDAsInZjdCI6InVybjpwcm9vZnBhc3M6dmN0Om1lbWJlcnNoaXA6djEiLCJjbmYiOnsiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiTHl1UzdiSXBGLWpqSTVwRHR0cUE3R1d5cnplOEIzb1FsM3Z1VGlhMUIxNCIsInkiOiJjLXVuWUh3VzY5UzItNE02YlR2UWpBcGx1cmV1SmprZmd6QVk5X2ZqcEdrIn19LCJzdGF0dXMiOnsic3RhdHVzX2xpc3QiOnsiaWR4Ijo3LCJ1cmkiOiJodHRwczovL2NvbGxlZ2UuZXhhbXBsZS9zdGF0dXMvMGI2YzBkMWUtN2Q4ZS00ZjFhLTlhNmItMmYzYzRkNWU2ZjcwIn19LCJfc2QiOlsiRDBxbm42Rnk4T0NIcTNTQnpZRjdWd3dGb0RxOW5UOFl5ekdLemxDRGVrRSIsIkpvYlZCeFBkaVctczQ0UktGeGhpSE8xcGM5bGItWUlGMmV1UHBRX0IzVm8iLCJXU1RUMEFWTmNyRUxPN29uMUZnQjlGb0hnd01RTEppWVJrR0NzRS1fVElVIiwiWENYTTRnOUNrVk85cXRMS3ZHcHlOM2JNZlJiSUw3NndvMlpORXR6SFhzUSIsImJoUzFQUmNpZWJMajJ4Wk5PazZyWDVJVkE3NzhxcWs0NnhielN0TmEwVnciLCJmNk4xcURtd3FFWGJ4bTBGYnFJcThlZzhERTdSUzduYjQ2MGlhOHBlWXNVIiwicW5WbXFzZ1ByU3FQS2tqTFZEdGU1c3BwNmNEa1JGYVdJNUNmdHUtbDFocyIsInhuNklQWmI1ZGp2SEZlRUN6d0lIc19OZVVtbzVQQjZFaEluWVZVZVJ0eUUiXSwiX3NkX2FsZyI6InNoYS0yNTYifQ.LzLSkRQKOPK93lQGsz544KmbouINdsHlHnf2jfNP21su6vNUBw5NUw7NWKgpCtr-xkJzT00iPvQ0h6O6tYazpA~WyJJZ0lxLWt0ajVmN1JPb2Y5QlVNUW1nIiwiYWN0aXZlTWVtYmVyIix0cnVlXQ~WyJaTl9Za3hzenE2QmFMbVlpRnZ5RTNRIiwiY29tbXVuaXR5TmFtZSIsIkRlbW8gQnVpbGRlcnMgQ2x1YiJd~WyJqUU1QWDZUODJRMHBIZE9qWGNwYmJRIiwibWVtYmVyc2hpcFRpZXIiLCJDb3JlIl0~eyJhbGciOiJFUzI1NiIsInR5cCI6ImtiK2p3dCJ9.eyJpYXQiOjE3NjY0MDAwMDAsImF1ZCI6Imh0dHBzOi8vcGxhdGZvcm0uZXhhbXBsZSIsIm5vbmNlIjoidmVjdG9ycy1ub25jZS14eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eCIsInNkX2hhc2giOiJiWlNkR0thMDAweXlKZ2pHUlgtdU1hcDFkVVQ2TmRPdnRvQUVMczFmNDRrIn0.gwFn3c1iBSODgD5AjzvweSMso-8Mk5gxchkDWvKYfTJOlkXsdHSp02KVh-u59k_a_MxnwGrgfNTCfsN9d4HHGQ",
+      "request": {
+        "audience": "https://platform.example",
+        "nonce": "vectors-nonce-xxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "vcts": ["urn:proofpass:vct:membership:v1"],
+        "requiredClaims": ["activeMember"],
+        "optionalClaims": ["communityName", "membershipTier"]
+      },
+      "now": 1766400000,
+      "expected": {
+        "outcome": "VERIFIED",
+        "code": "OK"
+      }
+    },
+    {
+      "name": "step2:no-kb-jwt",
+      "presentation": "eyJhbGciOiJFUzI1NiIsInR5cCI6ImRjK3NkLWp3dCIsImtpZCI6Ik9IVHlmaVdSTDQ0LWlnLVpHcWVUMndveUw3dUlCUVdQSUJWRDZEZFNYSFEifQ.eyJpc3MiOiJodHRwczovL2NvbGxlZ2UuZXhhbXBsZSIsImlhdCI6MTc2NjM2MTYwMCwibmJmIjoxNzY2MzYxNjAwLCJleHAiOjE3ODE5MTM2MDAsInZjdCI6InVybjpwcm9vZnBhc3M6dmN0OnN0dWRlbnQtZW5yb2xtZW50OnYxIiwiY25mIjp7Imp3ayI6eyJrdHkiOiJFQyIsImNydiI6IlAtMjU2IiwieCI6Ikx5dVM3YklwRi1qakk1cER0dHFBN0dXeXJ6ZThCM29RbDN2dVRpYTFCMTQiLCJ5IjoiYy11bllId1c2OVMyLTRNNmJUdlFqQXBsdXJldUpqa2ZnekFZOV9manBHayJ9fSwic3RhdHVzIjp7InN0YXR1c19saXN0Ijp7ImlkeCI6NywidXJpIjoiaHR0cHM6Ly9jb2xsZWdlLmV4YW1wbGUvc3RhdHVzLzBiNmMwZDFlLTdkOGUtNGYxYS05YTZiLTJmM2M0ZDVlNmY3MCJ9fSwiX3NkIjpbIjJTZHBQa2lpR1dEaHlkNVdnaXNkamJxVE44QzFObHVGNGtuN0hRYU9ZelEiLCJMR3FiVTd1UmRCcEFJV0RlM1dGNUJ4RXFrcFljSU9kZENpVElxUFJnZ0s4IiwiUThLZ0hzYmFEcXB0bU84ODNCVFVGZmtTU2xOWGl1UDRoNGJaN0pFS0xrNCIsIl84Q0xCZ2ZrWXFWNWxkRGhpaVUyT0MxSlF4TDZUUE8wcFlWZ0kwbnZMU1EiLCJmendSTWZFcmdKOUtqZVYyQnlOYnRDb1dlQ1RrOXlQdmszTC1zeGhNX3g4IiwiZ2htRUJRUWwwc2hkVERLRGI0TU1ELVhfS0ZpeVFqOVdIc0xyd2lyZktqTSIsIm96NVJ5b2l2cFpJeERpeFh0cnY2MjEzZkFrWVNDTVBGSWx2MkRMS2dQMzAiLCJxRUNVa1c5ZFpYUFotbDhwS2xhZzBjWkk5cVcydVowN2s5M3FWSHJEeGJrIl0sIl9zZF9hbGciOiJzaGEtMjU2In0.LtUWDAaoay2GJYUYDI6iiEVQtnxLBUT_rXJHvMr2t92xPfFR1h9ONMiDiKk8CdAyuiON2y1XY88jIzXJ_HZqdA~WyJtVlZfTGY0Snp6eXhyS1U0U0hGOGV3IiwiY3VycmVudFN0dWRlbnQiLHRydWVd~",
+      "request": {
+        "audience": "https://platform.example",
+        "nonce": "vectors-nonce-xxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "vcts": ["urn:proofpass:vct:student-enrolment:v1"],
+        "requiredClaims": ["currentStudent"],
+        "optionalClaims": ["institutionName"]
+      },
+      "now": 1766400000,
+      "expected": {
+        "outcome": "REJECTED",
+        "code": "MALFORMED_PRESENTATION"
+      }
+    },
+    {
+      "name": "step3:typ-vc+sd-jwt",
+      "presentation": "eyJhbGciOiJFUzI1NiIsInR5cCI6InZjK3NkLWp3dCIsImtpZCI6Ik9IVHlmaVdSTDQ0LWlnLVpHcWVUMndveUw3dUlCUVdQSUJWRDZEZFNYSFEifQ.eyJpc3MiOiJodHRwczovL2NvbGxlZ2UuZXhhbXBsZSIsImlhdCI6MTc2NjM2MTYwMCwibmJmIjoxNzY2MzYxNjAwLCJleHAiOjE3ODE5MTM2MDAsInZjdCI6InVybjpwcm9vZnBhc3M6dmN0OnN0dWRlbnQtZW5yb2xtZW50OnYxIiwiY25mIjp7Imp3ayI6eyJrdHkiOiJFQyIsImNydiI6IlAtMjU2IiwieCI6Ikx5dVM3YklwRi1qakk1cER0dHFBN0dXeXJ6ZThCM29RbDN2dVRpYTFCMTQiLCJ5IjoiYy11bllId1c2OVMyLTRNNmJUdlFqQXBsdXJldUpqa2ZnekFZOV9manBHayJ9fSwic3RhdHVzIjp7InN0YXR1c19saXN0Ijp7ImlkeCI6NywidXJpIjoiaHR0cHM6Ly9jb2xsZWdlLmV4YW1wbGUvc3RhdHVzLzBiNmMwZDFlLTdkOGUtNGYxYS05YTZiLTJmM2M0ZDVlNmY3MCJ9fSwiX3NkIjpbIjJTZHBQa2lpR1dEaHlkNVdnaXNkamJxVE44QzFObHVGNGtuN0hRYU9ZelEiLCJMR3FiVTd1UmRCcEFJV0RlM1dGNUJ4RXFrcFljSU9kZENpVElxUFJnZ0s4IiwiUThLZ0hzYmFEcXB0bU84ODNCVFVGZmtTU2xOWGl1UDRoNGJaN0pFS0xrNCIsIl84Q0xCZ2ZrWXFWNWxkRGhpaVUyT0MxSlF4TDZUUE8wcFlWZ0kwbnZMU1EiLCJmendSTWZFcmdKOUtqZVYyQnlOYnRDb1dlQ1RrOXlQdmszTC1zeGhNX3g4IiwiZ2htRUJRUWwwc2hkVERLRGI0TU1ELVhfS0ZpeVFqOVdIc0xyd2lyZktqTSIsIm96NVJ5b2l2cFpJeERpeFh0cnY2MjEzZkFrWVNDTVBGSWx2MkRMS2dQMzAiLCJxRUNVa1c5ZFpYUFotbDhwS2xhZzBjWkk5cVcydVowN2s5M3FWSHJEeGJrIl0sIl9zZF9hbGciOiJzaGEtMjU2In0.jUjeT-4GyJAP_d6MndzRScL3qzLQE3SjG4lA8GifYdvmAaDbuyhXW3lHRF9yu23T71OgMcfyPfTEDCrhQaXR7g~WyJtVlZfTGY0Snp6eXhyS1U0U0hGOGV3IiwiY3VycmVudFN0dWRlbnQiLHRydWVd~eyJhbGciOiJFUzI1NiIsInR5cCI6ImtiK2p3dCJ9.eyJpYXQiOjE3NjY0MDAwMDAsImF1ZCI6Imh0dHBzOi8vcGxhdGZvcm0uZXhhbXBsZSIsIm5vbmNlIjoidmVjdG9ycy1ub25jZS14eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eCIsInNkX2hhc2giOiI2WmNKREZKZnVCVEJOTURzeDQxREpwZmx3ZFdpTmN5V0FyUExoUzVkRUEwIn0.V7PWCbuK9aKKF3RDjt5FPn-DFAjxyBkq53sAgxGUNQ-iozVwRS7nGSuNwYCJ4SkkX93WSxEceQYYNrx5iNG1_g",
+      "request": {
+        "audience": "https://platform.example",
+        "nonce": "vectors-nonce-xxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "vcts": ["urn:proofpass:vct:student-enrolment:v1"],
+        "requiredClaims": ["currentStudent"],
+        "optionalClaims": ["institutionName"]
+      },
+      "now": 1766400000,
+      "expected": {
+        "outcome": "REJECTED",
+        "code": "BAD_ISSUER_HEADER"
+      }
+    },
+    {
+      "name": "step3:alg-none",
+      "presentation": "eyJhbGciOiJub25lIiwidHlwIjoiZGMrc2Qtand0Iiwia2lkIjoiT0hUeWZpV1JMNDQtaWctWkdxZVQyd295TDd1SUJRV1BJQlZENkRkU1hIUSJ9.eyJpc3MiOiJodHRwczovL2NvbGxlZ2UuZXhhbXBsZSIsImlhdCI6MTc2NjM2MTYwMCwibmJmIjoxNzY2MzYxNjAwLCJleHAiOjE3ODE5MTM2MDAsInZjdCI6InVybjpwcm9vZnBhc3M6dmN0OnN0dWRlbnQtZW5yb2xtZW50OnYxIiwiY25mIjp7Imp3ayI6eyJrdHkiOiJFQyIsImNydiI6IlAtMjU2IiwieCI6Ikx5dVM3YklwRi1qakk1cER0dHFBN0dXeXJ6ZThCM29RbDN2dVRpYTFCMTQiLCJ5IjoiYy11bllId1c2OVMyLTRNNmJUdlFqQXBsdXJldUpqa2ZnekFZOV9manBHayJ9fSwic3RhdHVzIjp7InN0YXR1c19saXN0Ijp7ImlkeCI6NywidXJpIjoiaHR0cHM6Ly9jb2xsZWdlLmV4YW1wbGUvc3RhdHVzLzBiNmMwZDFlLTdkOGUtNGYxYS05YTZiLTJmM2M0ZDVlNmY3MCJ9fSwiX3NkIjpbIjJTZHBQa2lpR1dEaHlkNVdnaXNkamJxVE44QzFObHVGNGtuN0hRYU9ZelEiLCJMR3FiVTd1UmRCcEFJV0RlM1dGNUJ4RXFrcFljSU9kZENpVElxUFJnZ0s4IiwiUThLZ0hzYmFEcXB0bU84ODNCVFVGZmtTU2xOWGl1UDRoNGJaN0pFS0xrNCIsIl84Q0xCZ2ZrWXFWNWxkRGhpaVUyT0MxSlF4TDZUUE8wcFlWZ0kwbnZMU1EiLCJmendSTWZFcmdKOUtqZVYyQnlOYnRDb1dlQ1RrOXlQdmszTC1zeGhNX3g4IiwiZ2htRUJRUWwwc2hkVERLRGI0TU1ELVhfS0ZpeVFqOVdIc0xyd2lyZktqTSIsIm96NVJ5b2l2cFpJeERpeFh0cnY2MjEzZkFrWVNDTVBGSWx2MkRMS2dQMzAiLCJxRUNVa1c5ZFpYUFotbDhwS2xhZzBjWkk5cVcydVowN2s5M3FWSHJEeGJrIl0sIl9zZF9hbGciOiJzaGEtMjU2In0.~WyJtVlZfTGY0Snp6eXhyS1U0U0hGOGV3IiwiY3VycmVudFN0dWRlbnQiLHRydWVd~eyJhbGciOiJFUzI1NiIsInR5cCI6ImtiK2p3dCJ9.eyJpYXQiOjE3NjY0MDAwMDAsImF1ZCI6Imh0dHBzOi8vcGxhdGZvcm0uZXhhbXBsZSIsIm5vbmNlIjoidmVjdG9ycy1ub25jZS14eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eCIsInNkX2hhc2giOiIxT0VSZnBsa3dVZ3RmYmdQVHlDUmdxSllNZ3VvREVtQUx0dTQxUG0ycHMwIn0.3KcTrzGs9BJE6DGrkyhExjyEGtTWqJjNLrrVjXYLuAWzSH1rWrfL1ffmcrg7K_rtsuXuuDk0QKhXy8q_d_Zpaw",
+      "request": {
+        "audience": "https://platform.example",
+        "nonce": "vectors-nonce-xxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "vcts": ["urn:proofpass:vct:student-enrolment:v1"],
+        "requiredClaims": ["currentStudent"],
+        "optionalClaims": ["institutionName"]
+      },
+      "now": 1766400000,
+      "expected": {
+        "outcome": "REJECTED",
+        "code": "BAD_ISSUER_HEADER"
+      }
+    },
+    {
+      "name": "step4:missing-_sd_alg",
+      "presentation": "eyJhbGciOiJFUzI1NiIsInR5cCI6ImRjK3NkLWp3dCIsImtpZCI6Ik9IVHlmaVdSTDQ0LWlnLVpHcWVUMndveUw3dUlCUVdQSUJWRDZEZFNYSFEifQ.eyJpc3MiOiJodHRwczovL2NvbGxlZ2UuZXhhbXBsZSIsImlhdCI6MTc2NjM2MTYwMCwibmJmIjoxNzY2MzYxNjAwLCJleHAiOjE3ODE5MTM2MDAsInZjdCI6InVybjpwcm9vZnBhc3M6dmN0OnN0dWRlbnQtZW5yb2xtZW50OnYxIiwiY25mIjp7Imp3ayI6eyJrdHkiOiJFQyIsImNydiI6IlAtMjU2IiwieCI6Ikx5dVM3YklwRi1qakk1cER0dHFBN0dXeXJ6ZThCM29RbDN2dVRpYTFCMTQiLCJ5IjoiYy11bllId1c2OVMyLTRNNmJUdlFqQXBsdXJldUpqa2ZnekFZOV9manBHayJ9fSwic3RhdHVzIjp7InN0YXR1c19saXN0Ijp7ImlkeCI6NywidXJpIjoiaHR0cHM6Ly9jb2xsZWdlLmV4YW1wbGUvc3RhdHVzLzBiNmMwZDFlLTdkOGUtNGYxYS05YTZiLTJmM2M0ZDVlNmY3MCJ9fSwiX3NkIjpbIjJTZHBQa2lpR1dEaHlkNVdnaXNkamJxVE44QzFObHVGNGtuN0hRYU9ZelEiLCJMR3FiVTd1UmRCcEFJV0RlM1dGNUJ4RXFrcFljSU9kZENpVElxUFJnZ0s4IiwiUThLZ0hzYmFEcXB0bU84ODNCVFVGZmtTU2xOWGl1UDRoNGJaN0pFS0xrNCIsIl84Q0xCZ2ZrWXFWNWxkRGhpaVUyT0MxSlF4TDZUUE8wcFlWZ0kwbnZMU1EiLCJmendSTWZFcmdKOUtqZVYyQnlOYnRDb1dlQ1RrOXlQdmszTC1zeGhNX3g4IiwiZ2htRUJRUWwwc2hkVERLRGI0TU1ELVhfS0ZpeVFqOVdIc0xyd2lyZktqTSIsIm96NVJ5b2l2cFpJeERpeFh0cnY2MjEzZkFrWVNDTVBGSWx2MkRMS2dQMzAiLCJxRUNVa1c5ZFpYUFotbDhwS2xhZzBjWkk5cVcydVowN2s5M3FWSHJEeGJrIl19.ViIyFU4Rp9R91w-IXCnYa7jXk_xdjyYZXquMky8BL3XRHtdVNr2kZgjSUM-gmdQM5WRBHGzdbZsyp7b3zIyGVg~WyJtVlZfTGY0Snp6eXhyS1U0U0hGOGV3IiwiY3VycmVudFN0dWRlbnQiLHRydWVd~eyJhbGciOiJFUzI1NiIsInR5cCI6ImtiK2p3dCJ9.eyJpYXQiOjE3NjY0MDAwMDAsImF1ZCI6Imh0dHBzOi8vcGxhdGZvcm0uZXhhbXBsZSIsIm5vbmNlIjoidmVjdG9ycy1ub25jZS14eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eCIsInNkX2hhc2giOiJPbWliYWl4RHcxWXI0RGdiWFVIYlpqZ0VOczBxWmZPbS1RMHAydV83ZE5jIn0.svW3LkZEXY5a7j0a5BU6X7eeTCAi5fDcphTdTIO1nzAdGHtdxZfBOxte-lZ4X-KMdl37NYZFdC-xnAGIVK_jcQ",
+      "request": {
+        "audience": "https://platform.example",
+        "nonce": "vectors-nonce-xxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "vcts": ["urn:proofpass:vct:student-enrolment:v1"],
+        "requiredClaims": ["currentStudent"],
+        "optionalClaims": ["institutionName"]
+      },
+      "now": 1766400000,
+      "expected": {
+        "outcome": "REJECTED",
+        "code": "BAD_CREDENTIAL_PAYLOAD"
+      }
+    },
+    {
+      "name": "step9:bad-signature",
+      "presentation": "eyJhbGciOiJFUzI1NiIsInR5cCI6ImRjK3NkLWp3dCIsImtpZCI6Ik9IVHlmaVdSTDQ0LWlnLVpHcWVUMndveUw3dUlCUVdQSUJWRDZEZFNYSFEifQ.eyJpc3MiOiJodHRwczovL2NvbGxlZ2UuZXhhbXBsZSIsImlhdCI6MTc2NjM2MTYwMCwibmJmIjoxNzY2MzYxNjAwLCJleHAiOjE3ODE5MTM2MDAsInZjdCI6InVybjpwcm9vZnBhc3M6dmN0OnN0dWRlbnQtZW5yb2xtZW50OnYxIiwiY25mIjp7Imp3ayI6eyJrdHkiOiJFQyIsImNydiI6IlAtMjU2IiwieCI6Ikx5dVM3YklwRi1qakk1cER0dHFBN0dXeXJ6ZThCM29RbDN2dVRpYTFCMTQiLCJ5IjoiYy11bllId1c2OVMyLTRNNmJUdlFqQXBsdXJldUpqa2ZnekFZOV9manBHayJ9fSwic3RhdHVzIjp7InN0YXR1c19saXN0Ijp7ImlkeCI6NywidXJpIjoiaHR0cHM6Ly9jb2xsZWdlLmV4YW1wbGUvc3RhdHVzLzBiNmMwZDFlLTdkOGUtNGYxYS05YTZiLTJmM2M0ZDVlNmY3MCJ9fSwiX3NkIjpbIjJTZHBQa2lpR1dEaHlkNVdnaXNkamJxVE44QzFObHVGNGtuN0hRYU9ZelEiLCJMR3FiVTd1UmRCcEFJV0RlM1dGNUJ4RXFrcFljSU9kZENpVElxUFJnZ0s4IiwiUThLZ0hzYmFEcXB0bU84ODNCVFVGZmtTU2xOWGl1UDRoNGJaN0pFS0xrNCIsIl84Q0xCZ2ZrWXFWNWxkRGhpaVUyT0MxSlF4TDZUUE8wcFlWZ0kwbnZMU1EiLCJmendSTWZFcmdKOUtqZVYyQnlOYnRDb1dlQ1RrOXlQdmszTC1zeGhNX3g4IiwiZ2htRUJRUWwwc2hkVERLRGI0TU1ELVhfS0ZpeVFqOVdIc0xyd2lyZktqTSIsIm96NVJ5b2l2cFpJeERpeFh0cnY2MjEzZkFrWVNDTVBGSWx2MkRMS2dQMzAiLCJxRUNVa1c5ZFpYUFotbDhwS2xhZzBjWkk5cVcydVowN2s5M3FWSHJEeGJrIl0sIl9zZF9hbGciOiJzaGEtMjU2In0.XT2LZwUEmQS7ype-vXYr2JfwvTrbpuAKlxmLHZ7o1oWuh7tjGPEE0ZThWhafJJLaRB4jStaeajrDMDSHnSYEmQ~WyJtVlZfTGY0Snp6eXhyS1U0U0hGOGV3IiwiY3VycmVudFN0dWRlbnQiLHRydWVd~eyJhbGciOiJFUzI1NiIsInR5cCI6ImtiK2p3dCJ9.eyJpYXQiOjE3NjY0MDAwMDAsImF1ZCI6Imh0dHBzOi8vcGxhdGZvcm0uZXhhbXBsZSIsIm5vbmNlIjoidmVjdG9ycy1ub25jZS14eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eCIsInNkX2hhc2giOiJwT2dsNDh1alZrMHkyeFhNdlJDQ1BTU253a0VGRk5lYmFNU0pDMnpFQ3p3In0.DFq7zaae1Vv6yuohVgkK7ScOmm9rpuXQO6l6PsYclX4HwZHvbReleOHnBsBVoxlnbw3LP5IcCkPnIzoMi8EgDw",
+      "request": {
+        "audience": "https://platform.example",
+        "nonce": "vectors-nonce-xxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "vcts": ["urn:proofpass:vct:student-enrolment:v1"],
+        "requiredClaims": ["currentStudent"],
+        "optionalClaims": ["institutionName"]
+      },
+      "now": 1766400000,
+      "expected": {
+        "outcome": "REJECTED",
+        "code": "BAD_ISSUER_SIGNATURE"
+      }
+    },
+    {
+      "name": "step10:expired",
+      "presentation": "eyJhbGciOiJFUzI1NiIsInR5cCI6ImRjK3NkLWp3dCIsImtpZCI6Ik9IVHlmaVdSTDQ0LWlnLVpHcWVUMndveUw3dUlCUVdQSUJWRDZEZFNYSFEifQ.eyJpc3MiOiJodHRwczovL2NvbGxlZ2UuZXhhbXBsZSIsImlhdCI6MTc2NjM2MTYwMCwibmJmIjoxNzY2MzYxNjAwLCJleHAiOjE3ODE5MTM2MDAsInZjdCI6InVybjpwcm9vZnBhc3M6dmN0OnN0dWRlbnQtZW5yb2xtZW50OnYxIiwiY25mIjp7Imp3ayI6eyJrdHkiOiJFQyIsImNydiI6IlAtMjU2IiwieCI6Ikx5dVM3YklwRi1qakk1cER0dHFBN0dXeXJ6ZThCM29RbDN2dVRpYTFCMTQiLCJ5IjoiYy11bllId1c2OVMyLTRNNmJUdlFqQXBsdXJldUpqa2ZnekFZOV9manBHayJ9fSwic3RhdHVzIjp7InN0YXR1c19saXN0Ijp7ImlkeCI6NywidXJpIjoiaHR0cHM6Ly9jb2xsZWdlLmV4YW1wbGUvc3RhdHVzLzBiNmMwZDFlLTdkOGUtNGYxYS05YTZiLTJmM2M0ZDVlNmY3MCJ9fSwiX3NkIjpbIjJTZHBQa2lpR1dEaHlkNVdnaXNkamJxVE44QzFObHVGNGtuN0hRYU9ZelEiLCJMR3FiVTd1UmRCcEFJV0RlM1dGNUJ4RXFrcFljSU9kZENpVElxUFJnZ0s4IiwiUThLZ0hzYmFEcXB0bU84ODNCVFVGZmtTU2xOWGl1UDRoNGJaN0pFS0xrNCIsIl84Q0xCZ2ZrWXFWNWxkRGhpaVUyT0MxSlF4TDZUUE8wcFlWZ0kwbnZMU1EiLCJmendSTWZFcmdKOUtqZVYyQnlOYnRDb1dlQ1RrOXlQdmszTC1zeGhNX3g4IiwiZ2htRUJRUWwwc2hkVERLRGI0TU1ELVhfS0ZpeVFqOVdIc0xyd2lyZktqTSIsIm96NVJ5b2l2cFpJeERpeFh0cnY2MjEzZkFrWVNDTVBGSWx2MkRMS2dQMzAiLCJxRUNVa1c5ZFpYUFotbDhwS2xhZzBjWkk5cVcydVowN2s5M3FWSHJEeGJrIl0sIl9zZF9hbGciOiJzaGEtMjU2In0.LtUWDAaoay2GJYUYDI6iiEVQtnxLBUT_rXJHvMr2t92xPfFR1h9ONMiDiKk8CdAyuiON2y1XY88jIzXJ_HZqdA~WyJtVlZfTGY0Snp6eXhyS1U0U0hGOGV3IiwiY3VycmVudFN0dWRlbnQiLHRydWVd~eyJhbGciOiJFUzI1NiIsInR5cCI6ImtiK2p3dCJ9.eyJpYXQiOjE3ODM2ODAwMDAsImF1ZCI6Imh0dHBzOi8vcGxhdGZvcm0uZXhhbXBsZSIsIm5vbmNlIjoidmVjdG9ycy1ub25jZS14eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eCIsInNkX2hhc2giOiJLMmRyU2htazJmRllmYkVfS0g0cWVFT2k5eHYtVjhTMktndGNadFk5dDBrIn0.JKsn4a5FPy4g0rix_Z-CqhE6DSo1QA5hMsHut3IBHxf8Lt6FUcCtp17RHPR6YroZJeRANTigPS-JXHN9xf-Odg",
+      "request": {
+        "audience": "https://platform.example",
+        "nonce": "vectors-nonce-xxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "vcts": ["urn:proofpass:vct:student-enrolment:v1"],
+        "requiredClaims": ["currentStudent"],
+        "optionalClaims": ["institutionName"]
+      },
+      "now": 1783680000,
+      "expected": {
+        "outcome": "REJECTED",
+        "code": "CREDENTIAL_EXPIRED"
+      }
+    },
+    {
+      "name": "step12:disclosure-not-in-_sd",
+      "presentation": "eyJhbGciOiJFUzI1NiIsInR5cCI6ImRjK3NkLWp3dCIsImtpZCI6Ik9IVHlmaVdSTDQ0LWlnLVpHcWVUMndveUw3dUlCUVdQSUJWRDZEZFNYSFEifQ.eyJpc3MiOiJodHRwczovL2NvbGxlZ2UuZXhhbXBsZSIsImlhdCI6MTc2NjM2MTYwMCwibmJmIjoxNzY2MzYxNjAwLCJleHAiOjE3ODE5MTM2MDAsInZjdCI6InVybjpwcm9vZnBhc3M6dmN0OnN0dWRlbnQtZW5yb2xtZW50OnYxIiwiY25mIjp7Imp3ayI6eyJrdHkiOiJFQyIsImNydiI6IlAtMjU2IiwieCI6Ikx5dVM3YklwRi1qakk1cER0dHFBN0dXeXJ6ZThCM29RbDN2dVRpYTFCMTQiLCJ5IjoiYy11bllId1c2OVMyLTRNNmJUdlFqQXBsdXJldUpqa2ZnekFZOV9manBHayJ9fSwic3RhdHVzIjp7InN0YXR1c19saXN0Ijp7ImlkeCI6NywidXJpIjoiaHR0cHM6Ly9jb2xsZWdlLmV4YW1wbGUvc3RhdHVzLzBiNmMwZDFlLTdkOGUtNGYxYS05YTZiLTJmM2M0ZDVlNmY3MCJ9fSwiX3NkIjpbIjJTZHBQa2lpR1dEaHlkNVdnaXNkamJxVE44QzFObHVGNGtuN0hRYU9ZelEiLCJMR3FiVTd1UmRCcEFJV0RlM1dGNUJ4RXFrcFljSU9kZENpVElxUFJnZ0s4IiwiUThLZ0hzYmFEcXB0bU84ODNCVFVGZmtTU2xOWGl1UDRoNGJaN0pFS0xrNCIsIl84Q0xCZ2ZrWXFWNWxkRGhpaVUyT0MxSlF4TDZUUE8wcFlWZ0kwbnZMU1EiLCJmendSTWZFcmdKOUtqZVYyQnlOYnRDb1dlQ1RrOXlQdmszTC1zeGhNX3g4IiwiZ2htRUJRUWwwc2hkVERLRGI0TU1ELVhfS0ZpeVFqOVdIc0xyd2lyZktqTSIsIm96NVJ5b2l2cFpJeERpeFh0cnY2MjEzZkFrWVNDTVBGSWx2MkRMS2dQMzAiLCJxRUNVa1c5ZFpYUFotbDhwS2xhZzBjWkk5cVcydVowN2s5M3FWSHJEeGJrIl0sIl9zZF9hbGciOiJzaGEtMjU2In0.LtUWDAaoay2GJYUYDI6iiEVQtnxLBUT_rXJHvMr2t92xPfFR1h9ONMiDiKk8CdAyuiON2y1XY88jIzXJ_HZqdA~WyJzYWx0IiwiY3VycmVudFN0dWRlbnQiLGZhbHNlXQ~eyJhbGciOiJFUzI1NiIsInR5cCI6ImtiK2p3dCJ9.eyJpYXQiOjE3NjY0MDAwMDAsImF1ZCI6Imh0dHBzOi8vcGxhdGZvcm0uZXhhbXBsZSIsIm5vbmNlIjoidmVjdG9ycy1ub25jZS14eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eCIsInNkX2hhc2giOiJSMFV2VXJTdjdWQTJYMHd4bmtVSWNOcmZwMzZBUDVRelV5bUhWOGNDNnBvIn0.2iSWr62cA2Dt61Yx9oGZ9oBbZilBOrP_karIMFjIixcgMnwXjFiQZgzgoVblegPMWsQHwelCUhJ4d5jXnVn-kg",
+      "request": {
+        "audience": "https://platform.example",
+        "nonce": "vectors-nonce-xxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "vcts": ["urn:proofpass:vct:student-enrolment:v1"],
+        "requiredClaims": ["currentStudent"],
+        "optionalClaims": ["institutionName"]
+      },
+      "now": 1766400000,
+      "expected": {
+        "outcome": "REJECTED",
+        "code": "BAD_DISCLOSURE"
+      }
+    },
+    {
+      "name": "step12:duplicate-disclosure",
+      "presentation": "eyJhbGciOiJFUzI1NiIsInR5cCI6ImRjK3NkLWp3dCIsImtpZCI6Ik9IVHlmaVdSTDQ0LWlnLVpHcWVUMndveUw3dUlCUVdQSUJWRDZEZFNYSFEifQ.eyJpc3MiOiJodHRwczovL2NvbGxlZ2UuZXhhbXBsZSIsImlhdCI6MTc2NjM2MTYwMCwibmJmIjoxNzY2MzYxNjAwLCJleHAiOjE3ODE5MTM2MDAsInZjdCI6InVybjpwcm9vZnBhc3M6dmN0OnN0dWRlbnQtZW5yb2xtZW50OnYxIiwiY25mIjp7Imp3ayI6eyJrdHkiOiJFQyIsImNydiI6IlAtMjU2IiwieCI6Ikx5dVM3YklwRi1qakk1cER0dHFBN0dXeXJ6ZThCM29RbDN2dVRpYTFCMTQiLCJ5IjoiYy11bllId1c2OVMyLTRNNmJUdlFqQXBsdXJldUpqa2ZnekFZOV9manBHayJ9fSwic3RhdHVzIjp7InN0YXR1c19saXN0Ijp7ImlkeCI6NywidXJpIjoiaHR0cHM6Ly9jb2xsZWdlLmV4YW1wbGUvc3RhdHVzLzBiNmMwZDFlLTdkOGUtNGYxYS05YTZiLTJmM2M0ZDVlNmY3MCJ9fSwiX3NkIjpbIjJTZHBQa2lpR1dEaHlkNVdnaXNkamJxVE44QzFObHVGNGtuN0hRYU9ZelEiLCJMR3FiVTd1UmRCcEFJV0RlM1dGNUJ4RXFrcFljSU9kZENpVElxUFJnZ0s4IiwiUThLZ0hzYmFEcXB0bU84ODNCVFVGZmtTU2xOWGl1UDRoNGJaN0pFS0xrNCIsIl84Q0xCZ2ZrWXFWNWxkRGhpaVUyT0MxSlF4TDZUUE8wcFlWZ0kwbnZMU1EiLCJmendSTWZFcmdKOUtqZVYyQnlOYnRDb1dlQ1RrOXlQdmszTC1zeGhNX3g4IiwiZ2htRUJRUWwwc2hkVERLRGI0TU1ELVhfS0ZpeVFqOVdIc0xyd2lyZktqTSIsIm96NVJ5b2l2cFpJeERpeFh0cnY2MjEzZkFrWVNDTVBGSWx2MkRMS2dQMzAiLCJxRUNVa1c5ZFpYUFotbDhwS2xhZzBjWkk5cVcydVowN2s5M3FWSHJEeGJrIl0sIl9zZF9hbGciOiJzaGEtMjU2In0.LtUWDAaoay2GJYUYDI6iiEVQtnxLBUT_rXJHvMr2t92xPfFR1h9ONMiDiKk8CdAyuiON2y1XY88jIzXJ_HZqdA~WyJtVlZfTGY0Snp6eXhyS1U0U0hGOGV3IiwiY3VycmVudFN0dWRlbnQiLHRydWVd~WyJtVlZfTGY0Snp6eXhyS1U0U0hGOGV3IiwiY3VycmVudFN0dWRlbnQiLHRydWVd~eyJhbGciOiJFUzI1NiIsInR5cCI6ImtiK2p3dCJ9.eyJpYXQiOjE3NjY0MDAwMDAsImF1ZCI6Imh0dHBzOi8vcGxhdGZvcm0uZXhhbXBsZSIsIm5vbmNlIjoidmVjdG9ycy1ub25jZS14eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eCIsInNkX2hhc2giOiJNQWYwSVV3Y0ZXaGZfcktDTGJIRVdXemJYRlNkTEhzZUZWYjY1Z2tGdlo4In0.X4SHcXL009DNaDdub1dWuwietQSjPxIYdQBlseetTtXYqZMylDqQu1GPA-7k0cmWkT1gkcgPsL_QIdK8JPPBxA",
+      "request": {
+        "audience": "https://platform.example",
+        "nonce": "vectors-nonce-xxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "vcts": ["urn:proofpass:vct:student-enrolment:v1"],
+        "requiredClaims": ["currentStudent"],
+        "optionalClaims": ["institutionName"]
+      },
+      "now": 1766400000,
+      "expected": {
+        "outcome": "REJECTED",
+        "code": "BAD_DISCLOSURE"
+      }
+    },
+    {
+      "name": "step13:kb-wrong-key",
+      "presentation": "eyJhbGciOiJFUzI1NiIsInR5cCI6ImRjK3NkLWp3dCIsImtpZCI6Ik9IVHlmaVdSTDQ0LWlnLVpHcWVUMndveUw3dUlCUVdQSUJWRDZEZFNYSFEifQ.eyJpc3MiOiJodHRwczovL2NvbGxlZ2UuZXhhbXBsZSIsImlhdCI6MTc2NjM2MTYwMCwibmJmIjoxNzY2MzYxNjAwLCJleHAiOjE3ODE5MTM2MDAsInZjdCI6InVybjpwcm9vZnBhc3M6dmN0OnN0dWRlbnQtZW5yb2xtZW50OnYxIiwiY25mIjp7Imp3ayI6eyJrdHkiOiJFQyIsImNydiI6IlAtMjU2IiwieCI6Ikx5dVM3YklwRi1qakk1cER0dHFBN0dXeXJ6ZThCM29RbDN2dVRpYTFCMTQiLCJ5IjoiYy11bllId1c2OVMyLTRNNmJUdlFqQXBsdXJldUpqa2ZnekFZOV9manBHayJ9fSwic3RhdHVzIjp7InN0YXR1c19saXN0Ijp7ImlkeCI6NywidXJpIjoiaHR0cHM6Ly9jb2xsZWdlLmV4YW1wbGUvc3RhdHVzLzBiNmMwZDFlLTdkOGUtNGYxYS05YTZiLTJmM2M0ZDVlNmY3MCJ9fSwiX3NkIjpbIjJTZHBQa2lpR1dEaHlkNVdnaXNkamJxVE44QzFObHVGNGtuN0hRYU9ZelEiLCJMR3FiVTd1UmRCcEFJV0RlM1dGNUJ4RXFrcFljSU9kZENpVElxUFJnZ0s4IiwiUThLZ0hzYmFEcXB0bU84ODNCVFVGZmtTU2xOWGl1UDRoNGJaN0pFS0xrNCIsIl84Q0xCZ2ZrWXFWNWxkRGhpaVUyT0MxSlF4TDZUUE8wcFlWZ0kwbnZMU1EiLCJmendSTWZFcmdKOUtqZVYyQnlOYnRDb1dlQ1RrOXlQdmszTC1zeGhNX3g4IiwiZ2htRUJRUWwwc2hkVERLRGI0TU1ELVhfS0ZpeVFqOVdIc0xyd2lyZktqTSIsIm96NVJ5b2l2cFpJeERpeFh0cnY2MjEzZkFrWVNDTVBGSWx2MkRMS2dQMzAiLCJxRUNVa1c5ZFpYUFotbDhwS2xhZzBjWkk5cVcydVowN2s5M3FWSHJEeGJrIl0sIl9zZF9hbGciOiJzaGEtMjU2In0.LtUWDAaoay2GJYUYDI6iiEVQtnxLBUT_rXJHvMr2t92xPfFR1h9ONMiDiKk8CdAyuiON2y1XY88jIzXJ_HZqdA~WyJtVlZfTGY0Snp6eXhyS1U0U0hGOGV3IiwiY3VycmVudFN0dWRlbnQiLHRydWVd~eyJhbGciOiJFUzI1NiIsInR5cCI6ImtiK2p3dCJ9.eyJpYXQiOjE3NjY0MDAwMDAsImF1ZCI6Imh0dHBzOi8vcGxhdGZvcm0uZXhhbXBsZSIsIm5vbmNlIjoidmVjdG9ycy1ub25jZS14eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eCIsInNkX2hhc2giOiJLMmRyU2htazJmRllmYkVfS0g0cWVFT2k5eHYtVjhTMktndGNadFk5dDBrIn0.se21fztb-cZfRDgyj3IBsvfGCjvMLNzd-tNq1zOMLizRROfeYsmS9IH3emLCv4HBM6Q8lMI9I60iywngNn8qmw",
+      "request": {
+        "audience": "https://platform.example",
+        "nonce": "vectors-nonce-xxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "vcts": ["urn:proofpass:vct:student-enrolment:v1"],
+        "requiredClaims": ["currentStudent"],
+        "optionalClaims": ["institutionName"]
+      },
+      "now": 1766400000,
+      "expected": {
+        "outcome": "REJECTED",
+        "code": "BAD_HOLDER_PROOF"
+      }
+    },
+    {
+      "name": "step14:wrong-aud",
+      "presentation": "eyJhbGciOiJFUzI1NiIsInR5cCI6ImRjK3NkLWp3dCIsImtpZCI6Ik9IVHlmaVdSTDQ0LWlnLVpHcWVUMndveUw3dUlCUVdQSUJWRDZEZFNYSFEifQ.eyJpc3MiOiJodHRwczovL2NvbGxlZ2UuZXhhbXBsZSIsImlhdCI6MTc2NjM2MTYwMCwibmJmIjoxNzY2MzYxNjAwLCJleHAiOjE3ODE5MTM2MDAsInZjdCI6InVybjpwcm9vZnBhc3M6dmN0OnN0dWRlbnQtZW5yb2xtZW50OnYxIiwiY25mIjp7Imp3ayI6eyJrdHkiOiJFQyIsImNydiI6IlAtMjU2IiwieCI6Ikx5dVM3YklwRi1qakk1cER0dHFBN0dXeXJ6ZThCM29RbDN2dVRpYTFCMTQiLCJ5IjoiYy11bllId1c2OVMyLTRNNmJUdlFqQXBsdXJldUpqa2ZnekFZOV9manBHayJ9fSwic3RhdHVzIjp7InN0YXR1c19saXN0Ijp7ImlkeCI6NywidXJpIjoiaHR0cHM6Ly9jb2xsZWdlLmV4YW1wbGUvc3RhdHVzLzBiNmMwZDFlLTdkOGUtNGYxYS05YTZiLTJmM2M0ZDVlNmY3MCJ9fSwiX3NkIjpbIjJTZHBQa2lpR1dEaHlkNVdnaXNkamJxVE44QzFObHVGNGtuN0hRYU9ZelEiLCJMR3FiVTd1UmRCcEFJV0RlM1dGNUJ4RXFrcFljSU9kZENpVElxUFJnZ0s4IiwiUThLZ0hzYmFEcXB0bU84ODNCVFVGZmtTU2xOWGl1UDRoNGJaN0pFS0xrNCIsIl84Q0xCZ2ZrWXFWNWxkRGhpaVUyT0MxSlF4TDZUUE8wcFlWZ0kwbnZMU1EiLCJmendSTWZFcmdKOUtqZVYyQnlOYnRDb1dlQ1RrOXlQdmszTC1zeGhNX3g4IiwiZ2htRUJRUWwwc2hkVERLRGI0TU1ELVhfS0ZpeVFqOVdIc0xyd2lyZktqTSIsIm96NVJ5b2l2cFpJeERpeFh0cnY2MjEzZkFrWVNDTVBGSWx2MkRMS2dQMzAiLCJxRUNVa1c5ZFpYUFotbDhwS2xhZzBjWkk5cVcydVowN2s5M3FWSHJEeGJrIl0sIl9zZF9hbGciOiJzaGEtMjU2In0.LtUWDAaoay2GJYUYDI6iiEVQtnxLBUT_rXJHvMr2t92xPfFR1h9ONMiDiKk8CdAyuiON2y1XY88jIzXJ_HZqdA~WyJtVlZfTGY0Snp6eXhyS1U0U0hGOGV3IiwiY3VycmVudFN0dWRlbnQiLHRydWVd~eyJhbGciOiJFUzI1NiIsInR5cCI6ImtiK2p3dCJ9.eyJpYXQiOjE3NjY0MDAwMDAsImF1ZCI6Imh0dHBzOi8vZXZpbC5leGFtcGxlIiwibm9uY2UiOiJ2ZWN0b3JzLW5vbmNlLXh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4Iiwic2RfaGFzaCI6IksyZHJTaG1rMmZGWWZiRV9LSDRxZUVPaTl4di1WOFMyS2d0Y1p0WTl0MGsifQ.At0ef8yruo0RcG7SnbsOxX9numV6K_Ab72V104HWfoRA9HBv8Z2gyDSd9OilQ-CKB3SxELfoD6F0FKx7MT7_Yg",
+      "request": {
+        "audience": "https://platform.example",
+        "nonce": "vectors-nonce-xxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "vcts": ["urn:proofpass:vct:student-enrolment:v1"],
+        "requiredClaims": ["currentStudent"],
+        "optionalClaims": ["institutionName"]
+      },
+      "now": 1766400000,
+      "expected": {
+        "outcome": "REJECTED",
+        "code": "AUDIENCE_MISMATCH"
+      }
+    },
+    {
+      "name": "step15:wrong-nonce",
+      "presentation": "eyJhbGciOiJFUzI1NiIsInR5cCI6ImRjK3NkLWp3dCIsImtpZCI6Ik9IVHlmaVdSTDQ0LWlnLVpHcWVUMndveUw3dUlCUVdQSUJWRDZEZFNYSFEifQ.eyJpc3MiOiJodHRwczovL2NvbGxlZ2UuZXhhbXBsZSIsImlhdCI6MTc2NjM2MTYwMCwibmJmIjoxNzY2MzYxNjAwLCJleHAiOjE3ODE5MTM2MDAsInZjdCI6InVybjpwcm9vZnBhc3M6dmN0OnN0dWRlbnQtZW5yb2xtZW50OnYxIiwiY25mIjp7Imp3ayI6eyJrdHkiOiJFQyIsImNydiI6IlAtMjU2IiwieCI6Ikx5dVM3YklwRi1qakk1cER0dHFBN0dXeXJ6ZThCM29RbDN2dVRpYTFCMTQiLCJ5IjoiYy11bllId1c2OVMyLTRNNmJUdlFqQXBsdXJldUpqa2ZnekFZOV9manBHayJ9fSwic3RhdHVzIjp7InN0YXR1c19saXN0Ijp7ImlkeCI6NywidXJpIjoiaHR0cHM6Ly9jb2xsZWdlLmV4YW1wbGUvc3RhdHVzLzBiNmMwZDFlLTdkOGUtNGYxYS05YTZiLTJmM2M0ZDVlNmY3MCJ9fSwiX3NkIjpbIjJTZHBQa2lpR1dEaHlkNVdnaXNkamJxVE44QzFObHVGNGtuN0hRYU9ZelEiLCJMR3FiVTd1UmRCcEFJV0RlM1dGNUJ4RXFrcFljSU9kZENpVElxUFJnZ0s4IiwiUThLZ0hzYmFEcXB0bU84ODNCVFVGZmtTU2xOWGl1UDRoNGJaN0pFS0xrNCIsIl84Q0xCZ2ZrWXFWNWxkRGhpaVUyT0MxSlF4TDZUUE8wcFlWZ0kwbnZMU1EiLCJmendSTWZFcmdKOUtqZVYyQnlOYnRDb1dlQ1RrOXlQdmszTC1zeGhNX3g4IiwiZ2htRUJRUWwwc2hkVERLRGI0TU1ELVhfS0ZpeVFqOVdIc0xyd2lyZktqTSIsIm96NVJ5b2l2cFpJeERpeFh0cnY2MjEzZkFrWVNDTVBGSWx2MkRMS2dQMzAiLCJxRUNVa1c5ZFpYUFotbDhwS2xhZzBjWkk5cVcydVowN2s5M3FWSHJEeGJrIl0sIl9zZF9hbGciOiJzaGEtMjU2In0.LtUWDAaoay2GJYUYDI6iiEVQtnxLBUT_rXJHvMr2t92xPfFR1h9ONMiDiKk8CdAyuiON2y1XY88jIzXJ_HZqdA~WyJtVlZfTGY0Snp6eXhyS1U0U0hGOGV3IiwiY3VycmVudFN0dWRlbnQiLHRydWVd~eyJhbGciOiJFUzI1NiIsInR5cCI6ImtiK2p3dCJ9.eyJpYXQiOjE3NjY0MDAwMDAsImF1ZCI6Imh0dHBzOi8vcGxhdGZvcm0uZXhhbXBsZSIsIm5vbmNlIjoienp6enp6enp6enp6enp6enp6enp6enp6enp6enp6enp6enp6enp6enp6eiIsInNkX2hhc2giOiJLMmRyU2htazJmRllmYkVfS0g0cWVFT2k5eHYtVjhTMktndGNadFk5dDBrIn0.3mlIvJAgr7tSe_TOZbRr7cHVBHofhyr4ydIygH4GDt90U8i8mKCt6pht_P9Px-I2VW19-ZQdBpe96XyEneBgow",
+      "request": {
+        "audience": "https://platform.example",
+        "nonce": "vectors-nonce-xxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "vcts": ["urn:proofpass:vct:student-enrolment:v1"],
+        "requiredClaims": ["currentStudent"],
+        "optionalClaims": ["institutionName"]
+      },
+      "now": 1766400000,
+      "expected": {
+        "outcome": "REJECTED",
+        "code": "NONCE_MISMATCH"
+      }
+    },
+    {
+      "name": "step16:stale-kb",
+      "presentation": "eyJhbGciOiJFUzI1NiIsInR5cCI6ImRjK3NkLWp3dCIsImtpZCI6Ik9IVHlmaVdSTDQ0LWlnLVpHcWVUMndveUw3dUlCUVdQSUJWRDZEZFNYSFEifQ.eyJpc3MiOiJodHRwczovL2NvbGxlZ2UuZXhhbXBsZSIsImlhdCI6MTc2NjM2MTYwMCwibmJmIjoxNzY2MzYxNjAwLCJleHAiOjE3ODE5MTM2MDAsInZjdCI6InVybjpwcm9vZnBhc3M6dmN0OnN0dWRlbnQtZW5yb2xtZW50OnYxIiwiY25mIjp7Imp3ayI6eyJrdHkiOiJFQyIsImNydiI6IlAtMjU2IiwieCI6Ikx5dVM3YklwRi1qakk1cER0dHFBN0dXeXJ6ZThCM29RbDN2dVRpYTFCMTQiLCJ5IjoiYy11bllId1c2OVMyLTRNNmJUdlFqQXBsdXJldUpqa2ZnekFZOV9manBHayJ9fSwic3RhdHVzIjp7InN0YXR1c19saXN0Ijp7ImlkeCI6NywidXJpIjoiaHR0cHM6Ly9jb2xsZWdlLmV4YW1wbGUvc3RhdHVzLzBiNmMwZDFlLTdkOGUtNGYxYS05YTZiLTJmM2M0ZDVlNmY3MCJ9fSwiX3NkIjpbIjJTZHBQa2lpR1dEaHlkNVdnaXNkamJxVE44QzFObHVGNGtuN0hRYU9ZelEiLCJMR3FiVTd1UmRCcEFJV0RlM1dGNUJ4RXFrcFljSU9kZENpVElxUFJnZ0s4IiwiUThLZ0hzYmFEcXB0bU84ODNCVFVGZmtTU2xOWGl1UDRoNGJaN0pFS0xrNCIsIl84Q0xCZ2ZrWXFWNWxkRGhpaVUyT0MxSlF4TDZUUE8wcFlWZ0kwbnZMU1EiLCJmendSTWZFcmdKOUtqZVYyQnlOYnRDb1dlQ1RrOXlQdmszTC1zeGhNX3g4IiwiZ2htRUJRUWwwc2hkVERLRGI0TU1ELVhfS0ZpeVFqOVdIc0xyd2lyZktqTSIsIm96NVJ5b2l2cFpJeERpeFh0cnY2MjEzZkFrWVNDTVBGSWx2MkRMS2dQMzAiLCJxRUNVa1c5ZFpYUFotbDhwS2xhZzBjWkk5cVcydVowN2s5M3FWSHJEeGJrIl0sIl9zZF9hbGciOiJzaGEtMjU2In0.LtUWDAaoay2GJYUYDI6iiEVQtnxLBUT_rXJHvMr2t92xPfFR1h9ONMiDiKk8CdAyuiON2y1XY88jIzXJ_HZqdA~WyJtVlZfTGY0Snp6eXhyS1U0U0hGOGV3IiwiY3VycmVudFN0dWRlbnQiLHRydWVd~eyJhbGciOiJFUzI1NiIsInR5cCI6ImtiK2p3dCJ9.eyJpYXQiOjE3NjYzOTk0MDAsImF1ZCI6Imh0dHBzOi8vcGxhdGZvcm0uZXhhbXBsZSIsIm5vbmNlIjoidmVjdG9ycy1ub25jZS14eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eCIsInNkX2hhc2giOiJLMmRyU2htazJmRllmYkVfS0g0cWVFT2k5eHYtVjhTMktndGNadFk5dDBrIn0.dGhJZ6fHheBkDV6Uk9y7TxpLs2ul0g3E2kHO01CX2QWUjbUapJBDx4EptaAG2h0jx3kR_VGl0Tcy_QuIygNT5w",
+      "request": {
+        "audience": "https://platform.example",
+        "nonce": "vectors-nonce-xxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "vcts": ["urn:proofpass:vct:student-enrolment:v1"],
+        "requiredClaims": ["currentStudent"],
+        "optionalClaims": ["institutionName"]
+      },
+      "now": 1766400000,
+      "expected": {
+        "outcome": "REJECTED",
+        "code": "HOLDER_PROOF_STALE"
+      }
+    },
+    {
+      "name": "step17:sd_hash-mismatch",
+      "presentation": "eyJhbGciOiJFUzI1NiIsInR5cCI6ImRjK3NkLWp3dCIsImtpZCI6Ik9IVHlmaVdSTDQ0LWlnLVpHcWVUMndveUw3dUlCUVdQSUJWRDZEZFNYSFEifQ.eyJpc3MiOiJodHRwczovL2NvbGxlZ2UuZXhhbXBsZSIsImlhdCI6MTc2NjM2MTYwMCwibmJmIjoxNzY2MzYxNjAwLCJleHAiOjE3ODE5MTM2MDAsInZjdCI6InVybjpwcm9vZnBhc3M6dmN0OnN0dWRlbnQtZW5yb2xtZW50OnYxIiwiY25mIjp7Imp3ayI6eyJrdHkiOiJFQyIsImNydiI6IlAtMjU2IiwieCI6Ikx5dVM3YklwRi1qakk1cER0dHFBN0dXeXJ6ZThCM29RbDN2dVRpYTFCMTQiLCJ5IjoiYy11bllId1c2OVMyLTRNNmJUdlFqQXBsdXJldUpqa2ZnekFZOV9manBHayJ9fSwic3RhdHVzIjp7InN0YXR1c19saXN0Ijp7ImlkeCI6NywidXJpIjoiaHR0cHM6Ly9jb2xsZWdlLmV4YW1wbGUvc3RhdHVzLzBiNmMwZDFlLTdkOGUtNGYxYS05YTZiLTJmM2M0ZDVlNmY3MCJ9fSwiX3NkIjpbIjJTZHBQa2lpR1dEaHlkNVdnaXNkamJxVE44QzFObHVGNGtuN0hRYU9ZelEiLCJMR3FiVTd1UmRCcEFJV0RlM1dGNUJ4RXFrcFljSU9kZENpVElxUFJnZ0s4IiwiUThLZ0hzYmFEcXB0bU84ODNCVFVGZmtTU2xOWGl1UDRoNGJaN0pFS0xrNCIsIl84Q0xCZ2ZrWXFWNWxkRGhpaVUyT0MxSlF4TDZUUE8wcFlWZ0kwbnZMU1EiLCJmendSTWZFcmdKOUtqZVYyQnlOYnRDb1dlQ1RrOXlQdmszTC1zeGhNX3g4IiwiZ2htRUJRUWwwc2hkVERLRGI0TU1ELVhfS0ZpeVFqOVdIc0xyd2lyZktqTSIsIm96NVJ5b2l2cFpJeERpeFh0cnY2MjEzZkFrWVNDTVBGSWx2MkRMS2dQMzAiLCJxRUNVa1c5ZFpYUFotbDhwS2xhZzBjWkk5cVcydVowN2s5M3FWSHJEeGJrIl0sIl9zZF9hbGciOiJzaGEtMjU2In0.LtUWDAaoay2GJYUYDI6iiEVQtnxLBUT_rXJHvMr2t92xPfFR1h9ONMiDiKk8CdAyuiON2y1XY88jIzXJ_HZqdA~WyJtVlZfTGY0Snp6eXhyS1U0U0hGOGV3IiwiY3VycmVudFN0dWRlbnQiLHRydWVd~eyJhbGciOiJFUzI1NiIsInR5cCI6ImtiK2p3dCJ9.eyJpYXQiOjE3NjY0MDAwMDAsImF1ZCI6Imh0dHBzOi8vcGxhdGZvcm0uZXhhbXBsZSIsIm5vbmNlIjoidmVjdG9ycy1ub25jZS14eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eCIsInNkX2hhc2giOiJCZklwNlBad3NOdGU3UVJaeUJJeklyaGlaaUY5THNHcVkyZEpvZW5rYVRJIn0.EsIoh7SY_AprcLQEE5ToqteZe6tT9aeJN_c-n8awK1IyA77dj4fX0w-yKKf5u_EGp2U-Yki_g3ZlsZiIObZk7Q",
+      "request": {
+        "audience": "https://platform.example",
+        "nonce": "vectors-nonce-xxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "vcts": ["urn:proofpass:vct:student-enrolment:v1"],
+        "requiredClaims": ["currentStudent"],
+        "optionalClaims": ["institutionName"]
+      },
+      "now": 1766400000,
+      "expected": {
+        "outcome": "REJECTED",
+        "code": "SD_HASH_MISMATCH"
+      }
+    },
+    {
+      "name": "step21:unrequested-disclosure",
+      "presentation": "eyJhbGciOiJFUzI1NiIsInR5cCI6ImRjK3NkLWp3dCIsImtpZCI6Ik9IVHlmaVdSTDQ0LWlnLVpHcWVUMndveUw3dUlCUVdQSUJWRDZEZFNYSFEifQ.eyJpc3MiOiJodHRwczovL2NvbGxlZ2UuZXhhbXBsZSIsImlhdCI6MTc2NjM2MTYwMCwibmJmIjoxNzY2MzYxNjAwLCJleHAiOjE3ODE5MTM2MDAsInZjdCI6InVybjpwcm9vZnBhc3M6dmN0OnN0dWRlbnQtZW5yb2xtZW50OnYxIiwiY25mIjp7Imp3ayI6eyJrdHkiOiJFQyIsImNydiI6IlAtMjU2IiwieCI6Ikx5dVM3YklwRi1qakk1cER0dHFBN0dXeXJ6ZThCM29RbDN2dVRpYTFCMTQiLCJ5IjoiYy11bllId1c2OVMyLTRNNmJUdlFqQXBsdXJldUpqa2ZnekFZOV9manBHayJ9fSwic3RhdHVzIjp7InN0YXR1c19saXN0Ijp7ImlkeCI6NywidXJpIjoiaHR0cHM6Ly9jb2xsZWdlLmV4YW1wbGUvc3RhdHVzLzBiNmMwZDFlLTdkOGUtNGYxYS05YTZiLTJmM2M0ZDVlNmY3MCJ9fSwiX3NkIjpbIjJTZHBQa2lpR1dEaHlkNVdnaXNkamJxVE44QzFObHVGNGtuN0hRYU9ZelEiLCJMR3FiVTd1UmRCcEFJV0RlM1dGNUJ4RXFrcFljSU9kZENpVElxUFJnZ0s4IiwiUThLZ0hzYmFEcXB0bU84ODNCVFVGZmtTU2xOWGl1UDRoNGJaN0pFS0xrNCIsIl84Q0xCZ2ZrWXFWNWxkRGhpaVUyT0MxSlF4TDZUUE8wcFlWZ0kwbnZMU1EiLCJmendSTWZFcmdKOUtqZVYyQnlOYnRDb1dlQ1RrOXlQdmszTC1zeGhNX3g4IiwiZ2htRUJRUWwwc2hkVERLRGI0TU1ELVhfS0ZpeVFqOVdIc0xyd2lyZktqTSIsIm96NVJ5b2l2cFpJeERpeFh0cnY2MjEzZkFrWVNDTVBGSWx2MkRMS2dQMzAiLCJxRUNVa1c5ZFpYUFotbDhwS2xhZzBjWkk5cVcydVowN2s5M3FWSHJEeGJrIl0sIl9zZF9hbGciOiJzaGEtMjU2In0.LtUWDAaoay2GJYUYDI6iiEVQtnxLBUT_rXJHvMr2t92xPfFR1h9ONMiDiKk8CdAyuiON2y1XY88jIzXJ_HZqdA~WyJtVlZfTGY0Snp6eXhyS1U0U0hGOGV3IiwiY3VycmVudFN0dWRlbnQiLHRydWVd~WyJmWWhrZnQ1bEVfWWM3alNLelZJSFhnIiwicHJvZ3JhbW1lIiwiQi5UZWNoIENvbXB1dGVyIFNjaWVuY2UiXQ~eyJhbGciOiJFUzI1NiIsInR5cCI6ImtiK2p3dCJ9.eyJpYXQiOjE3NjY0MDAwMDAsImF1ZCI6Imh0dHBzOi8vcGxhdGZvcm0uZXhhbXBsZSIsIm5vbmNlIjoidmVjdG9ycy1ub25jZS14eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eCIsInNkX2hhc2giOiJGMzBpRDd6djJCX1hQN3U4ZVJiUmhXS2xEWGV2a0dtU0VnZU5QaEVtOWI4In0.d0jsX9gN8ZGA8aRaZ4jyeukF4KDkpQyEJAFWVj8tG2pMO6ZiwFCJRUmM4CRRV1bZBWhvBIF1IdrSzMcGnpTRoA",
+      "request": {
+        "audience": "https://platform.example",
+        "nonce": "vectors-nonce-xxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "vcts": ["urn:proofpass:vct:student-enrolment:v1"],
+        "requiredClaims": ["currentStudent"],
+        "optionalClaims": ["institutionName"]
+      },
+      "now": 1766400000,
+      "expected": {
+        "outcome": "REJECTED",
+        "code": "UNREQUESTED_DISCLOSURE"
+      }
+    },
+    {
+      "name": "step22:required-missing",
+      "presentation": "eyJhbGciOiJFUzI1NiIsInR5cCI6ImRjK3NkLWp3dCIsImtpZCI6Ik9IVHlmaVdSTDQ0LWlnLVpHcWVUMndveUw3dUlCUVdQSUJWRDZEZFNYSFEifQ.eyJpc3MiOiJodHRwczovL2NvbGxlZ2UuZXhhbXBsZSIsImlhdCI6MTc2NjM2MTYwMCwibmJmIjoxNzY2MzYxNjAwLCJleHAiOjE3ODE5MTM2MDAsInZjdCI6InVybjpwcm9vZnBhc3M6dmN0OnN0dWRlbnQtZW5yb2xtZW50OnYxIiwiY25mIjp7Imp3ayI6eyJrdHkiOiJFQyIsImNydiI6IlAtMjU2IiwieCI6Ikx5dVM3YklwRi1qakk1cER0dHFBN0dXeXJ6ZThCM29RbDN2dVRpYTFCMTQiLCJ5IjoiYy11bllId1c2OVMyLTRNNmJUdlFqQXBsdXJldUpqa2ZnekFZOV9manBHayJ9fSwic3RhdHVzIjp7InN0YXR1c19saXN0Ijp7ImlkeCI6NywidXJpIjoiaHR0cHM6Ly9jb2xsZWdlLmV4YW1wbGUvc3RhdHVzLzBiNmMwZDFlLTdkOGUtNGYxYS05YTZiLTJmM2M0ZDVlNmY3MCJ9fSwiX3NkIjpbIjJTZHBQa2lpR1dEaHlkNVdnaXNkamJxVE44QzFObHVGNGtuN0hRYU9ZelEiLCJMR3FiVTd1UmRCcEFJV0RlM1dGNUJ4RXFrcFljSU9kZENpVElxUFJnZ0s4IiwiUThLZ0hzYmFEcXB0bU84ODNCVFVGZmtTU2xOWGl1UDRoNGJaN0pFS0xrNCIsIl84Q0xCZ2ZrWXFWNWxkRGhpaVUyT0MxSlF4TDZUUE8wcFlWZ0kwbnZMU1EiLCJmendSTWZFcmdKOUtqZVYyQnlOYnRDb1dlQ1RrOXlQdmszTC1zeGhNX3g4IiwiZ2htRUJRUWwwc2hkVERLRGI0TU1ELVhfS0ZpeVFqOVdIc0xyd2lyZktqTSIsIm96NVJ5b2l2cFpJeERpeFh0cnY2MjEzZkFrWVNDTVBGSWx2MkRMS2dQMzAiLCJxRUNVa1c5ZFpYUFotbDhwS2xhZzBjWkk5cVcydVowN2s5M3FWSHJEeGJrIl0sIl9zZF9hbGciOiJzaGEtMjU2In0.LtUWDAaoay2GJYUYDI6iiEVQtnxLBUT_rXJHvMr2t92xPfFR1h9ONMiDiKk8CdAyuiON2y1XY88jIzXJ_HZqdA~WyJEd28tMGpUSW5fSmpiY21jYlZBSHJBIiwiaW5zdGl0dXRpb25OYW1lIiwiRGVtbyBDb2xsZWdlIG9mIEVuZ2luZWVyaW5nIl0~eyJhbGciOiJFUzI1NiIsInR5cCI6ImtiK2p3dCJ9.eyJpYXQiOjE3NjY0MDAwMDAsImF1ZCI6Imh0dHBzOi8vcGxhdGZvcm0uZXhhbXBsZSIsIm5vbmNlIjoidmVjdG9ycy1ub25jZS14eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eCIsInNkX2hhc2giOiJFRjA5LUt5LWpsdzl6U25xUmQ4SzRLanZBaF9aQS1udlpndXQ0NmNKTzlJIn0.J833zoCQKF_Enl_DItwp9VOz5z4EGPvrVauE5b1TegVXCoY7aoHqHh2jy5i9ceW7-SfMx9pqssavCBknb9ic5Q",
+      "request": {
+        "audience": "https://platform.example",
+        "nonce": "vectors-nonce-xxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "vcts": ["urn:proofpass:vct:student-enrolment:v1"],
+        "requiredClaims": ["currentStudent"],
+        "optionalClaims": ["institutionName"]
+      },
+      "now": 1766400000,
+      "expected": {
+        "outcome": "INCOMPLETE",
+        "code": "REQUIRED_CLAIM_MISSING"
+      }
+    }
+  ]
+}

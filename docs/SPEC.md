@@ -897,7 +897,7 @@ Issuer-signed JWT payload (all members below are always visible):
 | # | Step | Failure outcome / code |
 |---|---|---|
 | 1 | Total length ≤ 32,768 characters | REJECTED / `PRESENTATION_TOO_LARGE` |
-| 2 | Split on `~`: ≥ 3 parts; first part is the issuer JWT; last part is the KB-JWT (non-empty); middle parts are disclosures (may be zero); no empty middle part | REJECTED / `MALFORMED_PRESENTATION` |
+| 2 | Split on `~`: ≥ 2 parts (`jwt~kb` is a presentation with zero disclosures, §5.5 step 3; DV-06); first part is the issuer JWT; last part is the KB-JWT (non-empty); middle parts are disclosures (may be zero); no empty middle part | REJECTED / `MALFORMED_PRESENTATION` |
 | 3 | Issuer JWT protected header: `alg === "ES256"`, `typ === SD_JWT_VC_TYP` (`"dc+sd-jwt"`), `kid` is a non-empty string, no `jku`, `x5u`, `jwk` or `crit` members | REJECTED / `BAD_ISSUER_HEADER` |
 | 4 | Payload JSON (unverified at this point): `iss` (string), `iat`, `exp` (numbers), `vct` (string), `cnf.jwk` (valid P-256 public JWK), `status.status_list.idx` (integer 0–16383), `status.status_list.uri` (string), `_sd` (array of strings), `_sd_alg === "sha-256"` | REJECTED / `BAD_CREDENTIAL_PAYLOAD` |
 | 5 | `iss` equals the `origin` of an issuer row in `platform.issuers` with `state = 'ACTIVE'` | REJECTED / `ISSUER_NOT_REGISTERED` |

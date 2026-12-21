@@ -156,29 +156,94 @@ importers:
         specifier: ^5.8.3
         version: 5.9.3
 
-  packages/chain: {}
+  packages/chain:
+    dependencies:
+      '@proofpass/core':
+        specifier: workspace:*
+        version: link:../core
+      viem:
+        specifier: 2.58.10
+        version: 2.58.10(typescript@5.9.3)(zod@4.6.7)
+    devDependencies:
+      '@types/node':
+        specifier: ^22.20.8
+        version: 22.20.8
+      tsx:
+        specifier: ^4.23.16
+        version: 4.23.16
+      typescript:
+        specifier: ^5.9.3
+        version: 5.9.3
+      vitest:
+        specifier: ^3.2.7
+        version: 3.2.7(@types/node@22.20.8)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)
 
   packages/contracts:
     devDependencies:
+      '@nomicfoundation/hardhat-ignition':
+        specifier: 3.1.11
+        version: 3.1.11(@nomicfoundation/hardhat-verify@3.1.6(hardhat@3.24.0))(hardhat@3.24.0)
+      '@nomicfoundation/hardhat-network-helpers':
+        specifier: 3.0.12
+        version: 3.0.12(hardhat@3.24.0)
+      '@nomicfoundation/hardhat-node-test-runner':
+        specifier: 3.1.3
+        version: 3.1.3(hardhat@3.24.0)
       '@nomicfoundation/hardhat-toolbox-viem':
         specifier: 5.0.7
-        version: 5.0.7(5fb0a45ba9c90d0420092dd0c293cfd9)
+        version: 5.0.7(d08d03682d620b731af1b7e7e04753d1)
+      '@nomicfoundation/hardhat-viem':
+        specifier: 3.1.1
+        version: 3.1.1(hardhat@3.24.0)(viem@2.58.10(typescript@5.9.3)(zod@3.25.76))
+      '@nomicfoundation/hardhat-viem-assertions':
+        specifier: 3.1.6
+        version: 3.1.6(@nomicfoundation/hardhat-viem@3.1.1(hardhat@3.24.0)(viem@2.58.10(typescript@5.9.3)(zod@3.25.76)))(hardhat@3.24.0)(viem@2.58.10(typescript@5.9.3)(zod@3.25.76))
       '@openzeppelin/contracts':
         specifier: 5.6.1
         version: 5.6.1
+      '@proofpass/chain':
+        specifier: workspace:*
+        version: link:../chain
+      '@proofpass/core':
+        specifier: workspace:*
+        version: link:../core
+      '@types/node':
+        specifier: ^22.20.8
+        version: 22.20.8
       hardhat:
-        specifier: 3.25.0
-        version: 3.25.0
+        specifier: 3.24.0
+        version: 3.24.0
       solc:
         specifier: 0.8.28
         version: 0.8.28
+      tsx:
+        specifier: ^4.23.16
+        version: 4.23.16
+      typescript:
+        specifier: ^5.9.3
+        version: 5.9.3
+      viem:
+        specifier: 2.58.10
+        version: 2.58.10(typescript@5.9.3)(zod@3.25.76)
 
   packages/core:
     dependencies:
+      jose:
+        specifier: 6.3.1
+        version: 6.3.1
+      viem:
+        specifier: 2.58.10
+        version: 2.58.10(typescript@5.9.3)(zod@4.6.7)
       zod:
         specifier: ^4.0.0
         version: 4.6.7
     devDependencies:
+      '@sd-jwt/sd-jwt-vc':
+        specifier: 0.25.1
+        version: 0.25.1
+      '@types/node':
+        specifier: ^22.20.8
+        version: 22.20.8
       typescript:
         specifier: ^5.8.3
         version: 5.9.3
@@ -206,6 +271,36 @@ packages:
   '@alloc/quick-lru@5.3.0':
     resolution: {integrity: sha512-U4+70Pc5ZS9osnCBCE5Jha/ciHM+Yp+CNMNC/7HvYbNRk1Ldd+f7qO65W5qfhu/TCv+/ozljlXXe9Nj8419DMA==}
     engines: {node: '>=10'}
+
+  '@cbor-extract/cbor-extract-darwin-arm64@2.2.3':
+    resolution: {integrity: sha512-qpUy9Yoisi6a7QHOVa+AlnqfN7eVstSRhpLwiLnwi6i3SNLkM5D2Z7MXl4LC5nUGA77mZEt479cPH3u8GD163Q==}
+    cpu: [arm64]
+    os: [darwin]
+
+  '@cbor-extract/cbor-extract-darwin-x64@2.2.3':
+    resolution: {integrity: sha512-6bZbK7dyKn8BUNmG3UfzSnM4L/OzJ8xGAtBHYycprl+bgvtZmZoQC7CucWXuF/oHJP5skzqkqFr6BLSSGIkoWw==}
+    cpu: [x64]
+    os: [darwin]
+
+  '@cbor-extract/cbor-extract-linux-arm64@2.2.3':
+    resolution: {integrity: sha512-QAuFuQkOw0cm4MNc+QwxH9aiMxmrczESnVEu33B8m2Du9fBuH/1AvJfmO8YajpeWLoHqt2iUG3d1/gIWAKY8IQ==}
+    cpu: [arm64]
+    os: [linux]
+
+  '@cbor-extract/cbor-extract-linux-arm@2.2.3':
+    resolution: {integrity: sha512-joCovTc7uEYCL9XxdAJJpGIH7Vvc31Fi7vh3HnlY5zgkLSU/64WxYl5iUi/puE21qT3bmxMfOZEZUbnqVKeJTQ==}
+    cpu: [arm]
+    os: [linux]
+
+  '@cbor-extract/cbor-extract-linux-x64@2.2.3':
+    resolution: {integrity: sha512-IQMPVLulOvFv9Had7J1idJyfQzsFamDVdjH37qW7suHI7mgO4w1Oo3MisL7AjnWARxo0/ZmEEQ3i81WA7y34Ug==}
+    cpu: [x64]
+    os: [linux]
+
+  '@cbor-extract/cbor-extract-win32-x64@2.2.3':
+    resolution: {integrity: sha512-fGFfq6F3l0GCoKOZeyjjm3q+NHO7jo8ILtQ93U3rYJOgG2BGLS/QmBdoFLNEsoWPjyxAS8svWhTyo73MTDawog==}
+    cpu: [x64]
+    os: [win32]
 
   '@cto.af/wtf8@1.0.1':
     resolution: {integrity: sha512-kl6pH/D6SOCqArCVBcx7E45urbzBAPNr4xkMMaRAjrFSeI3y/s2+x78x5H0/UNr6F4GCgdxooTutPCNRymVzMg==}
@@ -740,9 +835,6 @@ packages:
     resolution: {integrity: sha512-X5XaVWZIBCT7HHZGm5I7ZQXDwLG+bGXuSrMQAW+7Zvl87h1kmc1ZB1VSRJcpUfoUrGQp4Fkoxm5kZ+Ms+aW+eA==}
     engines: {node: '>= 20.19.0'}
 
-  '@noble/post-quantum@0.4.1':
-    resolution: {integrity: sha512-TRXjvnY9jAFNWbxOx+pKt21BNsCEWKFjMbIKwdx9CQXBudDanpY20EfOcooV7DIsRS/+Mf8D8utpUPjfGrQ8fA==}
-
   '@nodelib/fs.scandir@2.1.5':
     resolution: {integrity: sha512-vq24Bq3ym5HEQm2NKCr3yXDwjc7vTsEThRDnkp2DK9p1uqLR+DHurm/NOTo0KG7HYHU7eppKZj3MyqYuMBf62g==}
     engines: {node: '>= 8'}
@@ -759,54 +851,54 @@ packages:
     resolution: {integrity: sha512-nn5ozdjYQpUCZlWGuxcJY/KpxkWQs4DcbMCmKojjyrYDEAGy4Ce19NN4v5MduafTwJlbKc99UA8YhSVqq9yPZA==}
     engines: {node: '>=12.4.0'}
 
-  '@nomicfoundation/edr-darwin-arm64@0.27.2':
-    resolution: {integrity: sha512-iGoJHVU3U+X9lezto6bsiFeHKCy2SdjRo01ZyHxhzvq91P8hF5OpIZxtRtW3blNbFnzAq/BJXuAxNnCqpgJLFw==}
+  '@nomicfoundation/edr-darwin-arm64@0.26.0':
+    resolution: {integrity: sha512-FgK0BmUtWXX6K16I41hgS6s3MXxFxMRWZIbP1iWbKzYNSP2k5ukYatLiUWZefCBfm2krKBMhm0RKEzBc6+p+jw==}
     engines: {node: '>= 22'}
     cpu: [arm64]
     os: [darwin]
 
-  '@nomicfoundation/edr-darwin-x64@0.27.2':
-    resolution: {integrity: sha512-WWYwlse79IFdlB2NgzNebV33pYID4l830dJO7Hv+x0lC88cBTaUBmSbuHQDDzrFqmt67UI0J8WphPwl1s+TbCA==}
+  '@nomicfoundation/edr-darwin-x64@0.26.0':
+    resolution: {integrity: sha512-19JR69RN/ey5ACVG/q88vA2IGRES3pqVNwTjcP78Ekc//AtxfBuxD1kTRKuYv5ikfAGhhGKjzakcCNt5cXQ7lg==}
     engines: {node: '>= 22'}
     cpu: [x64]
     os: [darwin]
 
-  '@nomicfoundation/edr-linux-arm64-gnu@0.27.2':
-    resolution: {integrity: sha512-dFK2YxYZ9e9KwoFQyR9GEMP/SWYDspXC0gXupjlED+tXUk2Mj84vw+pVErHYJHZnRhxPvFo85FeXsXlTivuKIQ==}
+  '@nomicfoundation/edr-linux-arm64-gnu@0.26.0':
+    resolution: {integrity: sha512-oQAuKsfQEzrQ7pRvCRvr3nb5xTL/z3ODk/T9J6qr6GvCsCX9Kj5OvpyQmCYTGJktWhOSeWdg3V53EDLU6U9BzA==}
     engines: {node: '>= 22'}
     cpu: [arm64]
     os: [linux]
     libc: [glibc]
 
-  '@nomicfoundation/edr-linux-arm64-musl@0.27.2':
-    resolution: {integrity: sha512-F/lFDj1pM58WuF6Y1eb2kXPo6X/Sd7s0hnfViyHbAk0pDUVF9+XmEE1T1mSkn2278GwTH8FLtPTeRS6OVDQs1Q==}
+  '@nomicfoundation/edr-linux-arm64-musl@0.26.0':
+    resolution: {integrity: sha512-Dx5SxM4R3UWaSRNZEjS2Q/DzDSThj33tWg3IplJPRsiuONKqUK6puHBzXLFnOJqUjYzI3P6uRy4xWzW8BjBfcw==}
     engines: {node: '>= 22'}
     cpu: [arm64]
     os: [linux]
     libc: [musl]
 
-  '@nomicfoundation/edr-linux-x64-gnu@0.27.2':
-    resolution: {integrity: sha512-i6ppEcbqDp3qxr2zmOs25pJH3RiF+A/yqEE+2tkxzFZ7Lf0+UWkzbPpZ/J6PgQYrhDfsuGGqniAuc0Q+4n9WYQ==}
+  '@nomicfoundation/edr-linux-x64-gnu@0.26.0':
+    resolution: {integrity: sha512-9Mh3Niq/CzVQOebB67z+dVFtlrQTggdvTD0V1hgpyjC1STKDXq06JzIoklbCbDoPXXzXteWa8iUhnwjeB49COw==}
     engines: {node: '>= 22'}
     cpu: [x64]
     os: [linux]
     libc: [glibc]
 
-  '@nomicfoundation/edr-linux-x64-musl@0.27.2':
-    resolution: {integrity: sha512-PWJCUN7DKh/iA8LTBGZwEXliqDD8ge2SG0auA+cIEc4q6ABprmONHlRmpw81rFKkwcxResNswwUO3IJpE74dfQ==}
+  '@nomicfoundation/edr-linux-x64-musl@0.26.0':
+    resolution: {integrity: sha512-/IX6Dt8YROp0lX8URcLkWrhxdTLMi8eZZTdp1AQf6hFwW1Q72epKCrz86pscfyhVrX33ccYWiDe1PlxRFQAj4Q==}
     engines: {node: '>= 22'}
     cpu: [x64]
     os: [linux]
     libc: [musl]
 
-  '@nomicfoundation/edr-win32-x64-msvc@0.27.2':
-    resolution: {integrity: sha512-LC6BHPtRq93cnbE+9z7hr7JPGGH8YnESX2sDCMGtPtpwpL0+0K9qYy4czupRN1j6HSrqJoj+VLrhjCLt2LbqGg==}
+  '@nomicfoundation/edr-win32-x64-msvc@0.26.0':
+    resolution: {integrity: sha512-Fqnpqf2z4GKyXDWqJfDYUYyDsWkuLCJ0cdJ7t93OT3A5PooNixtpI8um9HM8yHkqxPeel9Ruy8vvcIcBEXgoIw==}
     engines: {node: '>= 22'}
     cpu: [x64]
     os: [win32]
 
-  '@nomicfoundation/edr@0.27.2':
-    resolution: {integrity: sha512-pX2BrOZNmnedBVANJjNFDFPHf9H549SSqt2JHM6vttPvDM686QY5NuIubL3UwVMHRBwQgD90Dv4CZ/txvXtXfw==}
+  '@nomicfoundation/edr@0.26.0':
+    resolution: {integrity: sha512-KRsXuAejPwkOYfuoTYpEJzIvzjbqwXrHcEzUJCKe2I4qz3uZ2/9rY0l25rA+yLf4oGMCKlXfuORKmzZHWsPZAg==}
     engines: {node: '>= 22'}
 
   '@nomicfoundation/hardhat-errors@3.3.0':
@@ -930,6 +1022,18 @@ packages:
 
   '@openzeppelin/contracts@5.6.1':
     resolution: {integrity: sha512-Ly6SlsVJ3mj+b18W3R8gNufB7dTICT105fJhodGAGgyC2oqnBAhqSiNDJ8V8DLY05cCz81GLI0CU5vNYA1EC/w==}
+
+  '@owf/cose@0.9.0':
+    resolution: {integrity: sha512-6TBqVV+F69ImMHHn7jJCO/SmoQZjTxtCx4HotpLW5FGk3lrubbA7xVcTzwLn6M2mKorjeCGWedqzRLWFNQJKQQ==}
+
+  '@owf/identity-common@0.9.0':
+    resolution: {integrity: sha512-RDwGKF57dGpEwQrmQDw8iJbxDUkGGBtqhz/ae40ngm42ZkAnwkRP/0MH5ktdLkS8v0gQmciWStTOFbFYNm/UYw==}
+
+  '@owf/jose@0.9.0':
+    resolution: {integrity: sha512-oKmvskt3myK+sDAFGtwsQeyxiJQtO1LLreclG+NQfUbDf7uXwoMabTA4uLuVrtBeMQnrvTBaiPdQO4rC7dOXpQ==}
+
+  '@owf/token-status-list@0.9.0':
+    resolution: {integrity: sha512-rfdtFJQ03OtcXimk9sDfctNuHIDKV5akNHyLmf+UUv39TRdXxjF89hnfKpZ+33NnDBL3/4hA7vtlp/32EFXfZg==}
 
   '@rollup/rollup-android-arm-eabi@4.71.1':
     resolution: {integrity: sha512-fjrqCsxCK3mDnavo+hryrEbNpQFq2OzxPdYRPbJMnZ6462VKyv2Y+z8fWh/CZq+ET/vFmluDCRn8qkxt3ZpPUQ==}
@@ -1091,6 +1195,12 @@ packages:
 
   '@scure/bip39@1.6.0':
     resolution: {integrity: sha512-+lF0BbLiJNwVlev4eKelw1WWLaiKXw7sSl8T6FvBlWkdX+94aGJ4o8XjUdlyhTCjd8c+B3KT3JfS8P0bLRNU6A==}
+
+  '@sd-jwt/core@0.25.1':
+    resolution: {integrity: sha512-ko6P5MUZTOuxClj2v4gcWYQNBV5xfrjQ/OnQMx9/t64YxCjWJ/5eZ3nVrAOJyFddHu0BsVijvKO5j75IdnjLqg==}
+
+  '@sd-jwt/sd-jwt-vc@0.25.1':
+    resolution: {integrity: sha512-TePcayzx3yIioJn03hQBRR0Ju5mWqRK1TJXF5Nxuiguvl3xIiAcOX9Nwp+wN4NOCj8JbJIWJODlWohQlW3Mg/Q==}
 
   '@sentry/core@9.47.2':
     resolution: {integrity: sha512-WYEP2ZHkTQMP7Gg5frzrQy1475TnK5Qv8wgvHiTlNerYaEBCNpAeWjUltTgfCQ8Hbv1iq4inca7Kqmmyv9gLnQ==}
@@ -1613,6 +1723,13 @@ packages:
   caniuse-lite@1.0.30001835:
     resolution: {integrity: sha512-IG9v1v4TDMba/t3JZ1D1z1N+t2WIkFg3OnHbYwKR0tgbFbDK86BjYKUF1tPV4AzSESzvrSEDCPHvNs6oL5oyww==}
 
+  cbor-extract@2.2.3:
+    resolution: {integrity: sha512-zTOCEYwiQDChj5DV/sUqccv3jhdZqbhymztwcrW2LncIG2fPPkb1ceK5rmr0bdtxzJCXoWzZ95shA+uaSH8cKw==}
+    hasBin: true
+
+  cbor-x@1.6.9:
+    resolution: {integrity: sha512-TCT9XHLb4iPGQ99fpQjcTRncbus6cXHvSD/RY+bPrDACBCJKiQLmAM6r7/BgQcI5i+8h4gwp4vjfb6S6T8bPGw==}
+
   cbor2@2.4.2:
     resolution: {integrity: sha512-fuz4FXnURAEvtFA8rS+3R85eSZAKZRL4vI9AU6eokOE1TghPsp7WZSh+VvB/3ltKaWZreWtjR/kahn/ogmsgsQ==}
     engines: {node: '>=22'}
@@ -2060,8 +2177,8 @@ packages:
   graceful-fs@4.2.12:
     resolution: {integrity: sha512-iuyGF2E4oafQfPsRrG2wtY2ILupMhvtdrhzrxB+0VcjsPpSPttpfYdjnGFGsTi5MaJFjI1jOKHPQ6UTbTj9TAw==}
 
-  hardhat@3.25.0:
-    resolution: {integrity: sha512-gmT20r+lCBzJR5R6au5Vo5ytOy7b+gb1s/xZBTsh3Hka2ijf4+dB1J8/H66LR3JjbFep2qAXH+MA+MEJBvD+Kg==}
+  hardhat@3.24.0:
+    resolution: {integrity: sha512-LWzNK/llsppoawepTvqeT8rrcFhpRhR0cTK3xfnEptKOiqansj1tCG//k80qx9F2WhTKCI6cLOaQtSdbZ7lvwQ==}
     hasBin: true
 
   has-bigints@1.1.0:
@@ -2257,6 +2374,9 @@ packages:
   jiti@2.7.0:
     resolution: {integrity: sha512-AC/7JofJvZGrrneWNaEnJeOLUx+JlGt7tNa0wZiRPT4MY1wmfKjt2+6O2p2uz2+skll8OZZmJMNqeke7kKbNgQ==}
     hasBin: true
+
+  jose@6.3.1:
+    resolution: {integrity: sha512-mk93iX+xGxYGLrE4ClUZQ7ejfBIr6BO8ZZJ0/sFHlMAA1lJJRkVTN1eOOf+OWHvX6d0yEAixxyPOE7P6oZhOEg==}
 
   js-sha3@0.8.0:
     resolution: {integrity: sha512-gF1cRrHhIzNfToc802P800N8PpXS+evLLXfsVpowqmAFR9uwbi89WvXg2QspOmXL8QL86J4T1EpFu+yUkwJY3Q==}
@@ -2499,6 +2619,10 @@ packages:
     resolution: {integrity: sha512-kXs9Go0cah0qHVV2v389IXQLdLCeE1xfFtjOAF+iobu0OIoG1pje8At2vMHyaPMiPMnG/LWP50twML21eMcAag==}
     engines: {node: '>= 0.4'}
 
+  node-gyp-build-optional-packages@5.1.1:
+    resolution: {integrity: sha512-+P72GAjVAbTxjjwUmwjVrqrdZROD4nf8KgpBoDxqXXTiYZZt/ud60dE5yvCSr9lRO8e8yv6kgJIC0K0PfZFVQw==}
+    hasBin: true
+
   object-assign@4.1.1:
     resolution: {integrity: sha512-rJgTQnkUnH1sFw8yT6VSU3zD3sWmu6sZhIseY8VX+GRu3P6F7Fu+JNDoXfklElbLJSnc3FUQHVe4cU5hj+BcUg==}
     engines: {node: '>=0.10.0'}
@@ -2543,14 +2667,11 @@ packages:
     resolution: {integrity: sha512-19YVAg7T+WTrxggPukVq7DjTv6+PJ867TmhCvBsYwmbFCsZd344rq2Ld1p0wo8f8Qrrhgp82c6FJRqdXWtSEhg==}
     engines: {node: '>= 0.4'}
 
-  ox@0.16.7:
-    resolution: {integrity: sha512-jBxtEv+XdXahtWG9J2Rb+kgqFixNY/d2WahAfOhqrMLQ59x9AazQkq8bsV3JbvY0YCiQIzHWiKS6pYn3tPKqyw==}
+  ox@0.14.67:
+    resolution: {integrity: sha512-6v6UlwgsmiyTujZp0aVDuN8uIBAtl/QZadBADFRZ2zp1+CM9TqDzd+rPKJ5PYvWPlCvz8JvoO9dTr42+1PhBhA==}
     peerDependencies:
-      fastslhdsa: ^0.1.0
       typescript: '>=5.4.0'
     peerDependenciesMeta:
-      fastslhdsa:
-        optional: true
       typescript:
         optional: true
 
@@ -2577,6 +2698,9 @@ packages:
   p-try@2.2.0:
     resolution: {integrity: sha512-R4nPAVTAU0B9D35/Gk3uJf/7XYbQcyohSKdvAxIRSNghFl4e71hVoGnBNQz9cWaXxO2I10KTC+3jMdvvoKw6dQ==}
     engines: {node: '>=6'}
+
+  pako@3.0.3:
+    resolution: {integrity: sha512-tmrebBBYI5FOw8QICGwJNqE8fotC8R+gwcxOvoFNv+GKehOI6Lc6YBolNcQNnC4v96l1wt7rh102ifD4kVeZAQ==}
 
   parent-module@1.0.1:
     resolution: {integrity: sha512-GQ2EWRpQV8/o+Aw8YqtfZZPfNRWZYkbidE9k5rpl/hC3vtHHBfGm2Ifi6qWV+coDGkrUKZAxE3Lot5kcsRlh+g==}
@@ -3033,8 +3157,8 @@ packages:
   util-deprecate@1.0.2:
     resolution: {integrity: sha512-EPD5q1uXyFxJpCrLnCc1nHnq3gOa6DZBocAIiI2TaSCA7VCJ1UJDMagCzIkXNsUYfD1daK//LTEQ8xiIbrHtcw==}
 
-  viem@2.58.14:
-    resolution: {integrity: sha512-yPGwlHuYBa1cSAURpQ8wIvShpCkp3fvpoOHqk+WmoeS0xopckS9Jzu2GnJGeirD9v/rFw8Aro+v73+msz4RlMA==}
+  viem@2.58.10:
+    resolution: {integrity: sha512-/jbUhu/aKTMT7E//ooGfW1UH2kcGgs42INvx1+HhsY4DHeGFiom/NU5rI/Fzl01GsMuLaMc/TflEX425AGxe4A==}
     peerDependencies:
       mppx: '>=0.17.0'
       typescript: '>=5.0.4'
@@ -3238,6 +3362,24 @@ snapshots:
   '@adraffy/ens-normalize@1.11.1': {}
 
   '@alloc/quick-lru@5.3.0': {}
+
+  '@cbor-extract/cbor-extract-darwin-arm64@2.2.3':
+    optional: true
+
+  '@cbor-extract/cbor-extract-darwin-x64@2.2.3':
+    optional: true
+
+  '@cbor-extract/cbor-extract-linux-arm64@2.2.3':
+    optional: true
+
+  '@cbor-extract/cbor-extract-linux-arm@2.2.3':
+    optional: true
+
+  '@cbor-extract/cbor-extract-linux-x64@2.2.3':
+    optional: true
+
+  '@cbor-extract/cbor-extract-win32-x64@2.2.3':
+    optional: true
 
   '@cto.af/wtf8@1.0.1': {}
 
@@ -3612,10 +3754,6 @@ snapshots:
 
   '@noble/hashes@2.4.0': {}
 
-  '@noble/post-quantum@0.4.1':
-    dependencies:
-      '@noble/hashes': 1.8.0
-
   '@nodelib/fs.scandir@2.1.5':
     dependencies:
       '@nodelib/fs.stat': 2.0.5
@@ -3630,108 +3768,108 @@ snapshots:
 
   '@nolyfill/is-core-module@1.0.39': {}
 
-  '@nomicfoundation/edr-darwin-arm64@0.27.2':
+  '@nomicfoundation/edr-darwin-arm64@0.26.0':
     optional: true
 
-  '@nomicfoundation/edr-darwin-x64@0.27.2':
+  '@nomicfoundation/edr-darwin-x64@0.26.0':
     optional: true
 
-  '@nomicfoundation/edr-linux-arm64-gnu@0.27.2':
+  '@nomicfoundation/edr-linux-arm64-gnu@0.26.0':
     optional: true
 
-  '@nomicfoundation/edr-linux-arm64-musl@0.27.2':
+  '@nomicfoundation/edr-linux-arm64-musl@0.26.0':
     optional: true
 
-  '@nomicfoundation/edr-linux-x64-gnu@0.27.2':
+  '@nomicfoundation/edr-linux-x64-gnu@0.26.0':
     optional: true
 
-  '@nomicfoundation/edr-linux-x64-musl@0.27.2':
+  '@nomicfoundation/edr-linux-x64-musl@0.26.0':
     optional: true
 
-  '@nomicfoundation/edr-win32-x64-msvc@0.27.2':
+  '@nomicfoundation/edr-win32-x64-msvc@0.26.0':
     optional: true
 
-  '@nomicfoundation/edr@0.27.2':
+  '@nomicfoundation/edr@0.26.0':
     optionalDependencies:
-      '@nomicfoundation/edr-darwin-arm64': 0.27.2
-      '@nomicfoundation/edr-darwin-x64': 0.27.2
-      '@nomicfoundation/edr-linux-arm64-gnu': 0.27.2
-      '@nomicfoundation/edr-linux-arm64-musl': 0.27.2
-      '@nomicfoundation/edr-linux-x64-gnu': 0.27.2
-      '@nomicfoundation/edr-linux-x64-musl': 0.27.2
-      '@nomicfoundation/edr-win32-x64-msvc': 0.27.2
+      '@nomicfoundation/edr-darwin-arm64': 0.26.0
+      '@nomicfoundation/edr-darwin-x64': 0.26.0
+      '@nomicfoundation/edr-linux-arm64-gnu': 0.26.0
+      '@nomicfoundation/edr-linux-arm64-musl': 0.26.0
+      '@nomicfoundation/edr-linux-x64-gnu': 0.26.0
+      '@nomicfoundation/edr-linux-x64-musl': 0.26.0
+      '@nomicfoundation/edr-win32-x64-msvc': 0.26.0
 
   '@nomicfoundation/hardhat-errors@3.3.0':
     dependencies:
       '@nomicfoundation/hardhat-utils': 5.4.0
 
-  '@nomicfoundation/hardhat-ignition-viem@3.1.6(@nomicfoundation/hardhat-ignition@3.1.11(@nomicfoundation/hardhat-verify@3.1.6(hardhat@3.25.0))(hardhat@3.25.0))(@nomicfoundation/hardhat-verify@3.1.6(hardhat@3.25.0))(@nomicfoundation/hardhat-viem@3.1.1(hardhat@3.25.0)(viem@2.58.14(typescript@5.9.3)(zod@3.25.76)))(@nomicfoundation/ignition-core@3.1.13)(hardhat@3.25.0)(viem@2.58.14(typescript@5.9.3)(zod@3.25.76))':
+  '@nomicfoundation/hardhat-ignition-viem@3.1.6(@nomicfoundation/hardhat-ignition@3.1.11(@nomicfoundation/hardhat-verify@3.1.6(hardhat@3.24.0))(hardhat@3.24.0))(@nomicfoundation/hardhat-verify@3.1.6(hardhat@3.24.0))(@nomicfoundation/hardhat-viem@3.1.1(hardhat@3.24.0)(viem@2.58.10(typescript@5.9.3)(zod@3.25.76)))(@nomicfoundation/ignition-core@3.1.13)(hardhat@3.24.0)(viem@2.58.10(typescript@5.9.3)(zod@3.25.76))':
     dependencies:
       '@nomicfoundation/hardhat-errors': 3.3.0
-      '@nomicfoundation/hardhat-ignition': 3.1.11(@nomicfoundation/hardhat-verify@3.1.6(hardhat@3.25.0))(hardhat@3.25.0)
-      '@nomicfoundation/hardhat-verify': 3.1.6(hardhat@3.25.0)
-      '@nomicfoundation/hardhat-viem': 3.1.1(hardhat@3.25.0)(viem@2.58.14(typescript@5.9.3)(zod@3.25.76))
+      '@nomicfoundation/hardhat-ignition': 3.1.11(@nomicfoundation/hardhat-verify@3.1.6(hardhat@3.24.0))(hardhat@3.24.0)
+      '@nomicfoundation/hardhat-verify': 3.1.6(hardhat@3.24.0)
+      '@nomicfoundation/hardhat-viem': 3.1.1(hardhat@3.24.0)(viem@2.58.10(typescript@5.9.3)(zod@3.25.76))
       '@nomicfoundation/ignition-core': 3.1.13
-      hardhat: 3.25.0
-      viem: 2.58.14(typescript@5.9.3)(zod@3.25.76)
+      hardhat: 3.24.0
+      viem: 2.58.10(typescript@5.9.3)(zod@3.25.76)
 
-  '@nomicfoundation/hardhat-ignition@3.1.11(@nomicfoundation/hardhat-verify@3.1.6(hardhat@3.25.0))(hardhat@3.25.0)':
+  '@nomicfoundation/hardhat-ignition@3.1.11(@nomicfoundation/hardhat-verify@3.1.6(hardhat@3.24.0))(hardhat@3.24.0)':
     dependencies:
       '@nomicfoundation/hardhat-errors': 3.3.0
       '@nomicfoundation/hardhat-utils': 5.4.0
-      '@nomicfoundation/hardhat-verify': 3.1.6(hardhat@3.25.0)
+      '@nomicfoundation/hardhat-verify': 3.1.6(hardhat@3.24.0)
       '@nomicfoundation/ignition-core': 3.1.13
       '@nomicfoundation/ignition-ui': 3.2.0
-      hardhat: 3.25.0
+      hardhat: 3.24.0
       json5: 2.2.3
       prompts: 2.4.2
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
 
-  '@nomicfoundation/hardhat-keystore@3.1.3(hardhat@3.25.0)':
+  '@nomicfoundation/hardhat-keystore@3.1.3(hardhat@3.24.0)':
     dependencies:
       '@noble/ciphers': 2.4.0
       '@noble/hashes': 2.4.0
       '@nomicfoundation/hardhat-errors': 3.3.0
       '@nomicfoundation/hardhat-utils': 5.4.0
       '@nomicfoundation/hardhat-zod-utils': 3.0.9(zod@3.25.76)
-      hardhat: 3.25.0
+      hardhat: 3.24.0
       zod: 3.25.76
 
-  '@nomicfoundation/hardhat-network-helpers@3.0.12(hardhat@3.25.0)':
+  '@nomicfoundation/hardhat-network-helpers@3.0.12(hardhat@3.24.0)':
     dependencies:
       '@nomicfoundation/hardhat-errors': 3.3.0
       '@nomicfoundation/hardhat-utils': 5.4.0
-      hardhat: 3.25.0
+      hardhat: 3.24.0
 
   '@nomicfoundation/hardhat-node-test-reporter@3.1.1':
     dependencies:
       '@actions/core': 3.0.1
       jest-diff: 30.5.2
 
-  '@nomicfoundation/hardhat-node-test-runner@3.1.3(hardhat@3.25.0)':
+  '@nomicfoundation/hardhat-node-test-runner@3.1.3(hardhat@3.24.0)':
     dependencies:
       '@nomicfoundation/hardhat-errors': 3.3.0
       '@nomicfoundation/hardhat-node-test-reporter': 3.1.1
       '@nomicfoundation/hardhat-utils': 5.4.0
       '@nomicfoundation/hardhat-zod-utils': 3.0.9(zod@3.25.76)
-      hardhat: 3.25.0
+      hardhat: 3.24.0
       zod: 3.25.76
 
-  '@nomicfoundation/hardhat-toolbox-viem@5.0.7(5fb0a45ba9c90d0420092dd0c293cfd9)':
+  '@nomicfoundation/hardhat-toolbox-viem@5.0.7(d08d03682d620b731af1b7e7e04753d1)':
     dependencies:
-      '@nomicfoundation/hardhat-ignition': 3.1.11(@nomicfoundation/hardhat-verify@3.1.6(hardhat@3.25.0))(hardhat@3.25.0)
-      '@nomicfoundation/hardhat-ignition-viem': 3.1.6(@nomicfoundation/hardhat-ignition@3.1.11(@nomicfoundation/hardhat-verify@3.1.6(hardhat@3.25.0))(hardhat@3.25.0))(@nomicfoundation/hardhat-verify@3.1.6(hardhat@3.25.0))(@nomicfoundation/hardhat-viem@3.1.1(hardhat@3.25.0)(viem@2.58.14(typescript@5.9.3)(zod@3.25.76)))(@nomicfoundation/ignition-core@3.1.13)(hardhat@3.25.0)(viem@2.58.14(typescript@5.9.3)(zod@3.25.76))
-      '@nomicfoundation/hardhat-keystore': 3.1.3(hardhat@3.25.0)
-      '@nomicfoundation/hardhat-network-helpers': 3.0.12(hardhat@3.25.0)
-      '@nomicfoundation/hardhat-node-test-runner': 3.1.3(hardhat@3.25.0)
-      '@nomicfoundation/hardhat-verify': 3.1.6(hardhat@3.25.0)
-      '@nomicfoundation/hardhat-viem': 3.1.1(hardhat@3.25.0)(viem@2.58.14(typescript@5.9.3)(zod@3.25.76))
-      '@nomicfoundation/hardhat-viem-assertions': 3.1.6(@nomicfoundation/hardhat-viem@3.1.1(hardhat@3.25.0)(viem@2.58.14(typescript@5.9.3)(zod@3.25.76)))(hardhat@3.25.0)(viem@2.58.14(typescript@5.9.3)(zod@3.25.76))
+      '@nomicfoundation/hardhat-ignition': 3.1.11(@nomicfoundation/hardhat-verify@3.1.6(hardhat@3.24.0))(hardhat@3.24.0)
+      '@nomicfoundation/hardhat-ignition-viem': 3.1.6(@nomicfoundation/hardhat-ignition@3.1.11(@nomicfoundation/hardhat-verify@3.1.6(hardhat@3.24.0))(hardhat@3.24.0))(@nomicfoundation/hardhat-verify@3.1.6(hardhat@3.24.0))(@nomicfoundation/hardhat-viem@3.1.1(hardhat@3.24.0)(viem@2.58.10(typescript@5.9.3)(zod@3.25.76)))(@nomicfoundation/ignition-core@3.1.13)(hardhat@3.24.0)(viem@2.58.10(typescript@5.9.3)(zod@3.25.76))
+      '@nomicfoundation/hardhat-keystore': 3.1.3(hardhat@3.24.0)
+      '@nomicfoundation/hardhat-network-helpers': 3.0.12(hardhat@3.24.0)
+      '@nomicfoundation/hardhat-node-test-runner': 3.1.3(hardhat@3.24.0)
+      '@nomicfoundation/hardhat-verify': 3.1.6(hardhat@3.24.0)
+      '@nomicfoundation/hardhat-viem': 3.1.1(hardhat@3.24.0)(viem@2.58.10(typescript@5.9.3)(zod@3.25.76))
+      '@nomicfoundation/hardhat-viem-assertions': 3.1.6(@nomicfoundation/hardhat-viem@3.1.1(hardhat@3.24.0)(viem@2.58.10(typescript@5.9.3)(zod@3.25.76)))(hardhat@3.24.0)(viem@2.58.10(typescript@5.9.3)(zod@3.25.76))
       '@nomicfoundation/ignition-core': 3.1.13
-      hardhat: 3.25.0
-      viem: 2.58.14(typescript@5.9.3)(zod@3.25.76)
+      hardhat: 3.24.0
+      viem: 2.58.10(typescript@5.9.3)(zod@3.25.76)
 
   '@nomicfoundation/hardhat-utils@5.4.0':
     dependencies:
@@ -3746,29 +3884,29 @@ snapshots:
 
   '@nomicfoundation/hardhat-vendored@3.0.4': {}
 
-  '@nomicfoundation/hardhat-verify@3.1.6(hardhat@3.25.0)':
+  '@nomicfoundation/hardhat-verify@3.1.6(hardhat@3.24.0)':
     dependencies:
       '@nomicfoundation/hardhat-errors': 3.3.0
       '@nomicfoundation/hardhat-utils': 5.4.0
       '@nomicfoundation/hardhat-zod-utils': 3.0.9(zod@3.25.76)
       cbor2: 2.4.2
-      hardhat: 3.25.0
+      hardhat: 3.24.0
       zod: 3.25.76
 
-  '@nomicfoundation/hardhat-viem-assertions@3.1.6(@nomicfoundation/hardhat-viem@3.1.1(hardhat@3.25.0)(viem@2.58.14(typescript@5.9.3)(zod@3.25.76)))(hardhat@3.25.0)(viem@2.58.14(typescript@5.9.3)(zod@3.25.76))':
+  '@nomicfoundation/hardhat-viem-assertions@3.1.6(@nomicfoundation/hardhat-viem@3.1.1(hardhat@3.24.0)(viem@2.58.10(typescript@5.9.3)(zod@3.25.76)))(hardhat@3.24.0)(viem@2.58.10(typescript@5.9.3)(zod@3.25.76))':
     dependencies:
       '@nomicfoundation/hardhat-errors': 3.3.0
       '@nomicfoundation/hardhat-utils': 5.4.0
-      '@nomicfoundation/hardhat-viem': 3.1.1(hardhat@3.25.0)(viem@2.58.14(typescript@5.9.3)(zod@3.25.76))
-      hardhat: 3.25.0
-      viem: 2.58.14(typescript@5.9.3)(zod@3.25.76)
+      '@nomicfoundation/hardhat-viem': 3.1.1(hardhat@3.24.0)(viem@2.58.10(typescript@5.9.3)(zod@3.25.76))
+      hardhat: 3.24.0
+      viem: 2.58.10(typescript@5.9.3)(zod@3.25.76)
 
-  '@nomicfoundation/hardhat-viem@3.1.1(hardhat@3.25.0)(viem@2.58.14(typescript@5.9.3)(zod@3.25.76))':
+  '@nomicfoundation/hardhat-viem@3.1.1(hardhat@3.24.0)(viem@2.58.10(typescript@5.9.3)(zod@3.25.76))':
     dependencies:
       '@nomicfoundation/hardhat-errors': 3.3.0
       '@nomicfoundation/hardhat-utils': 5.4.0
-      hardhat: 3.25.0
-      viem: 2.58.14(typescript@5.9.3)(zod@3.25.76)
+      hardhat: 3.24.0
+      viem: 2.58.10(typescript@5.9.3)(zod@3.25.76)
 
   '@nomicfoundation/hardhat-zod-utils@3.0.9(zod@3.25.76)':
     dependencies:
@@ -3825,6 +3963,30 @@ snapshots:
       '@nomicfoundation/solidity-analyzer-win32-x64-msvc': 0.1.2
 
   '@openzeppelin/contracts@5.6.1': {}
+
+  '@owf/cose@0.9.0':
+    dependencies:
+      '@owf/identity-common': 0.9.0
+      cbor-x: 1.6.9
+      zod: 4.6.7
+
+  '@owf/identity-common@0.9.0':
+    dependencies:
+      zod: 4.6.7
+
+  '@owf/jose@0.9.0':
+    dependencies:
+      '@owf/identity-common': 0.9.0
+      zod: 4.6.7
+
+  '@owf/token-status-list@0.9.0':
+    dependencies:
+      '@owf/cose': 0.9.0
+      '@owf/identity-common': 0.9.0
+      '@owf/jose': 0.9.0
+      cbor-x: 1.6.9
+      pako: 3.0.3
+      zod: 4.6.7
 
   '@rollup/rollup-android-arm-eabi@4.71.1':
     optional: true
@@ -3914,7 +4076,7 @@ snapshots:
 
   '@scure/bip32@1.7.0':
     dependencies:
-      '@noble/curves': 1.9.0
+      '@noble/curves': 1.9.1
       '@noble/hashes': 1.8.0
       '@scure/base': 1.2.6
 
@@ -3922,6 +4084,17 @@ snapshots:
     dependencies:
       '@noble/hashes': 1.8.0
       '@scure/base': 1.2.6
+
+  '@sd-jwt/core@0.25.1':
+    dependencies:
+      '@owf/identity-common': 0.9.0
+
+  '@sd-jwt/sd-jwt-vc@0.25.1':
+    dependencies:
+      '@owf/identity-common': 0.9.0
+      '@owf/token-status-list': 0.9.0
+      '@sd-jwt/core': 0.25.1
+      zod: 4.6.7
 
   '@sentry/core@9.47.2': {}
 
@@ -4259,6 +4432,11 @@ snapshots:
       typescript: 5.9.3
       zod: 3.25.76
 
+  abitype@1.2.3(typescript@5.9.3)(zod@4.6.7):
+    optionalDependencies:
+      typescript: 5.9.3
+      zod: 4.6.7
+
   acorn-jsx@5.3.2(acorn@8.19.2):
     dependencies:
       acorn: 8.19.2
@@ -4414,6 +4592,22 @@ snapshots:
   camelcase@5.3.1: {}
 
   caniuse-lite@1.0.30001835: {}
+
+  cbor-extract@2.2.3:
+    dependencies:
+      node-gyp-build-optional-packages: 5.1.1
+    optionalDependencies:
+      '@cbor-extract/cbor-extract-darwin-arm64': 2.2.3
+      '@cbor-extract/cbor-extract-darwin-x64': 2.2.3
+      '@cbor-extract/cbor-extract-linux-arm': 2.2.3
+      '@cbor-extract/cbor-extract-linux-arm64': 2.2.3
+      '@cbor-extract/cbor-extract-linux-x64': 2.2.3
+      '@cbor-extract/cbor-extract-win32-x64': 2.2.3
+    optional: true
+
+  cbor-x@1.6.9:
+    optionalDependencies:
+      cbor-extract: 2.2.3
 
   cbor2@2.4.2:
     dependencies:
@@ -5042,9 +5236,9 @@ snapshots:
 
   graceful-fs@4.2.12: {}
 
-  hardhat@3.25.0:
+  hardhat@3.24.0:
     dependencies:
-      '@nomicfoundation/edr': 0.27.2
+      '@nomicfoundation/edr': 0.26.0
       '@nomicfoundation/hardhat-errors': 3.3.0
       '@nomicfoundation/hardhat-utils': 5.4.0
       '@nomicfoundation/hardhat-vendored': 3.0.4
@@ -5257,6 +5451,8 @@ snapshots:
 
   jiti@2.7.0: {}
 
+  jose@6.3.1: {}
+
   js-sha3@0.8.0: {}
 
   js-tokens@4.0.0: {}
@@ -5462,6 +5658,11 @@ snapshots:
       object.entries: 1.1.9
       semver: 6.3.2
 
+  node-gyp-build-optional-packages@5.1.1:
+    dependencies:
+      detect-libc: 2.1.2
+    optional: true
+
   object-assign@4.1.1: {}
 
   object-inspect@1.14.0: {}
@@ -5522,16 +5723,30 @@ snapshots:
       object-keys: 1.1.1
       safe-push-apply: 1.0.0
 
-  ox@0.16.7(typescript@5.9.3)(zod@3.25.76):
+  ox@0.14.67(typescript@5.9.3)(zod@3.25.76):
     dependencies:
       '@adraffy/ens-normalize': 1.11.1
       '@noble/ciphers': 1.3.0
       '@noble/curves': 1.9.1
       '@noble/hashes': 1.8.0
-      '@noble/post-quantum': 0.4.1
       '@scure/bip32': 1.7.0
       '@scure/bip39': 1.6.0
       abitype: 1.2.3(typescript@5.9.3)(zod@3.25.76)
+      eventemitter3: 5.0.1
+    optionalDependencies:
+      typescript: 5.9.3
+    transitivePeerDependencies:
+      - zod
+
+  ox@0.14.67(typescript@5.9.3)(zod@4.6.7):
+    dependencies:
+      '@adraffy/ens-normalize': 1.11.1
+      '@noble/ciphers': 1.3.0
+      '@noble/curves': 1.9.1
+      '@noble/hashes': 1.8.0
+      '@scure/bip32': 1.7.0
+      '@scure/bip39': 1.6.0
+      abitype: 1.2.3(typescript@5.9.3)(zod@4.6.7)
       eventemitter3: 5.0.1
     optionalDependencies:
       typescript: 5.9.3
@@ -5557,6 +5772,8 @@ snapshots:
   p-map@7.1.2: {}
 
   p-try@2.2.0: {}
+
+  pako@3.0.3: {}
 
   parent-module@1.0.1:
     dependencies:
@@ -6115,7 +6332,7 @@ snapshots:
 
   util-deprecate@1.0.2: {}
 
-  viem@2.58.14(typescript@5.9.3)(zod@3.25.76):
+  viem@2.58.10(typescript@5.9.3)(zod@3.25.76):
     dependencies:
       '@noble/curves': 1.9.1
       '@noble/hashes': 1.8.0
@@ -6123,13 +6340,29 @@ snapshots:
       '@scure/bip39': 1.6.0
       abitype: 1.2.3(typescript@5.9.3)(zod@3.25.76)
       isows: 1.0.7(ws@8.23.1)
-      ox: 0.16.7(typescript@5.9.3)(zod@3.25.76)
+      ox: 0.14.67(typescript@5.9.3)(zod@3.25.76)
       ws: 8.23.1
     optionalDependencies:
       typescript: 5.9.3
     transitivePeerDependencies:
       - bufferutil
-      - fastslhdsa
+      - utf-8-validate
+      - zod
+
+  viem@2.58.10(typescript@5.9.3)(zod@4.6.7):
+    dependencies:
+      '@noble/curves': 1.9.1
+      '@noble/hashes': 1.8.0
+      '@scure/bip32': 1.7.0
+      '@scure/bip39': 1.6.0
+      abitype: 1.2.3(typescript@5.9.3)(zod@4.6.7)
+      isows: 1.0.7(ws@8.23.1)
+      ox: 0.14.67(typescript@5.9.3)(zod@4.6.7)
+      ws: 8.23.1
+    optionalDependencies:
+      typescript: 5.9.3
+    transitivePeerDependencies:
+      - bufferutil
       - utf-8-validate
       - zod
 

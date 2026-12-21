@@ -53,3 +53,30 @@ describe('TC-19 / TC-27 policy validation', () => {
     });
   });
 });
+
+describe('TC-20 / TC-27 policy canonical hash', () => {
+  it('canonicalJson sorts keys at every level and keeps array order', async () => {
+    const { canonicalJson } = await import('../src/index');
+    expect(canonicalJson({ b: 1, a: { d: [3, 1], c: 'x' } })).toBe(
+      '{"a":{"c":"x","d":[3,1]},"b":1}',
+    );
+  });
+  it('hash is stable across key order and vcts order', async () => {
+    const { policyHash } = await import('../src/index');
+    const p = SEED_POLICIES.find((x) => x.id === 'age-over-18')!;
+    const reordered: PolicyDefinition = {
+      forbiddenClaims: p.forbiddenClaims,
+      optionalClaims: p.optionalClaims,
+      requiredClaims: p.requiredClaims,
+      vcts: [...p.vcts].reverse(),
+      purpose: p.purpose,
+      description: 'different description is not hashed',
+      version: p.version,
+      id: p.id,
+    };
+    const h = await policyHash(p);
+    expect(h).toMatch(/^[0-9a-f]{64}$/);
+    expect(await policyHash(reordered)).toBe(h);
+    expect(await policyHash({ ...p, version: 2 })).not.toBe(h);
+  });
+});

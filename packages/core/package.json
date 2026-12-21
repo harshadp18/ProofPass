@@ -12,7 +12,10 @@
     "./api/errors": "./src/api/errors.ts",
     "./vct": "./src/vct.ts",
     "./outcome": "./src/outcome.ts",
-    "./policy/seeds": "./src/policy/seeds.ts"
+    "./policy/seeds": "./src/policy/seeds.ts",
+    "./status/token": "./src/status/token.ts",
+    "./chain/abi": "./src/chain/abi.ts",
+    "./chain/ids": "./src/chain/ids.ts"
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
@@ -21,9 +24,13 @@
     "lint": "prettier --check src test"
   },
   "dependencies": {
+    "jose": "6.3.1",
+    "viem": "2.58.10",
     "zod": "^4.0.0"
   },
   "devDependencies": {
+    "@sd-jwt/sd-jwt-vc": "0.25.1",
+    "@types/node": "^22.20.8",
     "typescript": "^5.8.3",
     "vitest": "^3.0.0"
   }
