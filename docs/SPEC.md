@@ -653,7 +653,7 @@ proofpass/
 | Mailbox secret (F-24) | 32 random bytes, base64url without padding (43 characters); generated in the wallet; stored only in the vault; the issuer stores `sha256` base64url of it (`mbx`) |
 | Verifier API key (F-25) | `pp_sk_` + 32 random bytes base64url (49 characters); shown once; stored as `sha256(key)` hex plus a display prefix (first 10 characters) |
 | Paper claim code | 8 characters from Crockford Base32 alphabet `0123456789ABCDEFGHJKMNPQRSTVWXYZ`, displayed as `XXXX-XXXX`; compared after removing `-` and upper-casing |
-| Hashes stored for secrets | `sha256(secret)` hex, compared with constant-time comparison |
+| Hashes stored for secrets | `sha256(secret)` hex (`code_hash`, `token_hash`, `key_hash`), compared with constant-time comparison. **Single exception (P-7):** the mailbox hash `wallet_links.secret_hash` / `mbx` is `base64url(sha256(secret))` (43 characters), the same value on the wire, in the link proof and in the database. |
 | base64url | RFC 4648 §5, no padding |
 | Times in API JSON | ISO 8601 UTC strings (`2026-12-21T10:00:00.000Z`) |
 | Times in JWTs | NumericDate (seconds since epoch) |
@@ -691,7 +691,7 @@ The verification outcome of a presentation is NOT expressed through HTTP status:
 1. Body size limit: 64 KB for all JSON endpoints, enforced by reading `content-length` and the stream; above limit → 413.
 2. `content-type` for JSON bodies MUST be `application/json`; otherwise 415 with code `UNSUPPORTED_MEDIA_TYPE`.
 3. State-changing requests (POST, PUT, PATCH, DELETE) from browser sessions require the `Origin` header to equal the app's own origin. Exceptions (cross-origin by design): issuer endpoints called by the wallet (`/api/v1/offers/*/nonce`, `/api/v1/offers/*/redeem`, `/api/v1/offers/*/preview`, `/api/v1/docs/*/claim`, `/api/v1/docs/*/details`, `/api/v1/inbox/link`) accept `Origin` equal to `PLATFORM_ORIGIN` or `ISSUER_ORIGIN`. Platform verifier endpoints called with `Authorization: Bearer pp_sk_…` (F-25) carry no cookie and are exempt from the Origin check; a request that carries both a session cookie and a Bearer key is rejected with 400 `VALIDATION_FAILED`.
-4. CORS: the issuer app sets `Access-Control-Allow-Origin: PLATFORM_ORIGIN` (exact, never `*`), `Access-Control-Allow-Methods: GET, POST, OPTIONS`, `Access-Control-Allow-Headers: content-type, x-offer-code, x-mailbox-secret`, `Access-Control-Max-Age: 600` on the wallet-facing endpoints in rule 3 and on `GET /api/v1/inbox`. The platform sends no CORS headers on Bearer endpoints (they are called server-to-server). No credentials (cookies) on cross-origin calls.
+4. CORS: the issuer app sets `Access-Control-Allow-Origin: PLATFORM_ORIGIN` (exact, never `*`), `Access-Control-Allow-Methods: GET, POST, OPTIONS`, `Access-Control-Allow-Headers: content-type, x-offer-code, x-mailbox-secret`, `Access-Control-Max-Age: 600` on the wallet-facing endpoints in rule 3, on `GET /api/v1/inbox` and on `GET /api/v1/docs/:docId` (v4.2 patch P-1: `/wallet/paper` reads the document state cross-origin; the response contains no personal data and no cookies are sent). The platform sends no CORS headers on Bearer endpoints (they are called server-to-server). No credentials (cookies) on cross-origin calls.
 5. Sensitive responses (anything returning a credential, nonce, presentation outcome, session data, offer details) set `Cache-Control: no-store`.
 6. Security headers set in `proxy.ts` for every response:
    - `Content-Security-Policy: default-src 'self'; script-src 'self' 'nonce-<NONCE>' 'strict-dynamic'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' <OTHER_APP_ORIGIN>; media-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'` (`<OTHER_APP_ORIGIN>` is the space-separated list `ISSUER_ORIGINS` in the platform app, because the wallet calls every issuer it holds credentials from, and `PLATFORM_ORIGIN` in the issuer app). Adding an issuer origin therefore requires updating `ISSUER_ORIGINS` and redeploying the platform (§11.5).
@@ -1259,7 +1259,7 @@ CREATE INDEX sessions_expires_idx ON issuer.sessions (expires_at);
 CREATE TABLE issuer.audit_log (
   id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   actor_id    uuid,                         -- issuer.admins.id, NULL for scripts
-  action      text NOT NULL,                -- e.g. 'OFFER_CREATED', 'CREDENTIAL_REVOKED', 'KEY_ROTATED', 'DEMO_RESET'
+  action      text NOT NULL CHECK (action IN ('OFFER_CREATED','OFFER_CANCELLED','CERTIFICATE_GENERATED','CREDENTIAL_REVOKED','CREDENTIAL_SUSPENDED','CREDENTIAL_REINSTATED','KEY_GENERATED','KEY_ROTATED','KEY_RETIRED','KEY_MARKED_COMPROMISED','DEMO_RESET','HOUSEKEEPING')),  -- P-6
   target      text,                         -- credential id, kid or offer id
   details     jsonb NOT NULL DEFAULT '{}',  -- never secrets or claim values
   created_at  timestamptz NOT NULL DEFAULT now()
@@ -1329,6 +1329,7 @@ CREATE TABLE issuer.credentials (
   expires_at       timestamptz,
   revoked_at       timestamptz,
   revocation_reason text CHECK (revocation_reason IN ('LEFT_ORGANISATION','ISSUED_IN_ERROR','REPLACED','OTHER')),
+  anchor_tx        text,                                 -- v4.2 patch P-2: tx of the anchor sent by this credential's last status change; NULL otherwise
   created_at       timestamptz NOT NULL DEFAULT now(),
   UNIQUE (status_list_id, status_idx)
 );
@@ -1397,7 +1398,7 @@ CREATE INDEX platform_sessions_expires_idx ON platform.sessions (expires_at);
 CREATE TABLE platform.audit_log (
   id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   actor_id    uuid,                         -- platform.users.id, NULL for scripts
-  action      text NOT NULL,                -- e.g. 'ISSUER_REGISTERED', 'ISSUER_SUSPENDED', 'VERIFIER_APPROVED', 'VERIFIER_SUSPENDED', 'DEMO_RESET', 'CONTROLLER_CHANGED', 'KEY_MARKED_COMPROMISED'
+  action      text NOT NULL CHECK (action IN ('ISSUER_REGISTERED','ISSUER_SUSPENDED','ISSUER_REACTIVATED','VERIFIER_APPROVED','VERIFIER_SUSPENDED','VERIFIER_DOMAIN_VERIFIED','CONTROLLER_CHANGED','KEY_MARKED_COMPROMISED','API_KEY_CREATED','API_KEY_REVOKED','DEMO_RESET')),  -- P-6
   target      text,
   details     jsonb NOT NULL DEFAULT '{}',  -- tx hashes allowed; never secrets
   created_at  timestamptz NOT NULL DEFAULT now()
@@ -1597,7 +1598,7 @@ Offer URL format (DIGITAL, the "invite link"): `${PLATFORM_ORIGIN}/wallet/offer#
 | Method | Path | Request | Response |
 |---|---|---|---|
 | GET | `/api/v1/keys` | — | `{ keys: [{ kid, state, isCurrent, createdAt, retiredAt, onchainAddTx, onchainRetireTx }] }` |
-| POST | `/api/v1/keys/rotate` | `{}` | 201 `{ newKid, addTx, retireTx }` — algorithm in §9.19 |
+| POST | `/api/v1/keys/rotate` | `{}` | 201 `{ newKid: string, addTx: string, retireTx: string \| null, retirePending?: boolean }` — `retireTx` is `null` and `retirePending` is `true` when step 4 of §9.19 failed (P-6) |
 | POST | `/api/v1/keys/:kid/retire` | `{}` | 200 `{ kid, tx }`; 409 `INVALID_TRANSITION` unless the key is `ACTIVE` and not current. Used to retry step 4 of §9.19. |
 | POST | `/api/v1/keys/:kid/compromised` | `{ confirm: "COMPROMISED" }` | 200 `{ kid, tx }` |
 
@@ -1611,7 +1612,7 @@ Offer URL format (DIGITAL, the "invite link"): `${PLATFORM_ORIGIN}/wallet/offer#
 | POST | `/api/v1/offers/:offerId/nonce` | header `x-offer-code` or `x-mailbox-secret` | 200 `{ cNonce: B64u43, expiresAt }` (nonce lifetime 300 s; a new call replaces the previous nonce). Same errors as preview. |
 | POST | `/api/v1/offers/:offerId/redeem` | header `x-offer-code` or `x-mailbox-secret`; body `{ proof: string (JWT, max 4096 chars) }` | 200 `{ credential: string, vct, expiresAt }` with `Cache-Control: no-store`. 400 `BAD_PROOF` (any §5.9 failure), 401, 409, 410, 423 as above. |
 
-`failed_attempts` ≥ 5 → offer `LOCKED`, credential `LOCKED`; every endpoint returns 423 until the issuer creates a new offer.
+`failed_attempts` ≥ 5 → every endpoint returns 423 until the issuer creates a new offer. **P-3:** the transition is conditional: offer `OPEN → LOCKED` and credential `OFFERED → LOCKED` happen only from those states (one conditional `UPDATE … WHERE state = …`). A credential in `ISSUED`, `REVOKED` or `SUSPENDED` (offer `REDEEMED`) never changes state because of failed attempts; its endpoints just return 423 once `failed_attempts ≥ 5`.
 
 ### 8.1.5 Paper channel public endpoints (no session; CORS per §4.3)
 
@@ -1648,7 +1649,7 @@ Doc state derivation: offer `OPEN` → `UNCLAIMED`; offer `REDEEMED` → credent
 
 ### 8.2.1 Auth
 
-Same as §8.1.1 with paths `/api/v1/auth/login|logout|me`, cookie `pp_platform_session`, table `platform.users`. `me` returns `{ email, role, verifier?: { id, name, domain, state } }`.
+Same as §8.1.1 with paths `/api/v1/auth/login|logout|me`, cookie `pp_platform_session`, table `platform.users`. `me` returns `{ email, role, verifier?: { id, name, domain, state }, challenge?: { dnsName, dnsValue, httpUrl, httpBody } }`. **P-5:** `challenge` is present exactly when `verifier.state === 'PENDING_DOMAIN'` (derived from the stored token, same values as at signup), so `/verify/domain` keeps the tokens after a reload.
 
 ### 8.2.2 Issuer resolution (public, used by the wallet)
 
@@ -1823,7 +1824,7 @@ type VaultPlain = {
 ```
 
 **Operations**
-- Passphrase policy: 10–128 characters, and either at least 16 characters or at least three of: lower-case, upper-case, digit, symbol; must not be in the common-password list (§8.1.1). The setup screen explains: "This passphrase is the only key to your wallet. Nobody can recover it."
+- Passphrase policy: 12–128 characters (P-7; matches the setup UI), and either at least 16 characters or at least three of: lower-case, upper-case, digit, symbol; must not be in the common-password list (§8.1.1). The setup screen explains: "This passphrase is the only key to your wallet. Nobody can recover it."
 - `createVault(passphrase)`: derive the vault key (`PBKDF2`, iterations and salt from the vault `kdf` record, SHA-256, 256-bit AES-GCM, non-extractable); save empty vault; call `navigator.storage.persist()` and store the boolean result in the session store. The `kdf` record makes later parameter upgrades possible: on unlock, if `iterations < 600000`, re-encrypt with the current parameters.
 - `unlock(passphrase)`: derive, decrypt; GCM failure → `WRONG_PASSPHRASE` with message "Wrong passphrase, or the wallet data has been changed." (AES-GCM cannot tell these apart, which also means tampered data is never accepted). After 5 consecutive failures, the Unlock button is disabled for 30 s (this slows casual guessing only; an attacker with a copy of the browser storage can guess offline, which `docs/KNOWN-LIMITATIONS.md` states). Keep the derived `CryptoKey` and the decrypted `VaultPlain` only in the Zustand store (memory).
 - `signWithHolderKey(credentialId, data)`: throws `VAULT_LOCKED` if the store is not `UNLOCKED`; otherwise imports that credential's private JWK with `crypto.subtle.importKey(..., false, ["sign"])` (non-extractable copy), signs, and drops the reference. It is the only function that touches private keys.
@@ -1834,7 +1835,7 @@ type VaultPlain = {
 
 **Zustand store** (`lib/wallet/store.ts`): `{ status: 'NO_VAULT' | 'LOCKED' | 'UNLOCKED', vault: VaultPlain | null, key: CryptoKey | null, persisted: boolean | null, lastActivity: number }` with actions `init()`, `create()`, `unlock()`, `lock()`, `addCredential()`, `removeCredential()`, and (v4.2) `setMailbox(origin, secret)`, `addOpenRequest()`, `removeOpenRequest(requestId)`.
 
-**Routing gate** (`wallet/layout.tsx`): `NO_VAULT` → redirect `/wallet/setup`; `LOCKED` → redirect `/wallet/unlock?next=<path including hash>`; routes `setup` and `unlock` are exempt.
+**Routing gate** (`wallet/layout.tsx`): `NO_VAULT` → redirect `/wallet/setup`; `LOCKED` → redirect `/wallet/unlock?next=<path without hash>`; an offer fragment (`#o=…&c=…`) is never put in `?next=`: it is saved in `sessionStorage` key `pp_pending_offer` first (P-7); routes `setup` and `unlock` are exempt.
 
 **UI**: `/wallet/setup` — passphrase + repeat, strength hint (length ≥ 12 recommended), dashed warning card "No recovery. If you forget this passphrase or lose this device, ask your issuers to issue your credentials again." Button "Create wallet". `/wallet/unlock` — passphrase field, "Unlock" button, link "Reset wallet" (to settings reset flow).
 
@@ -2062,7 +2063,7 @@ P1 (v4.2; was P2). Build in the order of §13.2. Wording rule everywhere: the pr
 3. "Add to my wallet" → `POST /docs/:docId/claim` → `{ offerId }` → continue F-05 steps 5–7 with `x-offer-code = normalised code`, `source: "PAPER"`.
 
 ### 9.16.5 Rules
-- Failed code attempts across `/details` and `/claim` share `failed_attempts`; at 5 → `LOCKED`.
+- Failed code attempts across `/details` and `/claim` share `failed_attempts`; at 5 → `LOCKED` for an `OPEN` offer of an `OFFERED` credential only (P-3). For an already redeemed document the check page returns 423 and the document state shown by `GET /docs/:docId` stays `CLAIMED`/`REVOKED`/`SUSPENDED`.
 - The first successful redeem wins; later claims → 409 "Already added to a wallet".
 - The QR alone reveals only issuer, type, date and state.
 - A photocopy carries the same QR and claim code: the check page proves the document was issued by the issuer, not that a sheet is the original. Only the first claim succeeds (§11.5).
@@ -2155,7 +2156,7 @@ Uses the same flows as F-03, F-05, F-10 with `vct = semester-result`, claims fro
 
 ## 9.22 F-22 Onchain status anchor
 
-Enabled by `STATUS_ANCHOR_REQUIRED=true` in both apps. Issuer anchors on every status change (§9.12 step 3) and on seed/reset. Platform requires anchor match (§5.7.4 step 6). When disabled, the issuer still MAY anchor, but the platform does not check. P1 in v4.2 (was P2). Default: disabled; set to `true` for the demo once TI-08 and TP-22 pass. The issuer credential page shows "Revocation anchored on Base Sepolia" with the tx link (`anchorTx`) after each status change.
+Enabled by `STATUS_ANCHOR_REQUIRED=true` in both apps. Issuer anchors on every status change (§9.12 step 3) and on seed/reset. Platform requires anchor match (§5.7.4 step 6). When disabled, the issuer still MAY anchor, but the platform does not check. P1 in v4.2 (was P2). Default: disabled; set to `true` for the demo once TI-08 and TP-22 pass. The issuer credential page shows "Revocation anchored on Base Sepolia" with the tx link (`anchorTx`) after each status change. **P-2:** `POST /credentials/:id/status` writes the anchor tx hash to `issuer.credentials.anchor_tx` of that credential (and to `status_lists.anchor_tx` / `anchored_version` of the list) in the same DB transaction; `GET /credentials/:id` returns `credentials.anchor_tx`, never the list's value, so an unrelated `ISSUED` credential on the same list shows `null`.
 
 
 ## 9.23 F-23 Multi-issuer, new credential types and age facts (v4.2)
@@ -2174,7 +2175,7 @@ Enabled by `STATUS_ANCHOR_REQUIRED=true` in both apps. Issuer anchors on every s
 
 **Deployments (D-19):** same build, three Vercel projects (§15), three databases (§7), three signing keys, three onchain registrations. Local development runs the College on `:3001`, Corp on `:3003`, Club on `:3004` with env files `.env.corp` and `.env.club` (`node --env-file=… ./node_modules/next/dist/bin/next dev -p 3003`; Node 22 supports `--env-file`). `ISSUER_ORIGINS` on the platform lists all three.
 
-**Edge cases:** an employer issuing a degree → 409 `VCT_NOT_ALLOWED`; a member under 18 receives `ageOver18: false` (the credential is still issued; an age check then ends INCOMPLETE or the holder declines); `ageOver*` facts are not recomputed later.
+**Edge cases:** an employer issuing a degree → 409 `VCT_NOT_ALLOWED`; a member under 18 receives `ageOver18: false` (the credential is still issued; an age check that discloses `ageOver18: false` ends `VERIFIED` with `disclosedClaims: { ageOver18: false }`, exactly as §5.6 step 22 and §9.25 say; the verifier or partner reads the boolean and denies access; v4.2 patch P-4); `ageOver*` facts are not recomputed later.
 
 ## 9.24 F-24 Direct issuance and the wallet mailbox (v4.2)
 

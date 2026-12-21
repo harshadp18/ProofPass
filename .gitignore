@@ -21,3 +21,7 @@ Thumbs.db
 # Hardhat generated files
 artifacts/
 cache/
+*.tsbuildinfo
+next-env.d.ts
+!.env.corp.example
+!.env.club.example
