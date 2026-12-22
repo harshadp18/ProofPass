@@ -29,6 +29,8 @@ async function served(idx: number) {
   const res = await call(listRoute, "/x", { params: { listId: list!.id } });
   expect(res.headers.get("content-type")).toBe("application/statuslist+jwt");
   expect(res.headers.get("cache-control")).toBe("public, max-age=60");
+  // The hosting edge must not serve the list from before a revocation.
+  expect(res.headers.get("vercel-cdn-cache-control")).toBe("no-store");
   const keys = await listPublicKeys(["ACTIVE"]);
   const r = await verifyStatusListToken(await res.text(), {
     uri: list!.uri,

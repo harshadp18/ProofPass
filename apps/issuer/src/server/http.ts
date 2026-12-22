@@ -98,6 +98,16 @@ export async function preflight(): Promise<Response> {
   return new Response(null, { status: 204, headers: corsHeaders() });
 }
 
+/**
+ * For public documents that must change at once, such as a status list after a revocation. Browsers
+ * may keep them for a minute (SPEC §8.1.6), the hosting edge may not: it would serve the old one.
+ */
+export const PUBLIC_NOT_AT_EDGE = {
+  "Cache-Control": "public, max-age=60",
+  "CDN-Cache-Control": "no-store",
+  "Vercel-CDN-Cache-Control": "no-store",
+};
+
 export const noContent = (headers?: HeadersInit) => new Response(null, { status: 204, headers });
 
 /** Reads at most `limit` bytes and counts the stream; a missing or false content-length does not help. */

@@ -1,5 +1,5 @@
 import { env } from "@/env";
-import { errorResponse } from "@/server/http";
+import { errorResponse, PUBLIC_NOT_AT_EDGE } from "@/server/http";
 import { listPublicKeys } from "@/server/keys";
 import { log } from "@/server/log";
 
@@ -31,7 +31,7 @@ export async function GET(req: Request): Promise<Response> {
           })),
         },
       },
-      { headers: { "Cache-Control": "public, max-age=60" } },
+      { headers: PUBLIC_NOT_AT_EDGE },
     );
   } catch (e) {
     return errorResponse(e, req);
