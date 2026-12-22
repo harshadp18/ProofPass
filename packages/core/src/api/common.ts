@@ -30,3 +30,17 @@ export type Assurance = z.infer<typeof AssuranceSchema>;
 /** Cursor pagination response helper. */
 export const page = <T extends z.ZodType>(item: T) =>
   z.object({ items: z.array(item), nextCursor: Iso.nullable() });
+
+/** State, channel and final outcome of a verification request; also part of a receipt (§5.15). */
+export const RequestState = z.enum([
+  'PENDING',
+  'VERIFYING',
+  'COMPLETED',
+  'DECLINED',
+  'CANCELLED',
+  'EXPIRED',
+]);
+export type RequestState = z.infer<typeof RequestState>;
+export const RequestChannel = z.enum(['QR', 'REDIRECT', 'EXTENSION']);
+export type RequestChannel = z.infer<typeof RequestChannel>;
+export const FinalOutcome = z.enum(['VERIFIED', 'INCOMPLETE', 'REJECTED']);

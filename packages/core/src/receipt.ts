@@ -1,9 +1,15 @@
 /** Verification Receipt (SPEC §5.15): the platform's verdict, signed for whoever asked. */
 import { CompactSign, compactVerify, type JWK } from 'jose';
 import { z } from 'zod';
-import { AssuranceSchema, ClaimRecord, EvidenceSchema, Id22 } from './api/common';
+import {
+  AssuranceSchema,
+  ClaimRecord,
+  EvidenceSchema,
+  FinalOutcome,
+  Id22,
+  RequestChannel,
+} from './api/common';
 import type { ReceiptJwksResponse } from './api/extension';
-import { FinalOutcome, RequestChannel } from './api/platform';
 import { utf8Encode } from './encoding';
 import { timingSafeEqualStr } from './hash';
 import { assertP256PublicJwk, importEs256, publicJwkFrom, thumbprint } from './keys';

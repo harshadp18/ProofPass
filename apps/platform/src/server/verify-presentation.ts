@@ -32,7 +32,7 @@ import { checksForFinal } from "./checks";
 import { ApiError } from "./http";
 import { fetchIssuerMetadata, usableKey } from "./issuer-metadata";
 import { errorFields, log } from "./log";
-import { addEvent, closedError, isOpen, loadRequest, type RequestRow } from "./requests";
+import { addEvent, closedError, isOpen, loadRequest, returnTo, type RequestRow } from "./requests";
 import { safeFetch, SafeFetchError } from "./safe-fetch";
 
 const MAX_ATTEMPTS = 3;
@@ -215,13 +215,14 @@ export async function verifyPresentation(
     code: VerificationCode,
     retryAllowed: boolean,
     disclosed: Record<string, unknown> = {},
+    completed = false,
   ): PresentationResponse => ({
     outcome: outcomeForCode(code),
     code,
     retryAllowed,
     verifierName: verifier!.name,
     disclosedClaimNames: Object.keys(disclosed),
-    returnTo: null,
+    returnTo: completed ? returnTo(row) : null,
   });
 
   const request: VerificationRequest = {
@@ -301,7 +302,7 @@ export async function verifyPresentation(
   });
   if (!stored) throw new ApiError("REQUEST_BUSY");
   log.info("presentation_completed", { requestId, outcome, reason: code });
-  return respond(code, false, disclosed);
+  return respond(code, false, disclosed, true);
 }
 
 const release = (row: RequestRow, code: VerificationCode | null, attempts: number) =>

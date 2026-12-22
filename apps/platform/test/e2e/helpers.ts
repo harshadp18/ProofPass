@@ -1,0 +1,121 @@
+/** The steps that several E2E files share. */
+import { expect, type Browser, type Page } from "@playwright/test";
+import { ISSUER, issuerPassword, PLATFORM, verifierPassword } from "./env";
+
+export const PASSPHRASE = "correct horse orbit lantern";
+
+/** One context per person: cookies on localhost do not depend on the port. */
+export async function openPage(browser: Browser, consoleErrors: string[] = []): Promise<Page> {
+  const context = await browser.newContext({ baseURL: PLATFORM });
+  const page = await context.newPage();
+  page.on("console", (m) => {
+    // `next dev` uses eval, which the report-only CSP reports.
+    if (m.type() === "error" && !/report.only/i.test(m.text())) consoleErrors.push(m.text());
+  });
+  page.on("pageerror", (e) => consoleErrors.push(e.message));
+  return page;
+}
+
+async function signIn(page: Page, url: string, email: string, password: string): Promise<void> {
+  await page.goto(url);
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Password").fill(password);
+  await page.getByRole("button", { name: "Sign in" }).click();
+}
+export async function signInIssuer(issuer: Page): Promise<void> {
+  await signIn(issuer, `${ISSUER}/login`, "college-admin@demo.proofpass", issuerPassword());
+  await expect(issuer.getByRole("link", { name: "+ Issue new" })).toBeVisible();
+}
+export async function signInVerifier(verifier: Page): Promise<void> {
+  await signIn(verifier, "/verify/login", "recruiter@demo.proofpass", verifierPassword());
+  await expect(verifier).toHaveURL(`${PLATFORM}/verify`);
+}
+
+export type Invite = { link: string; credentialId: string };
+
+/** Student enrolment for a demo member. */
+export async function createInvite(issuer: Page, member: string): Promise<Invite> {
+  await issuer.goto(ISSUER);
+  await issuer.getByRole("link", { name: "+ Issue new" }).click();
+  await issuer.getByRole("searchbox").fill(`DEMO-${member}`);
+  await issuer.getByRole("radio", { name: new RegExp(`Demo Student ${member}`) }).check();
+  await issuer.getByRole("radio", { name: /Student enrolment/ }).check();
+  const created = issuer.waitForResponse(
+    (r) => r.request().method() === "POST" && new URL(r.url()).pathname === "/api/v1/offers",
+  );
+  await issuer.getByRole("button", { name: "Create invite link" }).click();
+  const { credentialId } = (await (await created).json()) as { credentialId: string };
+  const link = await issuer.getByLabel("Invite link", { exact: true }).last().inputValue();
+  return { link, credentialId };
+}
+
+/** Opens exactly this credential: test files that run in parallel issue to the same members. */
+export async function openCredential(issuer: Page, credentialId: string): Promise<void> {
+  await issuer.getByRole("link", { name: "Credentials", exact: true }).click();
+  await issuer.locator(`a[href="/credentials/${credentialId}"]`).first().click();
+}
+export async function revokeCredential(issuer: Page, credentialId: string): Promise<void> {
+  await openCredential(issuer, credentialId);
+  await issuer.getByRole("button", { name: "Revoke", exact: true }).click();
+  await issuer.getByLabel("Type REVOKE to confirm").fill("REVOKE");
+  await issuer.getByRole("dialog").getByRole("button", { name: "Revoke", exact: true }).click();
+  await expect(issuer.getByText("REVOKED", { exact: true })).toBeVisible();
+}
+
+/** Fills the wallet setup form that is on the screen. */
+export async function createWallet(holder: Page): Promise<void> {
+  await holder.getByLabel("Username").fill("alex");
+  await holder.getByLabel("Passphrase", { exact: true }).fill(PASSPHRASE);
+  await holder.getByLabel("Repeat passphrase").fill(PASSPHRASE);
+  await holder.getByRole("button", { name: "Create wallet" }).click();
+}
+
+/** Creates a `student-discount` request and returns its wallet link. */
+export async function createRequest(verifier: Page): Promise<string> {
+  await verifier.goto("/verify");
+  await verifier.getByRole("heading", { name: "Student discount eligibility" }).click();
+  await verifier.getByRole("button", { name: "Institution name" }).first().click();
+  await verifier.getByRole("button", { name: "Create request" }).last().click();
+  await expect(verifier.getByText("Waiting for a response…")).toBeVisible();
+  const id = new URL(verifier.url()).pathname.split("/").pop()!;
+  return `${PLATFORM}/wallet/r/${id}`;
+}
+
+export async function pasteLink(holder: Page, link: string): Promise<void> {
+  await holder.getByRole("link", { name: "Scan" }).first().click();
+  await holder.getByText("Paste link").click();
+  await holder.getByLabel("Paste the link").fill(link);
+  await holder.getByRole("button", { name: "Open", exact: true }).click();
+}
+export async function openInWallet(holder: Page, link: string): Promise<void> {
+  await pasteLink(holder, link);
+  await expect(holder.getByRole("heading", { name: "Verification request" })).toBeVisible();
+}
+
+export async function submitPassphrase(page: Page): Promise<void> {
+  await page.getByLabel("Username").fill("alex");
+  await page.getByLabel("Passphrase", { exact: true }).fill(PASSPHRASE);
+  await page.getByRole("button", { name: "Unlock" }).click();
+}
+/** A page load always starts locked. */
+export async function unlock(page: Page): Promise<void> {
+  await submitPassphrase(page);
+  await expect(page.getByRole("button", { name: "Unlock" })).toHaveCount(0);
+}
+
+/** The holder adds a student enrolment of a demo member; the first one also creates the wallet. */
+export async function receiveCredential(
+  holder: Page,
+  issuer: Page,
+  member: string,
+): Promise<Invite> {
+  const invite = await createInvite(issuer, member);
+  await holder.goto(invite.link);
+  const isNew = holder.getByRole("heading", { name: "Create your wallet" });
+  await expect(isNew.or(holder.getByRole("button", { name: "Unlock" }))).toBeVisible();
+  if (await isNew.isVisible()) await createWallet(holder);
+  else await unlock(holder);
+  await holder.getByRole("button", { name: "Add to my wallet" }).click();
+  await expect(holder).toHaveURL(`${PLATFORM}/wallet`);
+  return invite;
+}

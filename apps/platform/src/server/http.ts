@@ -27,13 +27,25 @@ export interface RouteContext<P> {
 export interface RouteOptions {
   /**
    * `own`: state-changing requests need `Origin` equal to this app. `none`: no Origin rule.
+   * `own-or-key`: as `own`, but a call with an API key comes from a server and has no Origin; the
+   * handler must then accept only the key. `extension`: only the ProofPass extension.
    * The platform never sends CORS headers (§4.3 rule 4).
    */
-  origin: "own" | "none";
+  origin: "own" | "own-or-key" | "extension" | "none";
 }
 
+/** The value after `Bearer`, or null when the call uses no key. Never log it. */
+export const bearerKey = (req: Request): string | null =>
+  /^Bearer (.*)$/i.exec(req.headers.get("authorization") ?? "")?.[1] ?? null;
+
 function checkOrigin(req: Request, mode: RouteOptions["origin"]): void {
+  if (mode === "extension") {
+    const id = env().EXTENSION_ID;
+    if (id && req.headers.get("origin") === `chrome-extension://${id}`) return;
+    throw new ApiError("ORIGIN_NOT_ALLOWED");
+  }
   if (mode === "none" || ["GET", "HEAD", "OPTIONS"].includes(req.method)) return;
+  if (mode === "own-or-key" && bearerKey(req) !== null) return;
   if (req.headers.get("origin") !== env().PLATFORM_ORIGIN) throw new ApiError("ORIGIN_NOT_ALLOWED");
 }
 

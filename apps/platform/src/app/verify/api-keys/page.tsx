@@ -1,47 +1,70 @@
 "use client";
 
+import { ApiKeysResponse, CreateApiKeyResponse } from "@proofpass/core/api/platform";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
+import { PortalState } from "@/components/PortalState";
 import { VerifierNav } from "@/components/VerifierNav";
 import { Banner, Button, Field, Pill, Toast } from "@/components/ui";
-import { ALL_POLICIES } from "@/lib/policies";
-import { usePortalStore } from "@/lib/portal-store";
+import { apiFetch, messageOf } from "@/lib/api-client";
+import { cn } from "@/lib/cn";
 import { formatShortDate } from "@/lib/types";
-import type { PolicyId } from "@/lib/types";
+
+const URL = "/api/v1/verifier/api-keys";
+const KEYS = ["api-keys"];
+const lastUsed = (at: string | null) => (at ? formatShortDate(at) : "Never");
 
 export default function VerifierApiKeysPage() {
-  const apiKeys = usePortalStore((s) => s.apiKeys);
-  const createApiKey = usePortalStore((s) => s.createApiKey);
-  const revokeApiKey = usePortalStore((s) => s.revokeApiKey);
+  return (
+    <VerifierNav>
+      <ApiKeys />
+    </VerifierNav>
+  );
+}
+
+function ApiKeys() {
+  const client = useQueryClient();
+  const list = useQuery({
+    queryKey: KEYS,
+    queryFn: () => apiFetch(URL, { schema: ApiKeysResponse }),
+  });
+  const apiKeys = list.data?.items;
+  const refresh = () => client.invalidateQueries({ queryKey: KEYS });
+  const create = useMutation({
+    mutationFn: (label: string) =>
+      apiFetch(URL, { method: "POST", body: { label }, schema: CreateApiKeyResponse }),
+    onSuccess: ({ key }) => setSecretOnce(key),
+    onSettled: refresh,
+    // The key must not stay in the cache after the dialog is closed.
+    gcTime: 0,
+  });
+  const revoke = useMutation({
+    mutationFn: (id: string) => apiFetch(`${URL}/${id}/revoke`, { method: "POST" }),
+    onSuccess: () => setToastMsg("API key revoked"),
+    onSettled: refresh,
+  });
 
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const [name, setName] = useState("");
-  const [selectedPolicies, setSelectedPolicies] = useState<PolicyId[]>(["age-over-18"]);
   const [secretOnce, setSecretOnce] = useState<string | null>(null);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
   function openDialog() {
     setName("");
-    setSelectedPolicies(["age-over-18"]);
     setSecretOnce(null);
+    create.reset();
     dialogRef.current?.showModal();
   }
 
   function closeDialog() {
     setSecretOnce(null);
+    create.reset();
     dialogRef.current?.close();
-  }
-
-  function togglePolicy(id: PolicyId) {
-    setSelectedPolicies((prev) =>
-      prev.includes(id) ? prev.filter((p) => p !== id) : [...prev, id],
-    );
   }
 
   function handleCreate(e: React.FormEvent) {
     e.preventDefault();
-    if (!name.trim() || selectedPolicies.length === 0) return;
-    const { secretOnce: generated } = createApiKey(name.trim(), selectedPolicies);
-    setSecretOnce(generated);
+    if (name.trim() && !create.isPending) create.mutate(name.trim());
   }
 
   async function copyKey() {
@@ -55,7 +78,7 @@ export default function VerifierApiKeysPage() {
   }
 
   return (
-    <VerifierNav>
+    <>
       <div className="flex flex-col gap-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -74,9 +97,17 @@ export default function VerifierApiKeysPage() {
           </Button>
         </div>
 
+        {revoke.error && <Banner tone="bad">{messageOf(revoke.error)}</Banner>}
+        {!apiKeys && <PortalState error={list.error} />}
+        {apiKeys?.length === 0 && (
+          <p className="rounded-[12px] border border-line/12 bg-card px-4 py-6 text-center text-[14px] text-muted">
+            No API keys yet.
+          </p>
+        )}
+
         {/* Mobile (< md): Stacked API key cards — zero horizontal scrolling */}
         <ul className="flex flex-col gap-3 md:hidden" aria-label="API keys">
-          {apiKeys.map((key) => (
+          {apiKeys?.map((key) => (
             <li
               key={key.id}
               className="flex flex-col gap-3 rounded-[12px] border border-line/12 bg-card p-4 shadow-[0_1px_2px_rgb(26_26_26/0.03)]"
@@ -84,36 +115,30 @@ export default function VerifierApiKeysPage() {
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
                   <p className="font-display text-[16px] font-semibold leading-[21px] text-ink">
-                    {key.name}
+                    {key.label}
                   </p>
                   <p className="mt-0.5 font-mono text-[12.5px] text-muted">
                     {key.prefix}…
                   </p>
                 </div>
-                <Pill tone={key.revoked ? "bad" : "ok"} size="sm">
-                  {key.revoked ? "Revoked" : "Active"}
+                <Pill tone={key.revokedAt ? "bad" : "ok"} size="sm">
+                  {key.revokedAt ? "Revoked" : "Active"}
                 </Pill>
               </div>
 
               <div className="rounded-[8px] border border-line/10 bg-bg/60 px-3 py-2">
                 <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-muted">
-                  Allowed policies
+                  Last used
                 </p>
-                <div className="mt-1.5 flex flex-wrap gap-1">
-                  {key.allowedPolicies.map((p) => (
-                    <Pill key={p} tone="neutral" size="sm">
-                      {p}
-                    </Pill>
-                  ))}
-                </div>
+                <p className="mt-1.5 font-mono text-[12px] text-ink num">{lastUsed(key.lastUsedAt)}</p>
               </div>
 
               <div className="flex items-center justify-between gap-3 border-t border-line/10 pt-2.5">
                 <span className="font-mono text-[11.5px] text-muted num">
                   Created {formatShortDate(key.createdAt)}
                 </span>
-                {!key.revoked ? (
-                  <Button variant="danger" onClick={() => revokeApiKey(key.id)}>
+                {!key.revokedAt ? (
+                  <Button variant="danger" disabled={revoke.isPending} onClick={() => revoke.mutate(key.id)}>
                     Revoke
                   </Button>
                 ) : (
@@ -125,45 +150,39 @@ export default function VerifierApiKeysPage() {
         </ul>
 
         {/* Desktop/Tablet (md+): Existing table unchanged */}
-        <div className="hidden overflow-x-auto rounded-[12px] border border-line/12 bg-card md:block">
+        <div className={cn("hidden overflow-x-auto rounded-[12px] border border-line/12 bg-card", Boolean(apiKeys?.length) && "md:block")}>
           <table className="w-full min-w-[640px] border-collapse text-left text-[14px]">
             <thead>
               <tr className="border-b border-line/10 bg-bg/60 font-mono text-[10.5px] font-semibold uppercase tracking-[0.08em] text-muted">
                 <th className="px-4 py-3">Name</th>
                 <th className="px-4 py-3">Prefix</th>
-                <th className="px-4 py-3">Allowed policies</th>
+                <th className="px-4 py-3">Last used</th>
                 <th className="px-4 py-3">Created</th>
                 <th className="px-4 py-3">Status</th>
                 <th className="px-4 py-3 text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-line/10">
-              {apiKeys.map((key) => (
+              {apiKeys?.map((key) => (
                 <tr key={key.id}>
-                  <td className="px-4 py-3.5 font-semibold text-ink">{key.name}</td>
+                  <td className="px-4 py-3.5 font-semibold text-ink">{key.label}</td>
                   <td className="px-4 py-3.5 font-mono text-[12.5px] text-ink">
                     {key.prefix}…
                   </td>
-                  <td className="px-4 py-3.5">
-                    <div className="flex flex-wrap gap-1">
-                      {key.allowedPolicies.map((p) => (
-                        <Pill key={p} tone="neutral" size="sm">
-                          {p}
-                        </Pill>
-                      ))}
-                    </div>
+                  <td className="px-4 py-3.5 font-mono text-[12px] text-muted num whitespace-nowrap">
+                    {lastUsed(key.lastUsedAt)}
                   </td>
                   <td className="px-4 py-3.5 font-mono text-[12px] text-muted num whitespace-nowrap">
                     {formatShortDate(key.createdAt)}
                   </td>
                   <td className="px-4 py-3.5">
-                    <Pill tone={key.revoked ? "bad" : "ok"} size="sm">
-                      {key.revoked ? "Revoked" : "Active"}
+                    <Pill tone={key.revokedAt ? "bad" : "ok"} size="sm">
+                      {key.revokedAt ? "Revoked" : "Active"}
                     </Pill>
                   </td>
                   <td className="px-4 py-3.5 text-right">
-                    {!key.revoked ? (
-                      <Button variant="danger" onClick={() => revokeApiKey(key.id)}>
+                    {!key.revokedAt ? (
+                      <Button variant="danger" disabled={revoke.isPending} onClick={() => revoke.mutate(key.id)}>
                         Revoke
                       </Button>
                     ) : (
@@ -197,7 +216,7 @@ export default function VerifierApiKeysPage() {
             </div>
 
             <Banner tone="warn">
-              This is the only time this key will be shown. Store it in a server environment variable like <span className="font-mono">PARTNER_API_KEY</span>.
+              Copy this key now. You won&apos;t see it again. Store it in a server environment variable like <span className="font-mono">PARTNER_API_KEY</span>.
             </Banner>
 
             <div className="flex items-center gap-2">
@@ -234,33 +253,17 @@ export default function VerifierApiKeysPage() {
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="e.g. Demo Cinema checkout"
+              maxLength={60}
               required
             />
 
-            <fieldset className="flex flex-col gap-2">
-              <legend className="text-[13px] font-medium text-ink">Allowed policies</legend>
-              <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
-                {ALL_POLICIES.map((p) => (
-                  <label
-                    key={p.id}
-                    className="flex min-h-[38px] cursor-pointer items-center gap-2 rounded-[8px] border border-line/12 px-3 text-[13px]"
-                  >
-                    <input
-                      type="checkbox"
-                      checked={selectedPolicies.includes(p.id)}
-                      onChange={() => togglePolicy(p.id)}
-                    />
-                    <span className="truncate font-mono text-[11.5px]">{p.id}</span>
-                  </label>
-                ))}
-              </div>
-            </fieldset>
+            {create.error && <Banner tone="bad">{messageOf(create.error)}</Banner>}
 
             <div className="flex justify-end gap-2 pt-2">
               <Button variant="secondary" onClick={closeDialog}>
                 Cancel
               </Button>
-              <Button type="submit" variant="primary" disabled={selectedPolicies.length === 0}>
+              <Button type="submit" variant="primary" loading={create.isPending} disabled={create.isPending}>
                 Create key
               </Button>
             </div>
@@ -269,6 +272,6 @@ export default function VerifierApiKeysPage() {
       </dialog>
 
       <Toast message={toastMsg} onDismiss={() => setToastMsg(null)} />
-    </VerifierNav>
+    </>
   );
 }

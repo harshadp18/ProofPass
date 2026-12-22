@@ -4,20 +4,22 @@
  * Do not run them together with `test:int`: both use the same test database.
  */
 import { defineConfig, devices } from "@playwright/test";
-import { ISSUER, issuerEnv, PLATFORM, platformEnv } from "./test/e2e/env";
+import { ISSUER, issuerEnv, PARTNER, partnerEnv, PLATFORM, platformEnv } from "./test/e2e/env";
 
-const server = (cwd: string, origin: string, env: Record<string, string>) => ({
+const server = (cwd: string, origin: string, env: Record<string, string>, ready = "/icons/user.png") => ({
   command: `node ./node_modules/next/dist/bin/next dev -p ${new URL(origin).port}`,
   cwd,
-  url: `${origin}/icons/user.png`,
+  url: `${origin}${ready}`,
   env: { ...env, NODE_ENV: "development", NEXT_DIST_DIR: ".next-e2e" },
   timeout: 120_000,
+  stderr: "ignore" as const,
 });
 
 export default defineConfig({
   testDir: "./test/e2e",
   globalSetup: "./test/e2e/global-setup.ts",
-  workers: 1,
+  // The files use different members and wallets, so they may run side by side.
+  workers: 2,
   timeout: 90_000,
   expect: { timeout: 30_000 },
   reporter: "list",
@@ -31,5 +33,6 @@ export default defineConfig({
   webServer: [
     server(".", PLATFORM, platformEnv()),
     server("../issuer", ISSUER, issuerEnv()),
+    server("../partner", PARTNER, partnerEnv(), "/"),
   ],
 });

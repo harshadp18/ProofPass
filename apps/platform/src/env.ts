@@ -1,5 +1,6 @@
 /** Environment of the platform app (SPEC §14). Never log a value from here. */
 import { parseChainEnv } from "@proofpass/chain";
+import { assertP256PublicJwk, publicJwkFrom, type JWK } from "@proofpass/core";
 import { z } from "zod";
 import deployments from "../../../packages/contracts/deployments.json";
 
@@ -19,6 +20,18 @@ const origin = z.string().refine((v) => {
 const blank = <T extends z.ZodType>(schema: T) =>
   z.preprocess((v) => (v === "" ? undefined : v), schema);
 
+const privateJwk = z.string().transform((v, ctx): JWK => {
+  try {
+    const jwk = JSON.parse(v) as JWK;
+    assertP256PublicJwk(publicJwkFrom(jwk));
+    if (typeof jwk.d === "string") return jwk;
+  } catch {
+    // The parser's message could quote the value.
+  }
+  ctx.addIssue({ code: "custom", message: "must be a P-256 private JWK as one-line JSON" });
+  return z.NEVER;
+});
+
 const Schema = z
   .object({
     NODE_ENV: z.enum(["development", "production", "test"]),
@@ -34,6 +47,8 @@ const Schema = z
     RATE_LIMIT_SECRET: base64Bytes32,
     DEMO_MODE: flag(),
     PLATFORM_ADMIN_PRIVATE_KEY: z.string().regex(/^0x[0-9a-fA-F]{64}$/),
+    /** Signs receipts (§5.15). Its public part is pinned in the extension. */
+    PLATFORM_RECEIPT_PRIVATE_JWK: privateJwk,
     CHAIN_CACHE_SECONDS: blank(z.coerce.number().int().min(0).max(300).default(30)),
     STATUS_CACHE_SECONDS: blank(z.coerce.number().int().min(0).max(300).default(0)),
     STATUS_ANCHOR_REQUIRED: flag(),
@@ -43,7 +58,7 @@ const Schema = z
     NEXT_PUBLIC_E2E_HOOKS: flag(),
     NEXT_PUBLIC_DEMO_FIXTURES: flag(),
     NEXT_PUBLIC_BRIDGE_ORIGIN: blank(origin.optional()),
-    /** Set in Phase 5; the `/ext/*` routes stay closed without it. */
+    /** The `/ext/*` routes stay closed without it. */
     EXTENSION_ID: blank(z.string().regex(/^[a-p]{32}$/).optional()),
     VERCEL_ENV: z.string().optional(),
   })

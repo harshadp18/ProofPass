@@ -27,16 +27,20 @@ DV-01 to DV-10 were recorded under v4.2 (`git show ab35bf4:docs/DEVIATIONS.md`) 
 | DV-23 | 2026-12-22 | §8.1.2 `POST /offers` | `DIRECT` and `PAPER` answer 400 `VALIDATION_FAILED` ("This way of sending is not available."). | Both are T2 and not built; §8.1.2 has no code for this case. |
 | DV-24 | 2026-12-22 | §4.5 | `POST /offers/:id/preview` uses the `offer-nonce` limit. | The table has no row for `preview`; both are cheap reads by code. |
 | DV-25 | 2026-12-22 | §8.2.3 `POST /admin/issuers` | A reverted transaction answers 502 `CHAIN_TX_REVERTED`; `CHAIN_UNAVAILABLE` is used when the RPC cannot be reached. | More exact; both codes are in §8.3 and both leave no row. |
-| DV-26 | 2026-12-22 | §8.2.4 | Until Phase 5, `POST /verifier/requests` with `returnUrl` answers 400 `BAD_RETURN_URL`, and `receipt` is `null`. | F-28 and F-29 are Phase 5. Nothing is faked in the meantime. |
 | DV-27 | 2026-12-22 | §4.5 | `POST /requests/:id/decline` shares the `presentation` IP limit. | The table has no row for it. |
 | DV-28 | 2026-12-22 | §9.20 | `register-demo-issuer.ts` restores the database row, without a transaction, when the same issuer is already onchain. | A recreated platform database must not need a second registration, which the contract would refuse. |
 | DV-29 | 2026-12-22 | UI (§9.6, §9.9, §10.3) | Items that only worked with sample data are gone from the connected screens: the "Simulate" buttons, the quick demo links on `/wallet/scan`, "Load sample credentials", the issuer kind switcher and "Reference ID" on the credential page. The kind now comes from the server environment. The old sample modules in `apps/platform/src/lib` stay for the frontend unit tests and the hidden T2 screens. | No fake success (BUILD_PLAN §2). The APIs have no such data. |
 | DV-30 | 2026-12-22 | §9.4 | The wallet username is a plain local label in IndexedDB, outside the encrypted vault. It is never sent. | The locked screen shows it before the passphrase is known. The design has this field; the spec does not. |
 | DV-31 | 2026-12-22 | §9.4, §9.10 | The holder key is used only inside the `present` action of the wallet store, through `createPresentation` of core, instead of a general `signWithHolderKey`. | Smaller surface: no screen can ask for a signature over other data. |
 | DV-32 | 2026-12-22 | §9.12, issuer credential page | The texts no longer say that suspend and revoke "are written to Base Sepolia". The row "Revocation anchored" shows only when there is an anchor transaction. | Status anchoring is not built yet, so the text would be false. |
-| DV-33 | 2026-12-22 | §10.3 (V-16) | T2 routes show "This feature is not part of the demo yet." while `NEXT_PUBLIC_TIER2_ENABLED` is false. `/verify/api-keys` does the same until Phase 5, and `/dev-ui/mocks` answers 404 outside mock mode. "Semester result" is hidden on the issue page because it needs a semester picker. | These screens have no API and would show sample data as if it were real. |
-| DV-34 | 2026-12-22 | §4.3 rule 7, §12.4 | The E2E tests run against `next dev` on ports 3100 and 3101 with a local Hardhat chain, not against a production build. | `safeFetch` accepts `http://localhost` only outside production, and that rule stays. |
+| DV-33 | 2026-12-22 | §10.3 (V-16) | T2 routes show "This feature is not part of the demo yet." while `NEXT_PUBLIC_TIER2_ENABLED` is false. `/dev-ui/mocks` answers 404 outside mock mode. "Semester result" is hidden on the issue page because it needs a semester picker. | These screens have no API and would show sample data as if it were real. |
+| DV-34 | 2026-12-22 | §4.3 rule 7, §12.4 | The E2E tests run against `next dev` on ports 3100 to 3102 with a local Hardhat chain, not against a production build. | `safeFetch` accepts `http://localhost` only outside production, and that rule stays. |
 | DV-35 | 2026-12-22 | §10.3 `/admin/issuers/new` | The issuer kind choice has a fourth option, "Document Bridge". | The kind exists since v5.0 and the bridge must be registered in Phase 6. |
+| DV-36 | 2026-12-22 | §9.13 | The wallet recognises the system verifier by its domain `extension.proofpass.invalid`, not by its id. | The id is random in every database. The domain is unique, and `.invalid` can never be registered or verified. |
+| DV-37 | 2026-12-22 | UI (`/verify/api-keys`) | The column "Allowed policies" of the design is "Last used", and the dialog has no policy choice. | The API has no policies per key (§8.2.4); §9.25 lists "last used". |
+| DV-38 | 2026-12-22 | UI (Demo Cinema) | "Simulate check result" and the mock links are gone; "Use my phone instead" is new; the two result texts are those of §9.25. | The page works on the real API now. Look and layout are unchanged. |
+| DV-39 | 2026-12-22 | §2.4.2, §9.25 | `apps/partner` uses `@proofpass/core` (receipt check and API schemas). `tests/partner-key-safety.test.ts` checks the new files instead of the removed mock functions. | The receipt must be verified, and the same code must not be written twice. |
+| DV-40 | 2026-12-22 | §9.14 | For a request of the extension the local record names the site on which it is used, next to "ProofPass Extension". | The verifier's domain is not a real one and would tell the holder nothing. |
 
 ## Closed
 
@@ -44,11 +48,12 @@ DV-01 to DV-10 were recorded under v4.2 (`git show ab35bf4:docs/DEVIATIONS.md`) 
 |---|---|
 | DV-02 | The patches P-1 to P-7 are part of the v5.0 text. |
 | DV-06 | §5.6 step 2 of v5.0 accepts two parts (`jwt~kb`), as built. |
+| DV-26 | Phase 5: `returnUrl`, `returnTo` and receipts are built (TP-41 to TP-44). |
 
 ## Still to record
 
 | Item | When |
 |---|---|
 | Vercel client-IP header check (§4.5), with documentation link | Phase 3 |
-| Live check of `unsobered.com` and `sulavineyards.com` from India (V-15) | 24 and 25 December |
+| Live check of `unsobered.com` and `sulavineyards.com` from India (V-15). 22 Dec, `unsobered.com`: the gate is a Yes/No question and the button appears once; the complete flow is not tested there | 24 and 25 December |
 | TA-05 (real Aadhaar QR) and TA-13 (real marksheet): pass, fail or not done | V-20 |

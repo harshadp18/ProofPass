@@ -1,5 +1,5 @@
 /** Answering a verification request (SPEC §9.8 wallet-side check, §9.10). */
-import { policyHash } from "@proofpass/core";
+import { EXT_SITES, EXTENSION_VERIFIER_DOMAIN, policyHash } from "@proofpass/core";
 import {
   DeclineResponse,
   PolicyJson,
@@ -37,6 +37,17 @@ export async function followsPolicy(request: WalletRequestResponse): Promise<boo
     !asked.some((c) => policy.forbiddenClaims.includes(c)) &&
     request.audience === `${platformOrigin()}/verifiers/${request.verifier.id}`
   );
+}
+
+/**
+ * May this request be answered at all (§9.13)? A request of the extension must come from the
+ * platform's own verifier and name a supported site; the domain is unique and cannot be registered.
+ */
+export function mayAnswer({ channel, siteOrigin, verifier }: WalletRequestResponse): boolean {
+  if (verifier.state !== "ACTIVE") return false;
+  return channel === "EXTENSION"
+    ? verifier.domain === EXTENSION_VERIFIER_DOMAIN && EXT_SITES.some((s) => s.origin === siteOrigin)
+    : verifier.domainVerified;
 }
 
 /** Credentials that can answer, newest first. */

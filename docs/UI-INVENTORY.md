@@ -20,14 +20,14 @@ Baseline screenshots (mock mode, 1440×900 and 390×844): `.ui-baseline/mock/` (
 | `C-wallet/page-24,25` | `/wallet/settings` | BUILT, connected | 4 |
 | built screen | `/wallet/paper` | BUILT (T2, link hidden) | — |
 | — | `/wallet/document` | NO DESIGN; closest screen `/wallet/offer` | 6 |
-| — | `/wallet/ext-done` | NO DESIGN; closest screen: the "Shared" state of `/wallet/r/[requestId]` | 5 |
+| — | `/wallet/ext-done` | BUILT without design; closest screen: the "Shared" state of `/wallet/r/[requestId]` | 5 |
 | `D-verifier/page-01,02` | `/verify/login` | BUILT, connected | 4 |
 | `D-verifier/page-03,04` | `/verify/signup` | BUILT (T2, link hidden) | — |
 | `D-verifier/page-05,06` | `/verify` | BUILT, connected | 4 |
 | `D-verifier/page-07..13` | `/verify/requests/[id]` | BUILT, connected | 4 |
 | `D-verifier/page-14,15` | `/verify/domain` | BUILT (T2, link hidden) | — |
 | built screen | `/verify/history` | BUILT (T2, link hidden) | — |
-| built screen | `/verify/api-keys` | BUILT | 5 |
+| built screen | `/verify/api-keys` | BUILT, connected | 5 |
 | `E-admin/page-1,2` | `/admin/login` | BUILT, connected | 4 |
 | `E-admin/page-3,4` | `/admin` | BUILT, connected | 4 |
 | `E-admin/page-5,6` | `/admin/issuers/new` | BUILT, connected | 4 |
@@ -49,5 +49,5 @@ Baseline screenshots (mock mode, 1440×900 and 390×844): `.ui-baseline/mock/` (
 
 | Design file | Route | Status | Phase |
 |---|---|---|---|
-| built screen | partner `/` | BUILT (to reduce to one page, V-14) | 5 |
-| — | extension button and page message | NO DESIGN; uses the button and banner tokens | 5 |
+| built screen | partner `/` | BUILT, connected | 5 |
+| — | extension button and page message | NO DESIGN; built with the button and banner tokens | 5 |

@@ -17,6 +17,13 @@ const nextConfig: NextConfig = {
   images: {
     unoptimized: true,
   },
+  headers: async () => [
+    {
+      // The file names contain a content hash.
+      source: "/fonts/:file*.woff2",
+      headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }],
+    },
+  ],
 };
 
 export default nextConfig;

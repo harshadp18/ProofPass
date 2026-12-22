@@ -10,6 +10,7 @@
     "lint": "eslint src"
   },
   "dependencies": {
+    "@proofpass/core": "workspace:*",
     "next": "^15.3.3",
     "qrcode": "^1.5.4",
     "react": "^19.1.0",

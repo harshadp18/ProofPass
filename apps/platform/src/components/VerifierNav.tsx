@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { PortalShell } from "./PortalShell";
 import { PortalState } from "./PortalState";
 import { Banner } from "./ui";
-import { isApiKeysEnabled, isTier2Enabled } from "@/lib/features";
+import { isTier2Enabled } from "@/lib/features";
 import { useSession } from "@/lib/session";
 
 export function VerifierNav({ children }: { children: ReactNode }) {
@@ -14,9 +14,7 @@ export function VerifierNav({ children }: { children: ReactNode }) {
 
   const links = [
     { href: "/verify", label: "New request", active: pathname === "/verify" || pathname.startsWith("/verify/requests") },
-    ...(isApiKeysEnabled()
-      ? [{ href: "/verify/api-keys", label: "API keys", active: pathname.startsWith("/verify/api-keys") }]
-      : []),
+    { href: "/verify/api-keys", label: "API keys", active: pathname.startsWith("/verify/api-keys") },
     ...(isTier2Enabled()
       ? [
           { href: "/verify/domain", label: "Domain", active: pathname.startsWith("/verify/domain") },

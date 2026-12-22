@@ -5,6 +5,7 @@ import { messageForCode } from "@proofpass/core/outcome";
 import { VCT_DISPLAY_NAMES } from "@proofpass/core/vct";
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { ExtensionBadge } from "@/components/ExtensionBadge";
 import { VerifierBadge } from "@/components/VerifierBadge";
 import { WalletShell } from "@/components/WalletShell";
 import {
@@ -26,13 +27,19 @@ import {
   fetchRequest,
   followsPolicy,
   matchCredentials,
+  mayAnswer,
   sendProof,
 } from "@/lib/wallet/present";
+import { platformOrigin } from "@/lib/wallet/links";
+import { checkReturnTo } from "@/lib/wallet/return-to";
+import "@/lib/wallet/test-hooks";
 import { useCredentials, useWalletStore } from "@/lib/wallet/store";
 import type { Receipt, VaultCredential } from "@/lib/wallet/vault";
 import { claimLabel, hostOf } from "@/lib/wallet/view";
 
 const POLL_MS = 2_000;
+/** The result stays on the screen this long before the wallet returns (§9.10 step 10). */
+const RETURN_MS = 1_500;
 
 type ConsentResult = {
   outcome: Receipt["outcome"];
@@ -40,7 +47,14 @@ type ConsentResult = {
   message?: string;
   canRetry?: boolean;
   underAge?: boolean;
+  returnTo?: string | null;
 };
+
+/** The extension asks for itself, so the record names the site it is used on. */
+const askedBy = ({ verifier, siteOrigin }: WalletRequestResponse) => ({
+  verifierName: verifier.name,
+  verifierDomain: siteOrigin ? hostOf(siteOrigin) : verifier.domain,
+});
 
 /** Why the request cannot be answered. `retry` offers to load it again. */
 interface Notice {
@@ -117,8 +131,7 @@ export default function WalletConsentPage() {
       try {
         await finishRequest({
           requestId: req.requestId,
-          verifierName: req.verifier.name,
-          verifierDomain: req.verifier.domain,
+          ...askedBy(req),
           purpose: req.purpose,
           disclosedClaimNames,
           outcome,
@@ -151,8 +164,7 @@ export default function WalletConsentPage() {
       setNotice(null);
       await addOpenRequest({
         requestId: req.requestId,
-        verifierName: req.verifier.name,
-        verifierDomain: req.verifier.domain,
+        ...askedBy(req),
         purpose: req.purpose,
         expiresAt: req.expiresAt,
         openedAt: new Date().toISOString(),
@@ -172,6 +184,13 @@ export default function WalletConsentPage() {
     const timer = window.setInterval(() => void load(), POLL_MS);
     return () => window.clearInterval(timer);
   }, [notice, load]);
+
+  const returnTo = result?.returnTo;
+  useEffect(() => {
+    if (!returnTo) return;
+    const timer = window.setTimeout(() => window.location.assign(returnTo), RETURN_MS);
+    return () => window.clearTimeout(timer);
+  }, [returnTo]);
 
   const handleExpire = useCallback(() => {
     if (!request || result || submitting) return;
@@ -194,11 +213,7 @@ export default function WalletConsentPage() {
   const neverSharedLabels = Object.keys(chosenClaims ?? {})
     .filter((name) => !disclose.includes(name))
     .map(claimLabel);
-  const verifierVerified =
-    request !== null &&
-    request.channel !== "EXTENSION" &&
-    request.verifier.domainVerified &&
-    request.verifier.state === "ACTIVE";
+  const verifierVerified = request !== null && mayAnswer(request);
 
   function chooseCredential(id: string) {
     setSelectedCredId(id);
@@ -235,6 +250,7 @@ export default function WalletConsentPage() {
         message,
         canRetry: retryAllowed,
         underAge: shared.includes("ageOver18") && credential.claims.ageOver18 === false,
+        returnTo: checkReturnTo(request, answer.returnTo, platformOrigin()),
       });
     } catch (e) {
       if (e instanceof ApiError && e.code === "REQUEST_BUSY") setNotice(CHECKING);
@@ -251,9 +267,13 @@ export default function WalletConsentPage() {
     if (submitting || !request) return;
     setSubmitting(true);
     try {
-      await declineRequest(request.requestId);
+      const { returnTo } = await declineRequest(request.requestId);
       await finish(request, "DECLINED", "HOLDER_DECLINED", [], null);
-      setResult({ outcome: "DECLINED", shared: [] });
+      setResult({
+        outcome: "DECLINED",
+        shared: [],
+        returnTo: checkReturnTo(request, returnTo, platformOrigin()),
+      });
     } catch (e) {
       setNotice(noticeFor(e));
     }
@@ -371,9 +391,15 @@ export default function WalletConsentPage() {
                   Try again
                 </Button>
               )}
-              <Button variant="obsidian" onClick={() => router.replace("/wallet")}>
-                Done
-              </Button>
+              {returnTo ? (
+                <Button variant="obsidian" onClick={() => window.location.assign(returnTo)}>
+                  Return now
+                </Button>
+              ) : (
+                <Button variant="obsidian" onClick={() => router.replace("/wallet")}>
+                  Done
+                </Button>
+              )}
             </div>
           </div>
         </Card>
@@ -412,11 +438,15 @@ export default function WalletConsentPage() {
             Verification request
           </h1>
 
-          <VerifierBadge
-            name={request.verifier.name}
-            domain={request.verifier.domain}
-            verified={verifierVerified}
-          />
+          {verifierVerified && request.siteOrigin ? (
+            <ExtensionBadge site={hostOf(request.siteOrigin)} />
+          ) : (
+            <VerifierBadge
+              name={request.verifier.name}
+              domain={request.verifier.domain}
+              verified={verifierVerified}
+            />
+          )}
 
           <div>
             <p className="font-mono text-[10.5px] font-semibold uppercase tracking-[0.08em] text-muted">

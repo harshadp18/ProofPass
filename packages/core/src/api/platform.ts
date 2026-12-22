@@ -6,9 +6,12 @@ import {
   Email,
   EvidenceSchema,
   EvmAddress,
+  FinalOutcome,
   Id22,
   Iso,
   Password,
+  RequestChannel,
+  RequestState,
   TxHash,
   Uuid,
 } from './common';
@@ -180,18 +183,6 @@ export const CreateRequestResponse = z.object({
 });
 export type CreateRequestResponse = z.infer<typeof CreateRequestResponse>;
 
-export const RequestState = z.enum([
-  'PENDING',
-  'VERIFYING',
-  'COMPLETED',
-  'DECLINED',
-  'CANCELLED',
-  'EXPIRED',
-]);
-export type RequestState = z.infer<typeof RequestState>;
-export const RequestChannel = z.enum(['QR', 'REDIRECT', 'EXTENSION']);
-export type RequestChannel = z.infer<typeof RequestChannel>;
-export const FinalOutcome = z.enum(['VERIFIED', 'INCOMPLETE', 'REJECTED']);
 /**
  * `disclosedClaims` holds exactly what the holder disclosed. `ageOver18: false` is a VERIFIED
  * outcome with `{ ageOver18: false }`; the verifier or partner enforces the boolean (P-4).
@@ -304,3 +295,4 @@ export const DeclineResponse = z.object({ returnTo: z.string().nullable().defaul
 export type DeclineResponse = z.infer<typeof DeclineResponse>;
 
 export { PLATFORM_AUDIT_ACTIONS, type PlatformAuditAction } from './audit';
+export { FinalOutcome, RequestChannel, RequestState } from './common';

@@ -11,6 +11,9 @@ export const EXT_SITES = [
     claim: 'ageOver21',
   },
 ] as const;
+/** Domain of the platform's own verifier row. `.invalid` can never be registered or verified. */
+export const EXTENSION_VERIFIER_DOMAIN = 'extension.proofpass.invalid';
+
 export type ExtSite = (typeof EXT_SITES)[number];
 
 /** The row matching both values exactly, or undefined (→ `EXT_SITE_NOT_ALLOWED`). */

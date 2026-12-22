@@ -1,7 +1,6 @@
 /** Extension endpoints and receipt keys (SPEC §8.2.6, §8.2.7, F-29). */
 import { z } from 'zod';
-import { B64u43, Id22, Iso } from './common';
-import { RequestState } from './platform';
+import { B64u43, Id22, Iso, RequestState } from './common';
 
 export const ExtCreateRequest = z
   .object({

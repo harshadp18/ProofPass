@@ -1,40 +1,16 @@
 import type { Metadata, Viewport } from "next";
-import {
-  Instrument_Serif,
-  Inter,
-  Inter_Tight,
-  JetBrains_Mono,
-} from "next/font/google";
+import { preload } from "react-dom";
+import "./fonts.css";
 import "./globals.css";
 
-const inter = Inter({
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
-  variable: "--font-inter",
-  display: "swap",
-});
-
-const interTight = Inter_Tight({
-  subsets: ["latin"],
-  weight: ["600", "700", "800"],
-  variable: "--font-inter-tight",
-  display: "swap",
-});
-
-const instrumentSerif = Instrument_Serif({
-  subsets: ["latin"],
-  weight: ["400"],
-  style: ["normal", "italic"],
-  variable: "--font-instrument-serif",
-  display: "swap",
-});
-
-const jetbrainsMono = JetBrains_Mono({
-  subsets: ["latin"],
-  weight: ["500", "600", "700"],
-  variable: "--font-jetbrains-mono",
-  display: "swap",
-});
+/** Latin subsets, needed on every page. */
+const FONTS = [
+  "instrument-serif-e6099e249fd938cc.woff2",
+  "instrument-serif-italic-9cc5b37ab1350db7.woff2",
+  "inter-586e57b3d60ee73a.woff2",
+  "inter-tight-103fc5fac08dcb15.woff2",
+  "jetbrains-mono-558ca1a6aa3cb55e.woff2",
+];
 
 export const metadata: Metadata = {
   title: "ProofPass — Prove a fact, not your whole document",
@@ -56,11 +32,10 @@ export default function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  for (const file of FONTS)
+    preload(`/fonts/${file}`, { as: "font", type: "font/woff2", crossOrigin: "anonymous" });
   return (
-    <html
-      lang="en"
-      className={`${inter.variable} ${interTight.variable} ${instrumentSerif.variable} ${jetbrainsMono.variable}`}
-    >
+    <html lang="en">
       <body className="min-h-dvh bg-bg text-ink font-sans antialiased">
         {children}
       </body>

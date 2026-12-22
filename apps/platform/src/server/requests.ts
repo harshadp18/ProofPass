@@ -14,6 +14,7 @@ import { env } from "@/env";
 import { withLabels } from "./checks";
 import { ApiError } from "./http";
 import { currentPolicy } from "./policies";
+import { receiptFor } from "./receipts";
 
 export type RequestRow = typeof verificationRequests.$inferSelect;
 type EventRow = typeof verificationEvents.$inferInsert;
@@ -36,15 +37,62 @@ export const addEvent = (
     .insert(verificationEvents)
     .values({ requestId: row.id, verifierId: row.verifierId, ...event });
 
+/** §9.28 rule 1: exactly the verified domain, so an answer never goes to another website. */
+function checkReturnUrl(value: string, domain: string): string {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new ApiError("BAD_RETURN_URL");
+  }
+  const local =
+    env().ALLOW_INSECURE_LOCALHOST && url.protocol === "http:" && url.hostname === "localhost";
+  const ok =
+    (local ? domain === "localhost" : url.protocol === "https:" && url.host === domain) &&
+    !url.username &&
+    !url.password &&
+    !value.includes("#");
+  if (!ok) throw new ApiError("BAD_RETURN_URL");
+  return url.href;
+}
+
+/** Where the wallet goes after an answer (§8.2.5). It never carries the outcome. */
+export function returnTo(row: RequestRow): string | null {
+  if (row.channel === "QR") return null;
+  const redirect = row.channel === "REDIRECT";
+  const url = new URL(redirect ? row.returnUrl! : `${env().PLATFORM_ORIGIN}/wallet/ext-done`);
+  url.searchParams.set(redirect ? "pp_request" : "rid", row.id);
+  url.searchParams.set(redirect ? "pp_state" : "state", row.clientState!);
+  return url.href;
+}
+
 export async function createRequest(
-  verifierId: string,
-  body: CreateRequestBody,
+  verifier: { id: string; domain: string },
+  { policyId, optionalClaims, returnUrl, state }: CreateRequestBody,
 ): Promise<CreateRequestResponse> {
-  // Redirect requests (F-28) arrive in Phase 5; until then no return address is allowed.
-  if (body.returnUrl !== undefined) throw new ApiError("BAD_RETURN_URL");
-  const policy = await currentPolicy(body.policyId);
+  if (returnUrl === undefined) return insertRequest(verifier.id, policyId, optionalClaims);
+  return insertRequest(verifier.id, policyId, optionalClaims, {
+    channel: "REDIRECT",
+    returnUrl: checkReturnUrl(returnUrl, verifier.domain),
+    clientState: state,
+  });
+}
+
+type ChannelFields = Pick<
+  typeof verificationRequests.$inferInsert,
+  "channel" | "returnUrl" | "clientState" | "nonceHash" | "siteOrigin"
+>;
+/** `also` runs in the same transaction. */
+export async function insertRequest(
+  verifierId: string,
+  policyId: string,
+  requestedOptional: string[],
+  channel: ChannelFields = { channel: "QR" },
+  also?: (tx: Tx, requestId: string) => Promise<void>,
+): Promise<CreateRequestResponse> {
+  const policy = await currentPolicy(policyId);
   if (!validatePolicy(policy).ok) throw new Error("stored policy is not valid");
-  const optionalClaims = [...new Set(body.optionalClaims)];
+  const optionalClaims = [...new Set(requestedOptional)];
   const check = checkRequestedOptional(policy, optionalClaims);
   if (!check.ok) {
     const parts = [
@@ -70,8 +118,10 @@ export async function createRequest(
       audience: `${env().PLATFORM_ORIGIN}/verifiers/${verifierId}`,
       state: "PENDING",
       expiresAt,
+      ...channel,
     });
     await addEvent({ id, verifierId }, { kind: "CREATED" }, tx);
+    await also?.(tx, id);
   });
   return {
     requestId: id,
@@ -114,7 +164,7 @@ export function closedError(row: RequestRow): ApiError | null {
 }
 
 /** A lock that ran out counts as `PENDING`. */
-const visibleState = (row: RequestRow): RequestRow["state"] =>
+export const visibleState = (row: RequestRow): RequestRow["state"] =>
   row.state === "VERIFYING" && row.verifyingUntil && row.verifyingUntil.getTime() < Date.now()
     ? "PENDING"
     : row.state;
@@ -158,10 +208,10 @@ async function loadOwned(verifierId: string, id: string): Promise<RequestRow> {
 }
 
 export async function getVerifierRequest(
-  verifierId: string,
+  verifier: { id: string; domain: string },
   id: string,
 ): Promise<VerifierRequestResponse> {
-  const row = await loadOwned(verifierId, id);
+  const row = await loadOwned(verifier.id, id);
   return {
     id: row.id,
     state: visibleState(row),
@@ -173,8 +223,7 @@ export async function getVerifierRequest(
     issuerName: row.issuerName,
     assurance: row.assurance,
     evidence: row.evidence,
-    // Receipts (§5.15) are built in Phase 5.
-    receipt: null,
+    receipt: await receiptFor(row, verifier.domain),
     checks: withLabels(row.checks),
     purpose: row.purpose,
     requiredClaims: row.requiredClaims,
@@ -211,5 +260,5 @@ export async function declineRequest(id: string): Promise<{ returnTo: string | n
     if (done.length === 0) throw new ApiError("REQUEST_BUSY");
     await addEvent(row, { kind: "DECLINED", ...result }, tx);
   });
-  return { returnTo: null };
+  return { returnTo: returnTo(row) };
 }

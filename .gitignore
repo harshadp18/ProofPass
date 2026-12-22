@@ -33,3 +33,7 @@ playwright-report/
 test-results/
 
 .next-e2e/
+
+# Extension builds for tests
+dist-test/
+dist-e2e/

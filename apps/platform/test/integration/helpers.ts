@@ -9,6 +9,8 @@ export const ADMIN_EMAIL = "admin@demo.proofpass";
 export const VERIFIER_EMAIL = "recruiter@demo.proofpass";
 export const adminPassword = () => process.env.TEST_ADMIN_PASSWORD!;
 export const verifierPassword = () => process.env.TEST_VERIFIER_PASSWORD!;
+/** Key of the seeded "Demo Cinema", whose domain is `localhost`. */
+export const PARTNER_KEY = `pp_sk_${randomB64u43()}`;
 
 export async function prepare(): Promise<void> {
   // Another file may have locked the account.
@@ -17,7 +19,7 @@ export async function prepare(): Promise<void> {
     adminPassword: adminPassword(),
     verifierPassword: verifierPassword(),
     partnerDomain: "localhost",
-    partnerApiKey: `pp_sk_${randomB64u43()}`,
+    partnerApiKey: PARTNER_KEY,
   });
 }
 export { closeDb };

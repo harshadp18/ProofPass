@@ -1,6 +1,7 @@
 /**
  * End-to-end smoke test over HTTP (SPEC Phase 5 and Phase 9): issue, receive, verify, replay,
  * revoke. It revokes the credential that it issued. Passwords come from the environment.
+ * With --local it starts only on an empty demo and leaves it empty again.
  *
  *   pnpm exec tsx scripts/smoke.ts --local
  *   pnpm exec tsx scripts/smoke.ts --platform <origin> --issuer <origin>
@@ -14,6 +15,7 @@ import {
   generateP256,
   VCT,
 } from '../packages/core/src';
+import { LOCAL_ISSUER, LOCAL_PLATFORM, resetCollege, resetPlatform } from './demo-reset';
 
 const { values } = parseArgs({
   options: {
@@ -23,8 +25,8 @@ const { values } = parseArgs({
   },
 });
 if (existsSync('.env')) process.loadEnvFile('.env');
-const PLATFORM = values.local ? 'http://localhost:3000' : values.platform;
-const ISSUER = values.local ? 'http://localhost:3001' : values.issuer;
+const PLATFORM = values.local ? LOCAL_PLATFORM : values.platform;
+const ISSUER = values.local ? LOCAL_ISSUER : values.issuer;
 if (!PLATFORM || !ISSUER) throw new Error('Use --local, or --platform and --issuer');
 
 const password = (name: string): string => {
@@ -69,9 +71,17 @@ async function login(origin: string, email: string, variable: string): Promise<s
   return res.headers.get('set-cookie')!.split(';')[0]!;
 }
 
+/** Set once the demo was seen empty: only then may the end of the run empty it. */
+let started = false;
 async function main() {
   // The college issues an invite link.
   const admin = await login(ISSUER!, 'college-admin@demo.proofpass', 'SEED_ISSUER_ADMIN_PASSWORD');
+  if (values.local) {
+    const list = await json<{ items: unknown[] }>(`${ISSUER}/api/v1/credentials`, { cookie: admin });
+    if (list.items.length)
+      throw new Error('The demo holds credentials. Run scripts/demo-reset.ts first.');
+    started = true;
+  }
   const { members } = await json<{ members: { id: string }[] }>(
     `${ISSUER}/api/v1/members?q=DEMO-001`,
     { cookie: admin },
@@ -150,7 +160,14 @@ async function main() {
   if (actual.join() !== expected.join()) throw new Error(`expected ${expected.join(', ')}`);
 }
 
-main().catch((e: unknown) => {
-  console.error(e instanceof Error ? e.message : 'Smoke test failed');
-  process.exitCode = 1;
-});
+async function cleanUp() {
+  if (!started) return;
+  await resetCollege();
+  await resetPlatform();
+}
+main()
+  .finally(cleanUp)
+  .catch((e: unknown) => {
+    console.error(e instanceof Error ? e.message : 'Smoke test failed');
+    process.exitCode = 1;
+  });

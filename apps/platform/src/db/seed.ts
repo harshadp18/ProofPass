@@ -1,13 +1,11 @@
 /** Demo seed (SPEC §9.20). Idempotent. Prints no password and no API key. */
 import { pathToFileURL } from "node:url";
-import { policyHash, randomB64u43, secretHashHex, SEED_POLICIES } from "@proofpass/core";
+import { EXTENSION_VERIFIER_DOMAIN, policyHash, randomB64u43, secretHashHex, SEED_POLICIES } from "@proofpass/core";
 import { ApiKeyString } from "@proofpass/core/api/platform";
 import { eq } from "drizzle-orm";
 import { hashPassword, passwordProblem, verifyPassword } from "@/server/password";
 import { closeDb, db } from "./client";
 import { policies, sessions, users, verifierApiKeys, verifiers } from "./schema";
-
-export const EXTENSION_VERIFIER_DOMAIN = "extension.proofpass.invalid";
 
 export interface SeedInput {
   adminPassword: string;

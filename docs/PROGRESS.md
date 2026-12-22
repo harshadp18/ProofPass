@@ -9,21 +9,26 @@ After a context reset: read `CLAUDE.md`, `docs/BUILD_PLAN.md` and this file, the
 | 2 Issuer backend | done |
 | 3 Platform backend | done |
 | 4 Connect the UI | done, tag `m1-local` |
-| 5 Extension and Demo Cinema | not started |
+| 5 Extension and Demo Cinema | done; V-15 (live site) is a test by the user |
+| 5b First deployment | waits for the Neon and Vercel logins |
+| 6 Aadhaar QR | not started |
 
-**Next step:** Phase 5 (BUILD_PLAN §5): receipts and JWKS (V-19), then the `/ext/*` routes.
+**Next step:** Phase 5b if the logins exist, otherwise Phase 6 (V-20 Aadhaar part, then V-10, V-11).
 
-**Known problems:** none open. `next build` downloads Google fonts and failed once on a network error; a second run passed. Repeat the build if a deployment fails this way.
+**Known problems:** none open. Fonts are self-hosted (`public/fonts`, `src/app/fonts.css`), so a build needs no download.
 
 ## Commands
 
 - Database: `docker compose up -d`
-- M1 flow in a browser with screenshots, with `pnpm dev` running (Base Sepolia, sends no transaction), in `apps/platform`: `node --env-file=../../.env --import tsx scripts/ui-shots.mts`
+- Screenshots of the M1 flow (E2E servers, nothing reaches the demo database): `$env:UI_SHOTS = "../../.ui-baseline/live"; pnpm --filter @proofpass/platform e2e ui-shots`
 - E2E tests (own servers, local chain, test database; not together with the platform `test:int`): `pnpm --filter @proofpass/platform e2e`
 - First set-up, in this order (repeat with `:bridge` for the issuer): `pnpm --filter @proofpass/issuer db:migrate` ; `pnpm --filter @proofpass/issuer key:generate` ; `pnpm --filter @proofpass/issuer db:seed` ; `pnpm --filter @proofpass/platform db:migrate` ; `pnpm --filter @proofpass/platform db:seed`
 - Integration tests (own test databases, dev data is untouched): `pnpm --filter @proofpass/issuer test:int` ; `pnpm --filter @proofpass/platform test:int`
 - Register the college (done once on Base Sepolia, tx `0x182e10cd102f8ffa6f473bd18a52b6f5db04ebecae011bf6c546c17801eba51d`; a repeat sends nothing): `pnpm --filter @proofpass/platform register:issuer --origin http://localhost:3001 --name "Demo College of Engineering" --kind COLLEGE`
-- Smoke test, with `pnpm dev` running: `pnpm exec tsx scripts/smoke.ts --local`
+- Extension: `pnpm --filter @proofpass/extension build`, then load `apps/extension/dist` in Chrome (steps in `apps/extension/README.md`). The id is `EXTENSION_ID` in `.env`; the private key of the manifest is outside the repository, in `%USERPROFILE%\.proofpass\extension-key.pem`.
+- Demo Cinema on http://localhost:3002: `pnpm --filter @proofpass/partner dev` (part of `pnpm dev`)
+- Smoke test, with `pnpm dev` running: `pnpm exec tsx scripts/smoke.ts --local`. It starts only on an empty demo and empties it again.
+- Empty the local demo (guarded routes; keys, members and accounts stay; 3 times an hour): `pnpm exec tsx scripts/demo-reset.ts`
 - The platform tests start a Hardhat node on port 8546 and need the contract artifact: run `pnpm --filter @proofpass/contracts build` once after a fresh clone.
 
 **Do not** drop the `proofpass` database or create a new college key: the onchain key must keep matching.

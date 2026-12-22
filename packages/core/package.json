@@ -15,6 +15,8 @@
     "./api/extension": "./src/api/extension.ts",
     "./ext/sites": "./src/ext/sites.ts",
     "./receipt": "./src/receipt.ts",
+    "./encoding": "./src/encoding.ts",
+    "./hash": "./src/hash.ts",
     "./vct": "./src/vct.ts",
     "./outcome": "./src/outcome.ts",
     "./policy/seeds": "./src/policy/seeds.ts",

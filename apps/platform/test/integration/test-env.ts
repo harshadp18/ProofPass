@@ -1,5 +1,5 @@
 /** Test environment. Secrets are random for every run; the database roles use the local dev passwords. */
-import { randomBytes } from "node:crypto";
+import { generateKeyPairSync, randomBytes } from "node:crypto";
 import { mnemonicToAccount } from "viem/accounts";
 
 const PORT = process.env.TEST_PG_PORT ?? "5433";
@@ -12,6 +12,14 @@ export const TEST_CHAIN_PORT = 8546;
 export const TEST_REGISTRY = "0x5FbDB2315678afecb367f032d93F642f64180aa3";
 
 const b64 = () => randomBytes(32).toString("base64");
+
+/** A new receipt key as one-line JSON (§5.15). */
+export const receiptKey = (): string =>
+  JSON.stringify(
+    generateKeyPairSync("ec", { namedCurve: "P-256" }).privateKey.export({ format: "jwk" }),
+  );
+/** Any well-formed id: the tests set the `Origin` header themselves. */
+export const TEST_EXTENSION_ID = "abcdefghijklmnopabcdefghijklmnop";
 
 export const hardhatKey = (addressIndex: number) => {
   const account = mnemonicToAccount(`${"test ".repeat(11)}junk`, { addressIndex });
@@ -28,6 +36,8 @@ export const testEnv = (): Record<string, string> => ({
   CRON_SECRET: randomBytes(24).toString("hex"),
   RATE_LIMIT_SECRET: b64(),
   DEMO_MODE: "true",
+  PLATFORM_RECEIPT_PRIVATE_JWK: receiptKey(),
+  EXTENSION_ID: TEST_EXTENSION_ID,
   // Hardhat account 0, from its public test mnemonic.
   PLATFORM_ADMIN_PRIVATE_KEY: hardhatKey(0),
   CHAIN_CACHE_SECONDS: "0",
