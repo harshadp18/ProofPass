@@ -24,6 +24,8 @@ DV-01 to DV-10 were recorded under v4.2 (`git show ab35bf4:docs/DEVIATIONS.md`) 
 | DV-20 | 2026-12-22 | Appendix C, `docker-compose.yml` | The local Postgres container listens on **5433**, not 5432. | A Postgres installed on the developer's machine already uses 5432 and answered in place of the container. |
 | DV-21 | 2026-12-22 | §14, §9.20 | `db:seed` and `key:generate` connect with the runtime role (`DATABASE_URL_ISSUER` / `DATABASE_URL_PLATFORM`), not with `pp_migrator`. | Fewer rights are enough, and the scripts reuse the server modules. Order of commands: migrate, `key:generate`, seed (the seed signs the first status list). |
 | DV-22 | 2026-12-22 | §14 | `EXTENSION_ID` may be empty at startup until Phase 5. | The value comes from the extension's manifest key, which does not exist yet. |
+| DV-23 | 2026-12-22 | §8.1.2 `POST /offers` | `DIRECT` and `PAPER` answer 400 `VALIDATION_FAILED` ("This way of sending is not available."). | Both are T2 and not built; §8.1.2 has no code for this case. |
+| DV-24 | 2026-12-22 | §4.5 | `POST /offers/:id/preview` uses the `offer-nonce` limit. | The table has no row for `preview`; both are cheap reads by code. |
 
 ## Closed
 

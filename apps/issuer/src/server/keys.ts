@@ -1,7 +1,8 @@
 /** Issuer signing keys (SPEC §9.2). Private keys are encrypted at rest and never leave this module. */
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { generateP256, thumbprint, type JWK } from "@proofpass/core";
-import { eq, inArray } from "drizzle-orm";
+import type { KeysResponse } from "@proofpass/core/api/issuer";
+import { desc, eq, inArray } from "drizzle-orm";
 import { db } from "@/db/client";
 import { signingKeys } from "@/db/schema";
 import { env } from "@/env";
@@ -84,4 +85,19 @@ export async function createInitialKey(): Promise<{ kid: string } | null> {
     await audit({ actorId: null, action: "KEY_GENERATED", target: kid }, tx);
   });
   return { kid };
+}
+
+export async function listKeys(): Promise<KeysResponse> {
+  const rows = await db().select().from(signingKeys).orderBy(desc(signingKeys.createdAt));
+  return {
+    keys: rows.map((k) => ({
+      kid: k.kid,
+      state: k.state,
+      isCurrent: k.isCurrent,
+      createdAt: k.createdAt.toISOString(),
+      retiredAt: k.retiredAt?.toISOString() ?? null,
+      onchainAddTx: k.onchainAddTx,
+      onchainRetireTx: k.onchainRetireTx,
+    })),
+  };
 }

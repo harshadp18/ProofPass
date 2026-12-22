@@ -1,4 +1,5 @@
-import { closeDb } from "@/db/client";
+import { closeDb, db } from "@/db/client";
+import { rateLimits } from "@/db/schema";
 import { seed } from "@/db/seed";
 import { createInitialKey } from "@/server/keys";
 
@@ -8,6 +9,8 @@ export const ADMIN_EMAIL = "college-admin@demo.proofpass";
 export const adminPassword = () => process.env.TEST_ADMIN_PASSWORD!;
 
 export async function prepare(): Promise<void> {
+  // Another file may have locked the account.
+  await db().delete(rateLimits);
   await createInitialKey();
   await seed(adminPassword());
 }

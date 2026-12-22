@@ -6,11 +6,11 @@ After a context reset: read `CLAUDE.md`, `docs/BUILD_PLAN.md` and this file, the
 |---|---|
 | 0 Setup and inventory | done |
 | 1 Databases, login, shared server code | done |
-| 2 Issuer backend | in progress |
-| 3 Platform backend | — |
+| 2 Issuer backend | done |
+| 3 Platform backend | in progress |
 | 4 Connect the UI | — |
 
-**Next step:** Phase 2: metadata and status routes, then offers.
+**Next step:** Phase 3: issuer routes and `register-demo-issuer.ts`.
 
 **Known problems:** none.
 

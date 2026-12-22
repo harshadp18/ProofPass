@@ -1,4 +1,5 @@
 /** Route wrapper: error envelope, Origin rule, body limit, no-store (SPEC §4.2, §4.3). */
+import { ChainError } from "@proofpass/chain";
 import { ERROR_HTTP_STATUS, ERROR_MESSAGES, type ErrorCode } from "@proofpass/core/api/errors";
 import type { z } from "zod";
 import { env } from "@/env";
@@ -39,6 +40,7 @@ function checkOrigin(req: Request, mode: RouteOptions["origin"]): void {
 export function errorResponse(e: unknown, req: Request): Response {
   let err: ApiError;
   if (e instanceof ApiError) err = e;
+  else if (e instanceof ChainError) err = new ApiError(e.code);
   else {
     log.error("unhandled_error", {
       method: req.method,

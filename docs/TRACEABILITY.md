@@ -16,7 +16,9 @@ Status: `not started`, `in progress`, `done`, `deferred`. A feature is `done` on
 | V-08 Schemas | done | schema compared with the §7 DDL (columns, constraints, indexes); migrate twice on `proofpass` and `proofpass_bridge`; TI-16, TP-27 |
 | V-17 Shared server code | done | TI-01, TP-13; open: TI-23, TP-26, TP-30, TP-37 (TEST-DEBT) |
 | V-22 Seeds | done | seed twice; 13 policies, system verifier; issuer rows come in Phase 3 |
-| V-09 to V-16, V-18 to V-21 | not started | |
+| V-09 Kind gating | done | TI-27 (`/members`, `/offers` on the bridge); the `/attest/*` half comes with V-10 |
+| V-21 Housekeeping | in progress | issuer done (TI-28); platform in Phase 3 |
+| V-10 to V-16, V-18 to V-20 | not started | |
 
 ## Features
 

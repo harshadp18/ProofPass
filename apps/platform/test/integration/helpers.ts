@@ -1,5 +1,6 @@
 import { randomB64u43 } from "@proofpass/core";
-import { closeDb } from "@/db/client";
+import { closeDb, db } from "@/db/client";
+import { rateLimits } from "@/db/schema";
 import { seed } from "@/db/seed";
 
 export const PLATFORM = "http://localhost:3000";
@@ -9,6 +10,8 @@ export const adminPassword = () => process.env.TEST_ADMIN_PASSWORD!;
 export const verifierPassword = () => process.env.TEST_VERIFIER_PASSWORD!;
 
 export async function prepare(): Promise<void> {
+  // Another file may have locked the account.
+  await db().delete(rateLimits);
   await seed({
     adminPassword: adminPassword(),
     verifierPassword: verifierPassword(),
