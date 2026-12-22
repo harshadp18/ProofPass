@@ -1,23 +1,36 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useState } from "react";
 import { Backdrop } from "@/components/Backdrop";
-import { Button, Card, Field } from "@/components/ui";
+import { Banner, Button, Card, Field } from "@/components/ui";
 import { BrandMark, UserIcon } from "@/components/ui/icons";
-import { usePortalStore } from "@/lib/portal-store";
+import { messageOf } from "@/lib/api-client";
+import { safeNextPath } from "@/lib/safe-next";
+import { useSignIn } from "@/lib/session";
 
-export default function AdminLoginPage() {
+function AdminLoginInner() {
   const router = useRouter();
-  const signInAdmin = usePortalStore((s) => s.signInAdmin);
-  const [email, setEmail] = useState("admin@proofpass.example");
-  const [password, setPassword] = useState("demo-admin");
+  const searchParams = useSearchParams();
+  const signIn = useSignIn("ADMIN");
 
-  function handleSubmit(e: React.FormEvent) {
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    signInAdmin(email);
-    router.push("/admin");
+    setLoading(true);
+    setError(null);
+    try {
+      await signIn(email, password);
+      router.replace(safeNextPath(searchParams.get("next"), "/admin"));
+    } catch (e) {
+      setError(messageOf(e));
+      setLoading(false);
+    }
   }
 
   return (
@@ -46,14 +59,23 @@ export default function AdminLoginPage() {
             Admin sign in
           </h1>
           <form onSubmit={handleSubmit} className="mt-5 flex flex-col gap-4">
-            <Field label="Email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
-            <Field label="Password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} required />
-            <Button type="submit" variant="obsidian" size="lg" fullWidth>
+            <Field label="Email" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required />
+            <Field label="Password" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
+            {error && <Banner tone="bad">{error}</Banner>}
+            <Button type="submit" variant="obsidian" size="lg" fullWidth loading={loading}>
               Sign in
             </Button>
           </form>
         </Card>
       </main>
     </div>
+  );
+}
+
+export default function AdminLoginPage() {
+  return (
+    <Suspense fallback={<div className="min-h-dvh bg-bg" />}>
+      <AdminLoginInner />
+    </Suspense>
   );
 }

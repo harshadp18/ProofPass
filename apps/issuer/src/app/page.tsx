@@ -1,16 +1,22 @@
 "use client";
 
+import { CredentialsResponse, type CredentialState } from "@proofpass/core/api/issuer";
+import { VCT_DISPLAY_NAMES } from "@proofpass/core/vct";
+import { useInfiniteQuery } from "@tanstack/react-query";
 import Link from "next/link";
-import { Suspense, useMemo, useState } from "react";
+import { useState } from "react";
 import { Pill } from "@/components/IssuerPrimitives";
 import { IssuerShell } from "@/components/IssuerShell";
+import { ErrorNotice, PortalState } from "@/components/PortalState";
+import { apiFetch } from "@/lib/api-client";
 import { cn } from "@/lib/cn";
-import type { IssuerCredentialState } from "@/lib/issuer-config";
-import { getIssuerConfig, useIssuerStore } from "@/lib/issuer-store";
+import { isTier2Enabled } from "@/lib/features";
+import { CHANNEL_LABELS, formatDate, formatDateTime, stateLabel } from "@/lib/issuer-config";
+import { useIssuer } from "@/lib/issuer-context";
 
 type FilterKey = "ALL" | "OFFERED" | "ISSUED" | "SUSPENDED" | "REVOKED";
 
-function stateTone(state: IssuerCredentialState) {
+function stateTone(state: CredentialState) {
   switch (state) {
     case "ISSUED":
       return "ok";
@@ -26,40 +32,49 @@ function stateTone(state: IssuerCredentialState) {
   }
 }
 
-function IssuerDashboardInner() {
-  const kind = useIssuerStore((s) => s.kind);
-  const allRecords = useIssuerStore((s) => s.records);
-  const config = getIssuerConfig(kind);
+export default function IssuerDashboardPage() {
+  return (
+    <IssuerShell>
+      <Dashboard />
+    </IssuerShell>
+  );
+}
+
+function Dashboard() {
+  const { kind, config } = useIssuer();
   const [filter, setFilter] = useState<FilterKey>("ALL");
+  const list = useInfiniteQuery({
+    queryKey: ["credentials", "list"],
+    queryFn: ({ pageParam }) =>
+      apiFetch(
+        `/api/v1/credentials${pageParam ? `?cursor=${encodeURIComponent(pageParam)}` : ""}`,
+        { schema: CredentialsResponse },
+      ),
+    initialPageParam: "",
+    getNextPageParam: (page) => page.nextCursor,
+    staleTime: 0,
+    // Never show an old list first: its top row could be another credential.
+    gcTime: 0,
+  });
+  if (!list.data) return <PortalState error={list.error} />;
 
-  const kindRecords = useMemo(
-    () => allRecords.filter((r) => r.kind === kind),
-    [allRecords, kind],
-  );
-
-  const filtered = useMemo(
-    () =>
-      filter === "ALL"
-        ? kindRecords
-        : kindRecords.filter((r) => r.state === filter),
-    [kindRecords, filter],
-  );
-
+  const records = list.data.pages.flatMap((page) => page.items);
+  const filtered = filter === "ALL" ? records : records.filter((r) => r.state === filter);
+  const count = (state: CredentialState) => records.filter((r) => r.state === state).length;
   const counts = {
-    ALL: kindRecords.length,
-    OFFERED: kindRecords.filter((r) => r.state === "OFFERED").length,
-    ISSUED: kindRecords.filter((r) => r.state === "ISSUED").length,
-    SUSPENDED: kindRecords.filter((r) => r.state === "SUSPENDED").length,
-    REVOKED: kindRecords.filter((r) => r.state === "REVOKED").length,
+    ALL: records.length,
+    OFFERED: count("OFFERED"),
+    ISSUED: count("ISSUED"),
+    SUSPENDED: count("SUSPENDED"),
+    REVOKED: count("REVOKED"),
   };
 
   return (
-    <IssuerShell>
       <div className="flex flex-col gap-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-muted">
-              {config.kind} / Credentials
+              {kind} / Credentials
             </p>
             <h1 className="mt-1 font-display text-[28px] font-bold leading-[34px] tracking-[-0.02em] text-ink">
               Credentials
@@ -93,6 +108,7 @@ function IssuerDashboardInner() {
                 <span className="capitalize">{key.toLowerCase()}</span>
                 <span className="font-mono text-[11px] opacity-75 num">
                   {String(counts[key]).padStart(2, "0")}
+                  {list.hasNextPage && "+"}
                 </span>
               </button>
             );
@@ -120,44 +136,56 @@ function IssuerDashboardInner() {
                       href={`/credentials/${encodeURIComponent(row.id)}`}
                       className="inline-flex min-h-0 flex-col hover:text-accent"
                     >
-                      <span className="font-semibold text-ink">{row.holderName}</span>
-                      <span className="font-mono text-[12px] text-muted">{row.refId}</span>
+                      <span className="font-semibold text-ink">{row.member.displayName}</span>
+                      <span className="font-mono text-[12px] text-muted">{row.member.memberRef}</span>
                     </Link>
                   </td>
-                  <td className="px-4 py-3.5 text-ink">{row.typeLabel}</td>
+                  <td className="px-4 py-3.5 text-ink">{VCT_DISPLAY_NAMES[row.vct]}</td>
                   <td className="px-4 py-3.5">
                     <Pill tone={stateTone(row.state)}>
-                      {row.state.replaceAll("_", " ")}
+                      {stateLabel(row.state)}
                     </Pill>
                   </td>
-                  <td className="px-4 py-3.5 text-ink">{row.channel}</td>
+                  <td className="px-4 py-3.5 text-ink">{CHANNEL_LABELS[row.channel]}</td>
                   <td className="px-4 py-3.5 font-mono text-[12px] text-muted num whitespace-nowrap">
-                    {row.issuedAt ?? "—"}
+                    {row.issuedAt ? formatDateTime(row.issuedAt) : "—"}
                   </td>
                   <td className="px-4 py-3.5 font-mono text-[12px] text-muted num whitespace-nowrap">
-                    {row.expiresAt ?? "—"}
+                    {row.expiresAt ? formatDate(row.expiresAt) : "—"}
                   </td>
                 </tr>
               ))}
+              {filtered.length === 0 && (
+                <tr>
+                  <td colSpan={6} className="px-4 py-8 text-center text-muted">
+                    No credentials here yet.
+                  </td>
+                </tr>
+              )}
             </tbody>
           </table>
         </div>
 
-        <p className="text-[13px] text-muted">
-          Public paper verification sample:{" "}
-          <Link href="/d/doc-dce-deg-2026" className="font-mono text-accent underline underline-offset-2">
-            /d/doc-dce-deg-2026
-          </Link>
-        </p>
-      </div>
-    </IssuerShell>
-  );
-}
+        {list.error && <ErrorNotice error={list.error} />}
+        {list.hasNextPage && (
+          <button
+            type="button"
+            disabled={list.isFetchingNextPage}
+            onClick={() => void list.fetchNextPage()}
+            className="min-h-[44px] w-fit cursor-pointer self-center rounded-[8px] border border-line/18 bg-card px-4 text-[13.5px] font-semibold text-ink hover:border-line/40"
+          >
+            {list.isFetchingNextPage ? "Loading…" : "Load more"}
+          </button>
+        )}
 
-export default function IssuerDashboardPage() {
-  return (
-    <Suspense fallback={<div className="min-h-dvh bg-bg" />}>
-      <IssuerDashboardInner />
-    </Suspense>
+        {isTier2Enabled() && (
+          <p className="text-[13px] text-muted">
+            Public paper verification sample:{" "}
+            <Link href="/d/doc-dce-deg-2026" className="font-mono text-accent underline underline-offset-2">
+              /d/doc-dce-deg-2026
+            </Link>
+          </p>
+        )}
+      </div>
   );
 }

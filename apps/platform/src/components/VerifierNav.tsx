@@ -1,21 +1,28 @@
 "use client";
 
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import { PortalShell } from "./PortalShell";
-import { usePortalStore } from "@/lib/portal-store";
+import { PortalState } from "./PortalState";
+import { Banner } from "./ui";
+import { isApiKeysEnabled, isTier2Enabled } from "@/lib/features";
+import { useSession } from "@/lib/session";
 
 export function VerifierNav({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-  const router = useRouter();
-  const verifierEmail = usePortalStore((s) => s.verifierEmail);
-  const signOutVerifier = usePortalStore((s) => s.signOutVerifier);
+  const { user, error, signOut } = useSession("VERIFIER");
 
   const links = [
     { href: "/verify", label: "New request", active: pathname === "/verify" || pathname.startsWith("/verify/requests") },
-    { href: "/verify/api-keys", label: "API keys", active: pathname.startsWith("/verify/api-keys") },
-    { href: "/verify/domain", label: "Domain", active: pathname.startsWith("/verify/domain") },
-    { href: "/verify/history", label: "History", active: pathname.startsWith("/verify/history") },
+    ...(isApiKeysEnabled()
+      ? [{ href: "/verify/api-keys", label: "API keys", active: pathname.startsWith("/verify/api-keys") }]
+      : []),
+    ...(isTier2Enabled()
+      ? [
+          { href: "/verify/domain", label: "Domain", active: pathname.startsWith("/verify/domain") },
+          { href: "/verify/history", label: "History", active: pathname.startsWith("/verify/history") },
+        ]
+      : []),
   ];
 
   return (
@@ -23,13 +30,16 @@ export function VerifierNav({ children }: { children: ReactNode }) {
       wordmark="ProofPass Verify"
       wordmarkHref="/verify"
       links={links}
-      userEmail={verifierEmail}
-      onSignOut={() => {
-        signOutVerifier();
-        router.push("/verify/login");
-      }}
+      userEmail={user?.email}
+      onSignOut={() => void signOut()}
     >
-      {children}
+      {!user ? (
+        <PortalState error={error} />
+      ) : user.verifier?.state === "SUSPENDED" ? (
+        <Banner tone="bad">Your organisation is suspended.</Banner>
+      ) : (
+        children
+      )}
     </PortalShell>
   );
 }

@@ -5,15 +5,16 @@ import { useState } from "react";
 import { WalletShell } from "@/components/WalletShell";
 import { Banner, Button, Card, ConfirmDialog, LinkButton } from "@/components/ui";
 import { LockIcon, SettingsIcon } from "@/components/ui/icons";
-import { useWalletStore } from "@/lib/store";
+import { useCredentials, useWalletStore } from "@/lib/wallet/store";
 
 export default function WalletSettingsPage() {
   const router = useRouter();
-  const credentials = useWalletStore((s) => s.credentials);
+  const credentials = useCredentials();
   const receipts = useWalletStore((s) => s.receipts);
-  const mailboxes = useWalletStore((s) => s.mailboxes);
+  const mailboxes = useWalletStore((s) => s.vault?.mailboxes) ?? {};
+  const persisted = useWalletStore((s) => s.persisted);
   const lock = useWalletStore((s) => s.lock);
-  const resetAll = useWalletStore((s) => s.resetAll);
+  const reset = useWalletStore((s) => s.reset);
 
   const [resetOpen, setResetOpen] = useState(false);
 
@@ -23,7 +24,7 @@ export default function WalletSettingsPage() {
   }
 
   async function handleReset() {
-    await resetAll();
+    await reset();
     setResetOpen(false);
     router.replace("/wallet/setup");
   }
@@ -81,6 +82,11 @@ export default function WalletSettingsPage() {
           <Banner tone="info" animate={false}>
             Auto-locks automatically after 5 minutes idle or 60 seconds in a hidden tab.
           </Banner>
+          {persisted === false && (
+            <Banner tone="warn" animate={false}>
+              Your browser may clear wallet data. Install the app to keep it.
+            </Banner>
+          )}
         </Card>
 
         <Card surface="solid" padded="lg" className="flex flex-col gap-3">

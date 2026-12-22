@@ -1,89 +1,140 @@
 "use client";
 
-import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useState } from "react";
+import type { OfferPreviewResponse } from "@proofpass/core/api/issuer";
+import type { IssuerResolveResponse } from "@proofpass/core/api/platform";
+import { VCT_DISPLAY_NAMES } from "@proofpass/core/vct";
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useState } from "react";
 import { Backdrop } from "@/components/Backdrop";
 import { WalletShell } from "@/components/WalletShell";
-import { Banner, Button, Card, Countdown, LinkButton, Pill } from "@/components/ui";
+import { Banner, Button, Card, LinkButton, Pill } from "@/components/ui";
 import { CheckIcon } from "@/components/ui/icons";
-import { extractOfferFromHash } from "@/lib/links";
-import { buildMockOffer } from "@/lib/mocks";
+import { ApiError, messageOf } from "@/lib/api-client";
+import { formatDateTime } from "@/lib/types";
 import {
   clearPendingOffer,
+  parseOfferFragment,
   readPendingOffer,
   savePendingOffer,
-  useWalletStore,
-} from "@/lib/store";
-import { CLAIM_LABELS, formatDateTime } from "@/lib/types";
-import type { ClaimKey, DirectOffer, StoredCredential } from "@/lib/types";
+  type PendingOffer,
+} from "@/lib/wallet/links";
+import {
+  InvalidCredentialError,
+  previewOffer,
+  redeemOffer,
+  resolveIssuer,
+} from "@/lib/wallet/offers";
+import { useWalletStore } from "@/lib/wallet/store";
+import { claimLabel, hostOf } from "@/lib/wallet/view";
 
-function WalletOfferInner() {
+interface Problem {
+  tone: "warn" | "bad";
+  title: string;
+  text: string;
+  /** Trying the same link again can work. */
+  retry: boolean;
+}
+
+function problemOf(error: unknown): Problem {
+  if (error instanceof InvalidCredentialError)
+    return { tone: "bad", title: "Not added", text: error.message, retry: false };
+  const code = error instanceof ApiError ? error.code : "INTERNAL";
+  const text = messageOf(error);
+  switch (code) {
+    case "ALREADY_REDEEMED":
+      return { tone: "warn", title: "Already used", text, retry: false };
+    case "OFFER_EXPIRED":
+      return { tone: "warn", title: "Offer expired", text, retry: false };
+    case "LOCKED":
+      return { tone: "bad", title: "Offer locked", text, retry: false };
+    case "NOT_FOUND":
+    case "BAD_OFFER_CODE":
+      return {
+        tone: "bad",
+        title: "Link not valid",
+        text: "This invite link is not valid. Ask the issuer for a new one.",
+        retry: false,
+      };
+    default:
+      return { tone: "warn", title: "Something went wrong", text, retry: true };
+  }
+}
+
+export default function WalletOfferPage() {
   const router = useRouter();
-  const searchParams = useSearchParams();
-  const initialized = useWalletStore((s) => s.initialized);
-  const vaultExists = useWalletStore((s) => s.vaultExists);
-  const unlocked = useWalletStore((s) => s.unlocked);
-  const hydrate = useWalletStore((s) => s.hydrate);
+  const status = useWalletStore((s) => s.status);
+  const init = useWalletStore((s) => s.init);
   const addCredential = useWalletStore((s) => s.addCredential);
-  const consumeDirectOffer = useWalletStore((s) => s.consumeDirectOffer);
   const showToast = useWalletStore((s) => s.showToast);
 
-  const mockScenario = searchParams.get("mock");
-  const directId = searchParams.get("direct");
-  const issParam = searchParams.get("iss");
-
-  const [offer, setOffer] = useState<DirectOffer | null>(null);
+  const [offer, setOffer] = useState<PendingOffer | null>(null);
+  const [issuer, setIssuer] = useState<IssuerResolveResponse | null>(null);
+  const [preview, setPreview] = useState<OfferPreviewResponse | null>(null);
+  const [problem, setProblem] = useState<Problem | null>(null);
+  const [loading, setLoading] = useState(true);
   const [adding, setAdding] = useState(false);
 
-  // Immediately strip sensitive #o= fragment into sessionStorage before any redirect
+  // The code moves from the address bar to sessionStorage before anything else happens.
   useEffect(() => {
-    if (typeof window === "undefined") return;
-    const fromHash = extractOfferFromHash(window.location.hash);
-    if (fromHash) {
-      savePendingOffer({
-        offerId: fromHash.offerId,
-        code: fromHash.code,
-        issuerOrigin: issParam ?? fromHash.issuerOrigin ?? "demo-college.example",
-        issuerName: "Demo College of Engineering",
-        directId: directId ?? undefined,
-      });
-      // Strip hash fragment cleanly — never leak #o= in URL or ?next=
-      const cleanUrl = `${window.location.pathname}${window.location.search}`;
-      window.history.replaceState(null, "", cleanUrl);
-    } else if (directId && issParam) {
-      savePendingOffer({
-        offerId: directId,
-        issuerOrigin: issParam,
-        issuerName:
-          issParam.includes("builders")
-            ? "Demo Builders Club"
-            : issParam.includes("corp")
-              ? "Demo Corp Technologies"
-              : "Demo College of Engineering",
-        directId,
-      });
+    void init();
+    const take = () => {
+      if (window.location.hash) {
+        const fromLink = parseOfferFragment(window.location.hash);
+        window.history.replaceState(null, "", window.location.pathname);
+        if (fromLink) savePendingOffer(fromLink);
+        else clearPendingOffer();
+      }
+      setOffer(readPendingOffer());
+      if (!readPendingOffer()) {
+        setProblem({
+          tone: "bad",
+          title: "Link not valid",
+          text: "This invite link is not valid. Ask the issuer for a new one.",
+          retry: false,
+        });
+        setLoading(false);
+      }
+    };
+    take();
+    window.addEventListener("hashchange", take);
+    return () => window.removeEventListener("hashchange", take);
+  }, [init]);
+
+  const load = useCallback(async (pending: PendingOffer) => {
+    setLoading(true);
+    setProblem(null);
+    setIssuer(null);
+    setPreview(null);
+    try {
+      const found = await resolveIssuer(pending.iss);
+      setIssuer(found);
+      if (found) setPreview(await previewOffer(pending));
+      else
+        setProblem({
+          tone: "bad",
+          title: "Issuer not registered",
+          text: "This issuer is not registered with ProofPass.",
+          retry: false,
+        });
+    } catch (e) {
+      setProblem(problemOf(e));
     }
-  }, [directId, issParam]);
+    setLoading(false);
+  }, []);
 
   useEffect(() => {
-    if (!initialized) void hydrate();
-  }, [initialized, hydrate]);
+    if (status === "NO_VAULT") router.replace("/wallet/setup?next=/wallet/offer");
+    else if (status === "LOCKED") router.replace("/wallet/unlock?next=/wallet/offer");
+    else if (status === "UNLOCKED" && offer) void load(offer);
+  }, [status, offer, load, router]);
 
+  const blocked = problem !== null && !problem.retry;
+  // A dead link must not come back after the next unlock.
   useEffect(() => {
-    if (!initialized) return;
-    if (!vaultExists) {
-      router.replace("/wallet/setup?next=/wallet/offer");
-    } else if (!unlocked) {
-      router.replace("/wallet/unlock?next=/wallet/offer");
-    }
-  }, [initialized, vaultExists, unlocked, router]);
+    if (blocked) clearPendingOffer();
+  }, [blocked]);
 
-  useEffect(() => {
-    const pending = readPendingOffer();
-    setOffer(buildMockOffer(mockScenario, directId ?? pending?.directId));
-  }, [mockScenario, directId]);
-
-  if (!initialized || !unlocked) {
+  if (status !== "UNAVAILABLE" && (status !== "UNLOCKED" || loading)) {
     return (
       <div className="relative min-h-dvh flex items-center justify-center p-6">
         <Backdrop variant="ambient" position="fixed" />
@@ -95,38 +146,19 @@ function WalletOfferInner() {
     );
   }
 
-  const isUnknownIssuer = mockScenario === "ISSUER_UNKNOWN";
-  const isExpired = mockScenario === "OFFER_EXPIRED";
-  const isAlreadyRedeemed = mockScenario === "ALREADY_REDEEMED";
-  const isLocked = mockScenario === "LOCKED";
-  const blocked = isUnknownIssuer || isExpired || isAlreadyRedeemed || isLocked;
-
   async function handleAdd() {
-    if (!offer || blocked || adding) return;
+    if (!offer || !issuer || !preview || blocked || adding) return;
     setAdding(true);
-    const cred: StoredCredential = {
-      id: `cred-${offer.credentialType.toLowerCase()}-${Date.now()}`,
-      type: offer.credentialType,
-      title: offer.title,
-      issuerName: offer.issuerName,
-      issuerOrigin: offer.issuerOrigin,
-      issuerKind: offer.issuerKind,
-      kid: `${offer.issuerKind.slice(0, 3).toLowerCase()}-2026-01`,
-      statusIndex: Math.floor(1100 + Math.random() * 800),
-      issuedAt: new Date().toISOString(),
-      expiresAt: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString(),
-      addedAt: new Date().toISOString(),
-      source: offer.source,
-      holderRef: "HOLDER-2026",
-      claims: offer.sampleClaims,
-      sdJwtDigest: `sha256:${Math.random().toString(16).slice(2).padEnd(32, "0")}`,
-    };
-
-    await addCredential(cred, offer.issuerOrigin);
-    consumeDirectOffer(offer.directId ?? offer.id);
-    clearPendingOffer();
-    showToast("Credential added to your wallet");
-    router.replace("/wallet");
+    setProblem(null);
+    try {
+      await addCredential(await redeemOffer(offer, issuer, preview));
+      clearPendingOffer();
+      showToast("Credential added");
+      router.replace("/wallet");
+    } catch (e) {
+      setProblem(problemOf(e));
+      setAdding(false);
+    }
   }
 
   function handleCancel() {
@@ -141,86 +173,67 @@ function WalletOfferInner() {
       titlePill="Credential offer"
       maxWidth="lg"
     >
-      {offer && (
+      {(offer || problem) && (
         <Card surface="solid" padded="xl" className="shadow-[0_12px_36px_rgb(26_26_26/0.08)]">
           <p className="font-mono text-[10.5px] font-semibold uppercase tracking-[0.08em] text-muted">
-            {offer.source === "DIRECT" ? "Direct offer" : "Credential offer"}
+            Credential offer
           </p>
           <h1 className="mt-1 font-display text-[28px] font-bold leading-[32px] tracking-[-0.02em] text-ink">
             Add a credential
           </h1>
 
-          <div className="mt-5 flex flex-wrap items-start justify-between gap-3 border-b border-line/10 pb-4">
-            <div>
-              <p className="text-[15px] font-semibold text-ink">{offer.issuerName}</p>
-              <p className="mt-0.5 font-mono text-[12.5px] text-muted">
-                {offer.issuerOrigin}
+          {offer && (
+            <div className="mt-5 flex flex-wrap items-start justify-between gap-3 border-b border-line/10 pb-4">
+              <div>
+                <p className="text-[15px] font-semibold text-ink">
+                  {issuer?.name ?? hostOf(offer.iss)}
+                </p>
+                <p className="mt-0.5 font-mono text-[12.5px] text-muted">{hostOf(offer.iss)}</p>
+              </div>
+              {(issuer || blocked) && (
+                <Pill tone={issuer ? "ok" : "bad"} size="sm">
+                  {issuer ? "Verified issuer" : "Unknown issuer"}
+                </Pill>
+              )}
+            </div>
+          )}
+
+          {problem && (
+            <Banner tone={problem.tone} title={problem.title} className="mt-4">
+              {problem.text}
+            </Banner>
+          )}
+
+          {preview && (
+            <>
+              <h2 className="mt-5 font-display text-[22px] font-semibold leading-[28px] text-ink">
+                {VCT_DISPLAY_NAMES[preview.vct]}
+              </h2>
+              <p className="mt-3 font-mono text-[10.5px] font-semibold uppercase tracking-[0.08em] text-muted">
+                It can prove:
               </p>
-            </div>
-            <Pill tone={isUnknownIssuer ? "bad" : "ok"} size="sm">
-              {isUnknownIssuer ? "Unknown issuer" : "Verified issuer"}
-            </Pill>
-          </div>
 
-          {isUnknownIssuer && (
-            <Banner tone="bad" title="Issuer not registered" className="mt-4">
-              This issuer is not registered on Base Sepolia. Do not add this credential.
-            </Banner>
-          )}
-          {isAlreadyRedeemed && (
-            <Banner tone="warn" title="Already redeemed" className="mt-4">
-              This invite link has already been used. Ask the issuer for a new offer if needed.
-            </Banner>
-          )}
-          {isExpired && (
-            <Banner tone="warn" title="Offer expired" className="mt-4">
-              This offer has expired. Ask {offer.issuerName} to send a new one.
-            </Banner>
-          )}
-          {isLocked && (
-            <Banner tone="bad" title="Offer locked" className="mt-4">
-              Too many failed claim attempts locked this offer. Contact {offer.issuerName}.
-            </Banner>
-          )}
+              <ul className="mt-2 divide-y divide-line/10">
+                {preview.claimNames.map((key) => (
+                  <li key={key} className="flex items-center justify-between gap-3 py-2.5">
+                    <span className="inline-flex items-center gap-2 text-[14.5px] text-ink">
+                      <CheckIcon size={15} className="text-accent" />
+                      <span>{claimLabel(key)}</span>
+                    </span>
+                    <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.07em] text-muted">
+                      Provable
+                    </span>
+                  </li>
+                ))}
+              </ul>
 
-          <h2 className="mt-5 font-display text-[22px] font-semibold leading-[28px] text-ink">
-            {offer.title}
-          </h2>
-          <p className="mt-3 font-mono text-[10.5px] font-semibold uppercase tracking-[0.08em] text-muted">
-            It can prove:
-          </p>
-
-          <ul className="mt-2 divide-y divide-line/10">
-            {offer.provableClaims.map((key: ClaimKey) => (
-              <li key={key} className="flex items-center justify-between gap-3 py-2.5">
-                <span className="inline-flex items-center gap-2 text-[14.5px] text-ink">
-                  <CheckIcon size={15} className="text-accent" />
-                  <span>{CLAIM_LABELS[key] ?? key}</span>
+              <div className="mt-4 rounded-[10px] border border-line/10 bg-bg px-4 py-3 text-[13px] text-muted">
+                Expires{" "}
+                <span className="font-mono font-medium text-ink num">
+                  {formatDateTime(preview.expiresAt)}
                 </span>
-                <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.07em] text-muted">
-                  Provable
-                </span>
-              </li>
-            ))}
-          </ul>
-
-          {!isExpired && offer.source === "DIGITAL" && (
-            <div className="mt-4 rounded-[10px] border border-line/10 bg-bg px-4 py-3">
-              <Countdown
-                expiresAt={offer.expiresAt}
-                label={`Expires ${formatDateTime(offer.expiresAt)}`}
-              />
-            </div>
-          )}
-
-          {offer.source === "DIRECT" && !isExpired && (
-            <div className="mt-4 rounded-[10px] border border-line/10 bg-bg px-4 py-3 text-[13px] text-muted">
-              Sent directly to your linked mailbox. Valid until{" "}
-              <span className="font-mono font-medium text-ink num">
-                {formatDateTime(offer.expiresAt)}
-              </span>
-              .
-            </div>
+              </div>
+            </>
           )}
 
           <p className="mt-4 text-[13px] leading-[19px] text-muted">
@@ -232,9 +245,9 @@ function WalletOfferInner() {
               variant="primary"
               loading={adding}
               disabled={blocked}
-              onClick={() => void handleAdd()}
+              onClick={() => void (preview ? handleAdd() : offer && load(offer))}
             >
-              Add to my wallet
+              {preview || blocked ? "Add to my wallet" : "Try again"}
             </Button>
             <Button variant="secondary" onClick={handleCancel}>
               Cancel
@@ -248,13 +261,5 @@ function WalletOfferInner() {
         </Card>
       )}
     </WalletShell>
-  );
-}
-
-export default function WalletOfferPage() {
-  return (
-    <Suspense fallback={<div className="min-h-dvh bg-bg" />}>
-      <WalletOfferInner />
-    </Suspense>
   );
 }

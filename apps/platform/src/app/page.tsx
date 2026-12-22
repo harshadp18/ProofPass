@@ -1,3 +1,4 @@
+import { isTier2Enabled } from "@/lib/features";
 import Link from "next/link";
 import { Backdrop } from "@/components/Backdrop";
 import { StepRail } from "@/components/ui";
@@ -104,13 +105,15 @@ export default function LandingPage() {
                   <span>Admin Portal</span>
                   <ArrowRightIcon size={14} className="text-muted" />
                 </Link>
-                <Link
-                  href="/wallet/scan"
-                  className="flex min-h-[44px] items-center justify-between rounded-[8px] border-t border-line/10 mt-1 pt-1 px-3 text-[13.5px] font-medium text-accent hover:bg-bg"
-                >
-                  <span>Check printed certificate</span>
-                  <ArrowRightIcon size={14} />
-                </Link>
+                {isTier2Enabled() && (
+                  <Link
+                    href="/wallet/scan"
+                    className="flex min-h-[44px] items-center justify-between rounded-[8px] border-t border-line/10 mt-1 pt-1 px-3 text-[13.5px] font-medium text-accent hover:bg-bg"
+                  >
+                    <span>Check printed certificate</span>
+                    <ArrowRightIcon size={14} />
+                  </Link>
+                )}
               </div>
             </details>
 
@@ -271,13 +274,15 @@ export default function LandingPage() {
                         Check a paper ProofPass certificate and add it to your wallet by camera or photo.
                       </p>
                     </div>
-                    <Link
-                      href="/wallet/scan"
-                      className="inline-flex min-h-[44px] items-center gap-1.5 text-[13.5px] font-semibold text-white transition-colors hover:text-white/75"
-                    >
-                      <span>Check certificate</span>
-                      <ArrowRightIcon size={14} />
-                    </Link>
+                    {isTier2Enabled() && (
+                      <Link
+                        href="/wallet/scan"
+                        className="inline-flex min-h-[44px] items-center gap-1.5 text-[13.5px] font-semibold text-white transition-colors hover:text-white/75"
+                      >
+                        <span>Check certificate</span>
+                        <ArrowRightIcon size={14} />
+                      </Link>
+                    )}
                   </div>
                 </li>
               </ol>

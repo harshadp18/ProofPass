@@ -1,55 +1,57 @@
 "use client";
 
+import {
+  IssuerPreviewResponse,
+  RegisterIssuerRequest,
+  RegisterIssuerResponse,
+} from "@proofpass/core/api/platform";
+import type { IssuerKind } from "@proofpass/core/vct";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { AdminNav } from "@/components/AdminNav";
 import { Banner, Button, Card, Field } from "@/components/ui";
 import { CheckIcon } from "@/components/ui/icons";
 import { cn } from "@/lib/cn";
-import { usePortalStore } from "@/lib/portal-store";
-import type { IssuerKind } from "@/lib/types";
-
-const MOCK_KEYS = [
-  { kid: "dce-2026-01", hash: "0x6b1f0c9e4a2d7b3c8e5f1a0d9c2b7e4f3a6d1c8b5e9f2a7d0c3b6e1f4a8d2c5b" },
-  { kid: "dce-2025-02", hash: "0x2e7a9d4c1b8f3e6a5d0c7b2f9e4a1d8c3b6f0e5a2d9c4b7e1f8a3d6c0b5e2f9a" },
-];
+import { apiFetch, messageOf } from "@/lib/api-client";
 
 export default function RegisterIssuerWizardPage() {
   const router = useRouter();
-  const registerIssuer = usePortalStore((s) => s.registerIssuer);
+  const client = useQueryClient();
 
-  const [origin, setOrigin] = useState("https://demo-college.example");
-  const [fetched, setFetched] = useState(false);
-  const [fetching, setFetching] = useState(false);
-  const [selectedKid, setSelectedKid] = useState(MOCK_KEYS[0]!.kid);
-  const [name, setName] = useState("Demo College of Engineering");
+  const [origin, setOrigin] = useState("");
+  const [selectedKid, setSelectedKid] = useState("");
+  const [name, setName] = useState("");
   const [kind, setKind] = useState<IssuerKind>("COLLEGE");
-  const [controller, setController] = useState("0x4f3a8B21c0dE77a1F9e2b3C4d5E6f7a8B9c09c21");
-  const [registering, setRegistering] = useState(false);
-  const [doneTx, setDoneTx] = useState<string | null>(null);
+  const [controller, setController] = useState("");
 
-  function handleFetch() {
-    setFetching(true);
-    window.setTimeout(() => {
-      setFetching(false);
-      setFetched(true);
-    }, 350);
-  }
-
-  function handleRegister() {
-    setRegistering(true);
-    window.setTimeout(() => {
-      const rec = registerIssuer({
-        name: name.trim(),
-        origin: origin.trim(),
-        kind,
-        kid: selectedKid,
-        controller: controller.trim(),
-      });
-      setRegistering(false);
-      setDoneTx(rec.txHash);
-    }, 650);
-  }
+  const preview = useMutation({
+    mutationFn: () =>
+      apiFetch("/api/v1/admin/issuers/preview", {
+        method: "POST",
+        body: { origin: origin.trim() },
+        schema: IssuerPreviewResponse,
+      }),
+    onSuccess: ({ issuerName, keys }) => {
+      setSelectedKid(keys[0]?.kid ?? "");
+      if (issuerName) setName(issuerName);
+    },
+  });
+  const register = useMutation({
+    mutationFn: (body: RegisterIssuerRequest) =>
+      apiFetch("/api/v1/admin/issuers", { method: "POST", body, schema: RegisterIssuerResponse }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["admin"] }),
+  });
+  const fetched = preview.isSuccess;
+  const keys = preview.data?.keys ?? [];
+  const doneTx = register.data?.registerTx;
+  const request = RegisterIssuerRequest.safeParse({
+    name: name.trim(),
+    origin: origin.trim(),
+    kind,
+    controllerAddress: controller.trim(),
+    initialKid: selectedKid,
+  });
 
   return (
     <AdminNav>
@@ -81,11 +83,15 @@ export default function RegisterIssuerWizardPage() {
               <Field
                 label="Issuer origin"
                 value={origin}
-                onChange={(e) => setOrigin(e.target.value)}
+                placeholder="https://"
+                onChange={(e) => {
+                  setOrigin(e.target.value);
+                  preview.reset();
+                }}
                 helper="Enter the origin only, for example https://college.example"
                 className="font-mono text-[13px]"
                 rightSlot={
-                  <Button variant="secondary" loading={fetching} onClick={handleFetch}>
+                  <Button variant="secondary" loading={preview.isPending} onClick={() => preview.mutate()}>
                     Fetch metadata
                   </Button>
                 }
@@ -93,9 +99,10 @@ export default function RegisterIssuerWizardPage() {
               {fetched && (
                 <p className="flex items-center gap-1.5 text-[13px] font-medium text-ok">
                   <CheckIcon size={14} />
-                  <span>Metadata found · 2 keys</span>
+                  <span>Metadata found · {keys.length} {keys.length === 1 ? "key" : "keys"}</span>
                 </p>
               )}
+              {preview.error && <Banner tone="bad">{messageOf(preview.error)}</Banner>}
             </div>
           </section>
 
@@ -113,7 +120,10 @@ export default function RegisterIssuerWizardPage() {
                 <legend className="text-[13px] font-medium text-ink">
                   Signing key (kid · bytes32)
                 </legend>
-                {MOCK_KEYS.map((key) => {
+                {keys.length === 0 && (
+                  <p className="text-[13px] text-muted">Fetch the metadata to see the keys.</p>
+                )}
+                {keys.map((key) => {
                   const active = key.kid === selectedKid;
                   return (
                     <label
@@ -131,9 +141,9 @@ export default function RegisterIssuerWizardPage() {
                         className="mt-0.5"
                       />
                       <div className="min-w-0">
-                        <p className="font-mono text-[13px] font-semibold text-ink">{key.kid}</p>
+                        <p className="break-all font-mono text-[13px] font-semibold text-ink">{key.kid}</p>
                         <p className="mt-0.5 break-all font-mono text-[11px] text-muted">
-                          {key.hash}
+                          {key.thumbprintBytes32}
                         </p>
                       </div>
                     </label>
@@ -155,6 +165,7 @@ export default function RegisterIssuerWizardPage() {
                       { value: "COLLEGE", label: "College" },
                       { value: "EMPLOYER", label: "Employer" },
                       { value: "COMMUNITY", label: "Community" },
+                      { value: "BRIDGE", label: "Document Bridge" },
                     ] as const
                   ).map((opt) => {
                     const active = kind === opt.value;
@@ -218,13 +229,13 @@ export default function RegisterIssuerWizardPage() {
                   <Button
                     variant="primary"
                     size="lg"
-                    loading={registering}
-                    disabled={!name.trim() || !origin.trim() || !controller.trim()}
-                    onClick={handleRegister}
+                    loading={register.isPending}
+                    disabled={!request.success || !fetched}
+                    onClick={() => request.success && register.mutate(request.data)}
                   >
                     Register on Base Sepolia
                   </Button>
-                  {registering && (
+                  {register.isPending && (
                     <span className="inline-flex items-center gap-2 text-[13px] text-muted">
                       <span className="h-2 w-2 rounded-full bg-accent pulse-dot" />
                       <span>Waiting for confirmation</span>
@@ -232,6 +243,7 @@ export default function RegisterIssuerWizardPage() {
                   )}
                 </div>
               )}
+              {register.error && <Banner tone="bad">{messageOf(register.error)}</Banner>}
             </div>
           </section>
         </Card>

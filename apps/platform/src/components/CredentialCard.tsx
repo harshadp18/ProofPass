@@ -5,7 +5,10 @@ import type { StoredCredential } from "@/lib/types";
 import { Pill } from "./ui";
 
 export interface CredentialCardProps {
-  credential: StoredCredential;
+  credential: Pick<
+    StoredCredential,
+    "title" | "issuerName" | "issuerOrigin" | "expiresAt" | "addedAt"
+  >;
   href?: string;
   className?: string;
 }

@@ -19,29 +19,30 @@ Status: `not started`, `in progress`, `done`, `deferred`. A feature is `done` on
 | V-09 Kind gating | done | TI-27 (`/members`, `/offers` on the bridge); the `/attest/*` half comes with V-10 |
 | V-21 Housekeeping | done | TI-28; platform route built, TP-46 open (TEST-DEBT) |
 | V-18 Verification | done | TP-04 to TP-07, TP-09, TP-12, TP-14, TP-23, TP-31, TP-35, TP-38; smoke test on Base Sepolia; TP-39 open; `returnTo` comes with V-19 |
-| V-10 to V-16, V-19, V-20 | not started | |
+| V-16 T2 flag | done | T2 links hidden, T2 routes closed (DV-33); screenshots compared at both sizes |
+| V-10 to V-15, V-19, V-20 | not started | |
 
 ## Features
 
 | Feature | Spec | Main files | Endpoints | Tests | Status | Limitation |
 |---|---|---|---|---|---|---|
-| F-01 | §9.1 | `platform/src/server/issuers.ts`, `verifiers.ts`, `app/admin/*` | §8.2.3 | TP-01, TP-28, TP-37, C-01, C-02 | in progress | UI on mocks; contract tests C-01, C-02 pass; no backend |
+| F-01 | §9.1 | `platform/src/server/issuers.ts`, `verifiers.ts`, `app/admin/*` | §8.2.3 | TP-01, TP-28, TP-37, C-01, C-02 | in progress | Admin screens checked in a browser on the local chain (approve, suspend, reactivate, errors); TP-28, TP-37 open (TEST-DEBT) |
 | F-02 | §9.2 | `issuer/scripts/generate-key.ts`, `issuer/src/server/keys.ts` | §8.1.6 | TI-09, TC-02 | in progress | TC-02 passes; no key script or metadata route |
-| F-03 | §9.3 | `issuer/src/server/offers.ts`, `issue.ts`, `core/src/sdjwt/issue.ts`, `core/src/proof/pop.ts` | §8.1.2, §8.1.4 | TI-02 to TI-06, TC-03, TC-04, TC-21 | in progress | TC-03, TC-04, TC-21 pass; UI on mocks; no backend |
-| F-04 | §9.4 | `platform/src/lib/wallet/vault.ts`, `store.ts` | — | TE-01, TE-13, TE-14, TE-15, TC-25 | in progress | TC-25 passes; UI built; no E2E |
-| F-05 | §9.5 | `platform/src/lib/wallet/offers.ts`, `app/wallet/offer` | §8.1.4, §8.2.2 | TE-02, TE-17 | in progress | UI on mocks |
-| F-06 | §9.6 | `app/wallet/page.tsx`, `app/wallet/credentials/[id]` | — | TE-02 | in progress | UI on mocks |
+| F-03 | §9.3 | `issuer/src/server/offers.ts`, `issue.ts`, `core/src/sdjwt/issue.ts`, `core/src/proof/pop.ts` | §8.1.2, §8.1.4 | TI-02 to TI-06, TC-03, TC-04, TC-21 | in progress | TE-02; "Send to wallet" and paper are T2; TI-05 open (TEST-DEBT) |
+| F-04 | §9.4 | `platform/src/lib/wallet/vault.ts`, `store.ts` | — | TE-01, TE-13, TE-14, TE-15, TC-25 | in progress | Works in a browser; TE-01, TE-13 to TE-15 open (TEST-DEBT) |
+| F-05 | §9.5 | `platform/src/lib/wallet/offers.ts`, `app/wallet/offer` | §8.1.4, §8.2.2 | TE-02, TE-17 | in progress | TE-02; TE-17 open (TEST-DEBT) |
+| F-06 | §9.6 | `app/wallet/page.tsx`, `app/wallet/credentials/[id]` | — | TE-02 | done | TE-02 |
 | F-07 | §9.7 | `platform/src/server/verifiers.ts`, `app/verify/signup`, `app/verify/domain` | §8.2.4 | TP-02 | deferred | T2; UI on mocks |
-| F-08 | §9.8 | `core/src/policy/*`, `platform/src/server/policies.ts`, `PolicyPicker` | §8.2.4 | TC-19, TC-20, TP-03, TE-08 | in progress | TC-19, TC-20, TC-27, TC-29 pass (13 rows); UI on mocks; no backend |
-| F-09 | §9.9 | `platform/src/server/requests.ts`, `app/verify/page.tsx`, `app/verify/requests/[id]` | §8.2.4 | TE-03, TP-17, TP-18 | in progress | UI on mocks |
-| F-10 | §9.10 | `platform/src/lib/wallet/present.ts`, `app/wallet/r/[requestId]` | §8.2.5 | TE-03, TE-06 | in progress | UI on mocks; presentation code in core done |
-| F-11 | §9.11 | `platform/src/server/verify-presentation.ts`, `core/src/sdjwt/verify.ts`, `ResultPanel` | §8.2.4, §8.2.5 | TC-05 to TC-16, TP-04 to TP-16, TP-19, TP-23 to TP-25, TP-31, TP-32, TP-38, TP-46, TE-04 | in progress | TC-05 to TC-16, TC-30 pass; no platform route |
-| F-12 | §9.12 | `issuer/src/server/status-lists.ts`, `core/src/status/*` | §8.1.2, §8.1.6 | TC-17, TC-18, TC-23, TC-24, TI-07, TP-07, TE-05 | in progress | TC-17, TC-18, TC-23, TC-24 pass; no issuer route |
-| F-13 | §9.13 | `platform/src/lib/wallet/links.ts`, `VerifierBadge` | §8.2.2 | TE-07 | in progress | Link rules have frontend tests; no E2E |
-| F-14 | §9.14 | `platform/src/lib/wallet/receipts.ts`, `inbox.ts`, `app/wallet/activity` | — | TE-12, TE-21 | in progress | History UI on mocks; Inbox is T2 |
+| F-08 | §9.8 | `core/src/policy/*`, `platform/src/server/policies.ts`, `PolicyPicker` | §8.2.4 | TC-19, TC-20, TP-03, TE-08 | in progress | TC-19, TC-20, TC-27, TC-29, TP-03 pass; TE-08 open (TEST-DEBT) |
+| F-09 | §9.9 | `platform/src/server/requests.ts`, `app/verify/page.tsx`, `app/verify/requests/[id]` | §8.2.4 | TE-03, TP-17, TP-18 | in progress | TE-03; TP-18 open (TEST-DEBT) |
+| F-10 | §9.10 | `platform/src/lib/wallet/present.ts`, `app/wallet/r/[requestId]` | §8.2.5 | TE-03, TE-06 | in progress | TE-03; TE-06 open (TEST-DEBT) |
+| F-11 | §9.11 | `platform/src/server/verify-presentation.ts`, `core/src/sdjwt/verify.ts`, `ResultPanel` | §8.2.4, §8.2.5 | TC-05 to TC-16, TP-04 to TP-16, TP-19, TP-23 to TP-25, TP-31, TP-32, TP-38, TP-46, TE-04 | in progress | TE-04 and the TP tests of V-18; open TP tests are in TEST-DEBT |
+| F-12 | §9.12 | `issuer/src/server/status-lists.ts`, `core/src/status/*` | §8.1.2, §8.1.6 | TC-17, TC-18, TC-23, TC-24, TI-07, TP-07, TE-05 | done | TE-05, TI-07, TP-07; no onchain anchor yet |
+| F-13 | §9.13 | `platform/src/lib/wallet/links.ts`, `VerifierBadge` | §8.2.2 | TE-07 | in progress | Link rules have frontend tests; TE-07 open (TEST-DEBT) |
+| F-14 | §9.14 | `platform/src/lib/wallet/receipts.ts`, `inbox.ts`, `app/wallet/activity` | — | TE-12, TE-21 | in progress | History works; TE-12 open (TEST-DEBT); Inbox is T2 |
 | F-15 | §9.15 | `app/verify/history`, `HistoryTable` | §8.2.4 | TP-33 | deferred | T2; UI on mocks |
 | F-16 | §9.16 | `issuer/src/server/docs.ts`, `pdf.ts`, `issuer/src/app/d/[docId]`, `app/wallet/paper`, `Scanner` | §8.1.5 | TI-11, TI-12, TI-14, TE-09, TE-19 | deferred | T2; UI on mocks |
-| F-17 | §9.17 | `ResultPanel` | §8.2.4 | TE-03, TE-24 | not started | Schema fields `assurance`, `evidence` exist |
+| F-17 | §9.17 | `ResultPanel` | §8.2.4 | TE-03, TE-24 | in progress | TE-03; the test-document label needs Phase 6 |
 | F-18 | §9.18 | `app/manifest.ts`, `public/sw.js`, `InstallGuide` | — | TE-11 | deferred | T2 |
 | F-19 | §9.19 | `issuer/src/server/keys.ts`, `issuer/src/app/keys` | §8.1.3 | TI-10, TP-10, C-05 to C-08, C-14 | deferred | T2; contract tests pass; no issuer `/keys` page in the repository |
 | F-20 | §9.20 | `*/src/db/seed.ts`, `*/src/server/demo.ts` | §8.1.7, §8.2.3 | TI-15, TP-29 | not started | Policy rows ready in core |
@@ -66,15 +67,15 @@ Status: `not started`, `in progress`, `done`, `deferred`. A feature is `done` on
 | S-04 | Holder binding: KB-JWT verified with `cnf.jwk`; `sd_hash` checked. | TC-13, TC-15 | done |  |
 | S-05 | Nonce and audience bound; one final result per request via the `VERIFYING` lock and guarded finalisation. | TP-05, TP-06, TP-14, TP-24, TP-25 | not started |  |
 | S-06 | Status checked on every verification; stale or unavailable status never yields VERIFIED. | TC-24, TP-07, TP-23 | in progress | TC-24 passes |
-| S-07 | Policy checked server-side at request creation and wallet-side before consent; security checks not configurable. | TP-03, TE-08 | not started |  |
+| S-07 | Policy checked server-side at request creation and wallet-side before consent; security checks not configurable. | TP-03, TE-08 | in progress | built; the open tests are in TEST-DEBT |
 | S-08 | No personal data onchain; no holder identifiers or mailbox values on the platform; IPs stored only as HMAC hashes; birth dates never leave the issuer (only `ageOver*` facts are issued). | TI-18, TP-20, TP-26 | not started |  |
 | S-09 | Secrets never logged; redacting logger. | TP-21, TI-25, logger unit test | not started |  |
 | S-10 | Offer and claim codes hashed; attempt limits and locks. | TI-04, TI-12 (T2) | not started |  |
-| S-11 | Wallet vault encrypted; private keys usable only while unlocked; auto-lock; tampered vault data rejected. | TE-01, TE-13, TE-14 | not started |  |
+| S-11 | Wallet vault encrypted; private keys usable only while unlocked; auto-lock; tampered vault data rejected. | TE-01, TE-13, TE-14 | in progress | built; the open tests are in TEST-DEBT |
 | S-12 | Service worker never caches API responses or credentials. | TE-11 (T2) | not started |  |
 | S-13 | CSRF: Origin checks; SameSite=Lax cookies; CORS exact origins only. | TI-13, TP-40, origin-check unit test | not started |  |
 | S-14 | Rate limits per §4.5; body size limits; account lockout. | TP-19, TP-30, TI-26 | not started |  |
-| S-15 | Wallet accepts links only per §9.13 origin rules. | TE-07 | not started |  |
+| S-15 | Wallet accepts links only per §9.13 origin rules. | TE-07 | in progress | built; the open tests are in TEST-DEBT |
 | S-16 | Testnet-only private keys; separate secrets for deployer, platform admin, issuer controller, issuer key encryption, rate-limit HMAC, cron, bridge nonce HMAC, receipt signing. | Phase 8 secret scan, `env.ts` unit test | not started |  |
 | S-17 | Mock mode impossible in production. | `env.ts` unit test | not started |  |
 | S-18 | Nonce-based CSP enforced (D-15). | TE-16 | not started |  |

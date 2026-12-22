@@ -1,54 +1,94 @@
 "use client";
 
+import { AdminIssuersResponse, AdminVerifiersResponse } from "@proofpass/core/api/platform";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
+import type { z } from "zod";
 import { AdminNav } from "@/components/AdminNav";
+import { PortalState } from "@/components/PortalState";
 import { TxLink, truncateHash } from "@/components/TxLink";
-import { Button, ConfirmDialog, LinkButton, Pill, Toast } from "@/components/ui";
-import { usePortalStore } from "@/lib/portal-store";
+import { Banner, Button, ConfirmDialog, LinkButton, Pill, Toast } from "@/components/ui";
+import { apiFetch, messageOf } from "@/lib/api-client";
 import { formatShortDate } from "@/lib/types";
-import type { IssuerRecord, VerifierAccount } from "@/lib/types";
+
+type IssuerRecord = z.infer<typeof AdminIssuersResponse>["items"][number];
+type VerifierAccount = z.infer<typeof AdminVerifiersResponse>["items"][number];
 
 type PendingAction =
   | { kind: "approve-verifier"; target: VerifierAccount }
   | { kind: "suspend-verifier"; target: VerifierAccount }
   | { kind: "toggle-issuer"; target: IssuerRecord };
 
+const LISTS = {
+  issuers: { url: "/api/v1/admin/issuers", schema: AdminIssuersResponse },
+  verifiers: { url: "/api/v1/admin/verifiers", schema: AdminVerifiersResponse },
+};
+
+function send(action: PendingAction): Promise<void> {
+  const { kind, target } = action;
+  if (kind === "toggle-issuer")
+    return apiFetch(`${LISTS.issuers.url}/${target.id}/state`, {
+      method: "POST",
+      body: { active: target.state !== "ACTIVE" },
+    });
+  const step = kind === "approve-verifier" ? "approve" : "suspend";
+  return apiFetch(`${LISTS.verifiers.url}/${target.id}/${step}`, { method: "POST" });
+}
+
 export default function AdminApprovalsPage() {
-  const verifiers = usePortalStore((s) => s.verifiers);
-  const issuers = usePortalStore((s) => s.issuers);
-  const approveVerifier = usePortalStore((s) => s.approveVerifier);
-  const suspendVerifier = usePortalStore((s) => s.suspendVerifier);
-  const toggleIssuerState = usePortalStore((s) => s.toggleIssuerState);
+  return (
+    <AdminNav>
+      <Approvals />
+    </AdminNav>
+  );
+}
+
+function Approvals() {
+  const client = useQueryClient();
+  const verifierList = useQuery({
+    queryKey: ["admin", "verifiers"],
+    queryFn: () => apiFetch(LISTS.verifiers.url, { schema: LISTS.verifiers.schema }),
+  });
+  const issuerList = useQuery({
+    queryKey: ["admin", "issuers"],
+    queryFn: () => apiFetch(LISTS.issuers.url, { schema: LISTS.issuers.schema }),
+  });
+  const verifiers = verifierList.data?.items;
+  const issuers = issuerList.data?.items;
 
   const [pendingAction, setPendingAction] = useState<PendingAction | null>(null);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const change = useMutation({
+    mutationFn: send,
+    onSuccess: (_, { kind, target }) => {
+      const done =
+        kind === "approve-verifier"
+          ? "approved"
+          : kind === "suspend-verifier" || target.state === "ACTIVE"
+            ? "suspended"
+            : "reactivated";
+      setToastMsg(`${target.name} ${done}`);
+    },
+    onSettled: () => client.invalidateQueries({ queryKey: ["admin"] }),
+  });
 
   const sortedVerifiers = useMemo(() => {
     const rank = { PENDING_APPROVAL: 0, PENDING_DOMAIN: 1, ACTIVE: 2, SUSPENDED: 3 };
-    return [...verifiers].sort((a, b) => rank[a.state] - rank[b.state]);
+    return [...(verifiers ?? [])].sort((a, b) => rank[a.state] - rank[b.state]);
   }, [verifiers]);
+
+  if (!verifiers || !issuers)
+    return <PortalState error={verifierList.error ?? issuerList.error} />;
 
   const pendingCount = verifiers.filter((v) => v.state === "PENDING_APPROVAL").length;
 
   function confirmAction() {
-    if (!pendingAction) return;
-    if (pendingAction.kind === "approve-verifier") {
-      approveVerifier(pendingAction.target.id);
-      setToastMsg(`${pendingAction.target.name} approved`);
-    } else if (pendingAction.kind === "suspend-verifier") {
-      suspendVerifier(pendingAction.target.id);
-      setToastMsg(`${pendingAction.target.name} suspended`);
-    } else {
-      toggleIssuerState(pendingAction.target.id);
-      setToastMsg(
-        `${pendingAction.target.name} ${pendingAction.target.state === "ACTIVE" ? "suspended" : "reactivated"}`,
-      );
-    }
+    if (pendingAction) change.mutate(pendingAction);
     setPendingAction(null);
   }
 
   return (
-    <AdminNav>
+    <>
       <div className="flex flex-col gap-8">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -63,6 +103,15 @@ export default function AdminApprovalsPage() {
             + Register issuer
           </LinkButton>
         </div>
+
+        {change.isPending && (
+          <Banner tone="info">
+            {change.variables.kind === "toggle-issuer"
+              ? "Waiting for confirmation on Base Sepolia…"
+              : "Saving…"}
+          </Banner>
+        )}
+        {change.error && <Banner tone="bad">{messageOf(change.error)}</Banner>}
 
         {/* 01 Verifiers */}
         <section className="flex flex-col gap-3">
@@ -118,6 +167,7 @@ export default function AdminApprovalsPage() {
                   {ver.state === "PENDING_APPROVAL" ? (
                     <Button
                       variant="obsidian"
+                      disabled={change.isPending}
                       onClick={() =>
                         setPendingAction({ kind: "approve-verifier", target: ver })
                       }
@@ -127,6 +177,7 @@ export default function AdminApprovalsPage() {
                   ) : ver.state === "ACTIVE" ? (
                     <Button
                       variant="danger"
+                      disabled={change.isPending}
                       onClick={() =>
                         setPendingAction({ kind: "suspend-verifier", target: ver })
                       }
@@ -181,6 +232,7 @@ export default function AdminApprovalsPage() {
                       {ver.state === "PENDING_APPROVAL" ? (
                         <Button
                           variant="obsidian"
+                          disabled={change.isPending}
                           onClick={() =>
                             setPendingAction({ kind: "approve-verifier", target: ver })
                           }
@@ -190,6 +242,7 @@ export default function AdminApprovalsPage() {
                       ) : ver.state === "ACTIVE" ? (
                         <Button
                           variant="danger"
+                          disabled={change.isPending}
                           onClick={() =>
                             setPendingAction({ kind: "suspend-verifier", target: ver })
                           }
@@ -245,14 +298,14 @@ export default function AdminApprovalsPage() {
                     <dt className="font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-muted">
                       Controller
                     </dt>
-                    <dd className="font-mono text-ink">{truncateHash(iss.controller)}</dd>
+                    <dd className="font-mono text-ink">{truncateHash(iss.controllerAddress)}</dd>
                   </div>
                   <div className="flex items-center justify-between gap-3">
                     <dt className="font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-muted">
                       Registration tx
                     </dt>
                     <dd>
-                      <TxLink txHash={iss.txHash} className="min-h-0" />
+                      {iss.registerTx ? <TxLink txHash={iss.registerTx} className="min-h-0" /> : "—"}
                     </dd>
                   </div>
                 </dl>
@@ -260,6 +313,7 @@ export default function AdminApprovalsPage() {
                 <div className="flex justify-end border-t border-line/10 pt-2">
                   <Button
                     variant={iss.state === "ACTIVE" ? "danger" : "secondary"}
+                    disabled={change.isPending}
                     onClick={() =>
                       setPendingAction({ kind: "toggle-issuer", target: iss })
                     }
@@ -303,14 +357,15 @@ export default function AdminApprovalsPage() {
                       </Pill>
                     </td>
                     <td className="px-4 py-3.5 font-mono text-[12px] text-muted">
-                      {truncateHash(iss.controller)}
+                      {truncateHash(iss.controllerAddress)}
                     </td>
                     <td className="px-4 py-3.5">
-                      <TxLink txHash={iss.txHash} />
+                      {iss.registerTx ? <TxLink txHash={iss.registerTx} /> : <span className="text-muted">—</span>}
                     </td>
                     <td className="px-4 py-3.5 text-right">
                       <Button
                         variant={iss.state === "ACTIVE" ? "danger" : "secondary"}
+                        disabled={change.isPending}
                         onClick={() =>
                           setPendingAction({ kind: "toggle-issuer", target: iss })
                         }
@@ -359,6 +414,6 @@ export default function AdminApprovalsPage() {
       />
 
       <Toast message={toastMsg} onDismiss={() => setToastMsg(null)} />
-    </AdminNav>
+    </>
   );
 }

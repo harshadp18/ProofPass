@@ -1,13 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useEffect } from "react";
+import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/cn";
-import { resolveIssuerKind } from "@/lib/issuer-config";
-import type { IssuerKind } from "@/lib/issuer-config";
-import { getIssuerConfig, useIssuerStore } from "@/lib/issuer-store";
+import { useIssuer } from "@/lib/issuer-context";
+import { useSession } from "@/lib/session";
+import { PortalState } from "./PortalState";
 import { BrandMark, UserIcon } from "./IssuerPrimitives";
 
 /**
@@ -16,20 +15,8 @@ import { BrandMark, UserIcon } from "./IssuerPrimitives";
  */
 export function IssuerShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-  const router = useRouter();
-  const searchParams = useSearchParams();
-  const kind = useIssuerStore((s) => s.kind);
-  const setKind = useIssuerStore((s) => s.setKind);
-  const signOut = useIssuerStore((s) => s.signOut);
-
-  useEffect(() => {
-    const param = searchParams.get("kind");
-    if (param) {
-      setKind(resolveIssuerKind(param));
-    }
-  }, [searchParams, setKind]);
-
-  const config = getIssuerConfig(kind);
+  const { displayName } = useIssuer();
+  const { user, error, signOut } = useSession();
   const links = [
     { href: "/", label: "Credentials", active: pathname === "/" || pathname.startsWith("/credentials") },
     { href: "/issue", label: "Issue", active: pathname.startsWith("/issue") },
@@ -45,7 +32,7 @@ export function IssuerShell({ children }: { children: ReactNode }) {
           >
             <BrandMark size={19} />
             <span className="truncate">
-              ProofPass Issuer · {config.displayName}
+              ProofPass Issuer · {displayName}
             </span>
           </Link>
 
@@ -70,15 +57,12 @@ export function IssuerShell({ children }: { children: ReactNode }) {
           <div className="flex items-center gap-3">
             <span className="hidden items-center gap-1.5 font-mono text-[12px] text-muted lg:inline-flex">
               <UserIcon size={14} />
-              <span className="truncate max-w-[180px]">{config.email}</span>
+              <span className="truncate max-w-[180px]">{user?.email}</span>
             </span>
 
             <button
               type="button"
-              onClick={() => {
-                signOut();
-                router.push("/login");
-              }}
+              onClick={() => void signOut()}
               className="hidden min-h-[44px] cursor-pointer items-center rounded-[8px] border border-line/18 bg-card px-3.5 text-[13.5px] font-medium text-ink transition-all hover:border-line/40 active:scale-[0.98] md:inline-flex"
             >
               Sign out
@@ -103,10 +87,7 @@ export function IssuerShell({ children }: { children: ReactNode }) {
                 ))}
                 <button
                   type="button"
-                  onClick={() => {
-                    signOut();
-                    router.push("/login");
-                  }}
+                  onClick={() => void signOut()}
                   className="mt-1 flex min-h-[44px] w-full cursor-pointer items-center rounded-[8px] border-t border-line/10 px-3 pt-1 text-left text-[14px] font-medium text-ink hover:bg-bg"
                 >
                   Sign out
@@ -118,35 +99,7 @@ export function IssuerShell({ children }: { children: ReactNode }) {
       </header>
 
       <main className="mx-auto max-w-5xl px-4 py-8 md:px-6 md:py-10">
-        {/* Subtle mock-mode Issuer kind switcher bar */}
-        <div className="mb-6 flex flex-wrap items-center justify-between gap-2 border-b border-line/10 pb-4">
-          <p className="font-mono text-[10.5px] font-semibold uppercase tracking-[0.08em] text-muted">
-            Issuer kind (mock switcher)
-          </p>
-          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Switch issuer kind">
-            {(["COLLEGE", "EMPLOYER", "COMMUNITY"] as IssuerKind[]).map((k) => {
-              const active = k === kind;
-              return (
-                <button
-                  key={k}
-                  type="button"
-                  onClick={() => setKind(k)}
-                  aria-pressed={active}
-                  className={cn(
-                    "inline-flex min-h-[36px] cursor-pointer items-center rounded-full border px-3 font-mono text-[11px] font-semibold uppercase tracking-[0.06em] transition-colors",
-                    active
-                      ? "border-ink bg-ink text-white"
-                      : "border-line/15 bg-card text-muted hover:text-ink",
-                  )}
-                >
-                  {k}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {children}
+        {user ? children : <PortalState error={error} />}
       </main>
     </div>
   );

@@ -1,7 +1,8 @@
 "use client";
 
 import { useParams, useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { parseCompactJwt, sha256Hex, splitCredential, utf8Encode } from "@proofpass/core";
 import { WalletShell } from "@/components/WalletShell";
 import {
   Banner,
@@ -15,20 +16,26 @@ import {
   Toggle,
 } from "@/components/ui";
 import { formatDisclosedValue } from "@/lib/share-summary";
-import { useWalletStore } from "@/lib/store";
-import {
-  CLAIM_LABELS,
-  formatDateTime,
-  formatShortDate,
-  isCredentialExpired,
-  SOURCE_LABELS,
-} from "@/lib/types";
-import type { ClaimKey } from "@/lib/types";
+import { useCredentials, useWalletStore } from "@/lib/wallet/store";
+import { claimLabel, credentialView, SOURCE_LABELS } from "@/lib/wallet/view";
+import type { VaultCredential } from "@/lib/wallet/vault";
+import { formatShortDate, isCredentialExpired } from "@/lib/types";
+
+/** Public technical fields of the signed credential. */
+function technicalFields({ sdJwt }: VaultCredential) {
+  const { header, payload } = parseCompactJwt(splitCredential(sdJwt).issuerJwt);
+  const status = payload.status as { status_list: { idx: number } };
+  return {
+    kid: String(header.kid),
+    statusIndex: status.status_list.idx,
+    issuedAt: new Date(Number(payload.iat) * 1000).toISOString(),
+  };
+}
 
 export default function CredentialDetailPage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
-  const credentials = useWalletStore((s) => s.credentials);
+  const credentials = useCredentials();
   const removeCredential = useWalletStore((s) => s.removeCredential);
   const showToast = useWalletStore((s) => s.showToast);
 
@@ -37,9 +44,14 @@ export default function CredentialDetailPage() {
   const [removing, setRemoving] = useState(false);
 
   const decodedId = decodeURIComponent(params.id);
-  const credential = credentials.find((c) => c.id === decodedId);
+  const stored = credentials.find((c) => c.id === decodedId);
+  const sdJwt = stored?.sdJwt;
+  const [digest, setDigest] = useState("");
+  useEffect(() => {
+    if (sdJwt) void sha256Hex(utf8Encode(sdJwt)).then((hex) => setDigest(`sha256:${hex}`));
+  }, [sdJwt]);
 
-  if (!credential) {
+  if (!stored) {
     return (
       <WalletShell focused backHref="/wallet" titlePill="Credential" maxWidth="lg">
         <EmptyState
@@ -51,11 +63,11 @@ export default function CredentialDetailPage() {
     );
   }
 
+  const credential = { ...credentialView(stored), ...technicalFields(stored) };
   const expired = isCredentialExpired(credential.expiresAt);
   const claimEntries = Object.entries(credential.claims);
 
   async function handleRemove() {
-    if (!credential) return;
     setRemoving(true);
     await removeCredential(credential.id);
     setConfirmOpen(false);
@@ -111,7 +123,7 @@ export default function CredentialDetailPage() {
               Issued
             </dt>
             <dd className="mt-0.5 font-mono text-[12.5px] font-medium text-ink num">
-              {formatDateTime(credential.issuedAt)}
+              {formatShortDate(credential.issuedAt)}
             </dd>
           </div>
           <div>
@@ -140,7 +152,7 @@ export default function CredentialDetailPage() {
                 className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-[14px]"
               >
                 <dt className="font-medium text-ink">
-                  {CLAIM_LABELS[key as ClaimKey] ?? key}
+                  {claimLabel(key)}
                 </dt>
                 <dd className="font-mono text-[13px] text-ink">
                   {showValues ? formatDisclosedValue(key, value) : "••••••••"}
@@ -164,13 +176,9 @@ export default function CredentialDetailPage() {
               <dt className="text-muted">Status index</dt>
               <dd className="text-ink num">{credential.statusIndex}</dd>
             </div>
-            <div className="flex justify-between gap-3">
-              <dt className="text-muted">Reference ID</dt>
-              <dd className="text-ink">{credential.holderRef}</dd>
-            </div>
             <div className="flex flex-col gap-0.5 pt-1">
               <dt className="text-muted">SD-JWT digest</dt>
-              <dd className="break-all text-ink">{credential.sdJwtDigest}</dd>
+              <dd className="break-all text-ink">{digest}</dd>
             </div>
           </dl>
         </Details>
@@ -189,7 +197,7 @@ export default function CredentialDetailPage() {
       <ConfirmDialog
         open={confirmOpen}
         title="Remove credential"
-        description={`Remove "${credential.title}" from ${credential.issuerName} on this device? This does not revoke it at the issuer.`}
+        description={`Remove "${credential.title}" from ${credential.issuerName} on this device? Removing it here does not cancel it with the issuer.`}
         confirmLabel="Remove"
         loading={removing}
         onCancel={() => setConfirmOpen(false)}

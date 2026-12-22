@@ -1,7 +1,6 @@
 "use client";
 
-import { useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useState } from "react";
+import { useState } from "react";
 import { WalletShell } from "@/components/WalletShell";
 import {
   Button,
@@ -15,38 +14,27 @@ import {
 } from "@/components/ui";
 import { InboxIcon, LockIcon } from "@/components/ui/icons";
 import { cn } from "@/lib/cn";
-import { filterActiveOffers, filterActiveOpenRequests } from "@/lib/inbox";
+import { isTier2Enabled } from "@/lib/features";
 import { getOutcomeMeta } from "@/lib/result-view";
-import { useWalletStore } from "@/lib/store";
-import { CLAIM_LABELS, formatDateTime, formatShortDate } from "@/lib/types";
-import type { ClaimKey } from "@/lib/types";
+import { formatDateTime, formatShortDate, type DirectOffer } from "@/lib/types";
+import { useOpenRequests, useWalletStore } from "@/lib/wallet/store";
+import { claimLabel } from "@/lib/wallet/view";
 
 type ActivityTab = "inbox" | "history";
 
-function WalletActivityInner() {
-  const searchParams = useSearchParams();
-  const mockScenario = searchParams.get("mock");
-
-  const directOffers = useWalletStore((s) => s.directOffers);
-  const openRequests = useWalletStore((s) => s.openRequests);
+export default function WalletActivityPage() {
+  const openRequests = useOpenRequests();
   const receipts = useWalletStore((s) => s.receipts);
-  const setInboxScenario = useWalletStore((s) => s.setInboxScenario);
   const removeReceipt = useWalletStore((s) => s.removeReceipt);
   const clearReceipts = useWalletStore((s) => s.clearReceipts);
   const showToast = useWalletStore((s) => s.showToast);
 
-  const [tab, setTab] = useState<ActivityTab>("inbox");
+  const [tab, setTab] = useState<ActivityTab>(isTier2Enabled() ? "inbox" : "history");
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
 
-  useEffect(() => {
-    if (mockScenario === "INBOX" || mockScenario === "INBOX_EMPTY") {
-      setInboxScenario(mockScenario);
-      setTab("inbox");
-    }
-  }, [mockScenario, setInboxScenario]);
-
-  const activeOffers = filterActiveOffers(directOffers);
-  const activeRequests = filterActiveOpenRequests(openRequests);
+  const activeRequests = openRequests.filter((r) => Date.parse(r.expiresAt) > Date.now());
+  // Direct offers (F-24, tier 2) have no API yet.
+  const activeOffers: DirectOffer[] = [];
   const inboxTotal = activeOffers.length + activeRequests.length;
 
   return (
@@ -75,7 +63,7 @@ function WalletActivityInner() {
         </div>
 
         {/* Centered Inbox | History SegmentedControl */}
-        <div className="flex justify-center">
+        {isTier2Enabled() && <div className="flex justify-center">
           <SegmentedControl
             ariaLabel="Activity section"
             value={tab}
@@ -86,7 +74,7 @@ function WalletActivityInner() {
             ]}
             className="w-full max-w-sm"
           />
-        </div>
+        </div>}
 
         {tab === "inbox" ? (
           inboxTotal === 0 ? (
@@ -134,7 +122,7 @@ function WalletActivityInner() {
                           Can prove:{" "}
                           <span className="text-ink">
                             {offer.provableClaims
-                              .map((k: ClaimKey) => CLAIM_LABELS[k] ?? k)
+                              .map(claimLabel)
                               .join(", ")}
                           </span>
                         </p>
@@ -192,7 +180,7 @@ function WalletActivityInner() {
                           </Pill>
                         </div>
 
-                        <p className="text-[14.5px] text-ink">{req.purposeLabel}</p>
+                        <p className="text-[14.5px] text-ink">{req.purpose}</p>
 
                         <div className="rounded-[8px] border border-line/10 bg-bg px-3.5 py-2.5">
                           <Countdown expiresAt={req.expiresAt} label="Expires in" />
@@ -234,7 +222,7 @@ function WalletActivityInner() {
                             {row.verifierName}
                           </p>
                           <p className="mt-0.5 text-[13px] leading-[18px] text-muted">
-                            {row.purposeLabel}
+                            {row.purpose}
                           </p>
                         </div>
                         <Pill tone={meta.tone} size="sm">
@@ -247,15 +235,15 @@ function WalletActivityInner() {
                           Shared
                         </p>
                         <p className="mt-0.5 text-[13.5px] text-ink">
-                          {row.sharedClaims.length > 0
-                            ? row.sharedClaims.join(", ")
+                          {row.disclosedClaimNames.length > 0
+                            ? row.disclosedClaimNames.map(claimLabel).join(", ")
                             : "Nothing shared"}
                         </p>
                       </div>
 
                       <div className="flex items-center justify-between gap-2 border-t border-line/10 pt-2">
                         <span className="font-mono text-[11.5px] text-muted num">
-                          {formatDateTime(row.timestamp)}
+                          {formatDateTime(row.createdAt)}
                         </span>
                         <button
                           type="button"
@@ -293,11 +281,11 @@ function WalletActivityInner() {
                       <tr key={row.id} className="align-middle hover:bg-bg/35 transition-colors">
                         <td className="px-6 py-4">
                           <p className="font-semibold text-ink">{row.verifierName}</p>
-                          <p className="text-[13px] text-muted">{row.purposeLabel}</p>
+                          <p className="text-[13px] text-muted">{row.purpose}</p>
                         </td>
                         <td className="px-6 py-4 text-ink">
-                          {row.sharedClaims.length > 0
-                            ? row.sharedClaims.join(", ")
+                          {row.disclosedClaimNames.length > 0
+                            ? row.disclosedClaimNames.map(claimLabel).join(", ")
                             : "Nothing shared"}
                         </td>
                         <td className="px-6 py-4">
@@ -306,7 +294,7 @@ function WalletActivityInner() {
                           </Pill>
                         </td>
                         <td className="px-6 py-4 font-mono text-[12.5px] text-muted num whitespace-nowrap">
-                          {formatDateTime(row.timestamp)}
+                          {formatDateTime(row.createdAt)}
                         </td>
                         <td className="px-6 py-4 text-right">
                           <button
@@ -352,13 +340,5 @@ function WalletActivityInner() {
         }}
       />
     </WalletShell>
-  );
-}
-
-export default function WalletActivityPage() {
-  return (
-    <Suspense fallback={<div className="min-h-dvh bg-bg" />}>
-      <WalletActivityInner />
-    </Suspense>
   );
 }

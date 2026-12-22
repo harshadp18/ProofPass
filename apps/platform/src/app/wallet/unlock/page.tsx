@@ -4,25 +4,25 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import { Backdrop } from "@/components/Backdrop";
+import { PendingOfferCard, usePendingIssuer } from "@/components/PendingOfferCard";
+import { StorageBlocked } from "@/components/StorageBlocked";
 import { Banner, Button, Card, ConfirmDialog, Field } from "@/components/ui";
-import { BrandMark, DocumentQrIcon } from "@/components/ui/icons";
+import { BrandMark } from "@/components/ui/icons";
 import { safeNextPath } from "@/lib/safe-next";
-import { readPendingOffer, useWalletStore } from "@/lib/store";
-import type { PendingOfferSession } from "@/lib/types";
+import { readPendingOffer } from "@/lib/wallet/links";
+import { useWalletStore } from "@/lib/wallet/store";
 
 function WalletUnlockInner() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const initialized = useWalletStore((s) => s.initialized);
-  const vaultExists = useWalletStore((s) => s.vaultExists);
-  const unlocked = useWalletStore((s) => s.unlocked);
+  const status = useWalletStore((s) => s.status);
   const storedUsername = useWalletStore((s) => s.username);
   const cooldownUntil = useWalletStore((s) => s.cooldownUntil);
-  const hydrate = useWalletStore((s) => s.hydrate);
+  const init = useWalletStore((s) => s.init);
   const unlock = useWalletStore((s) => s.unlock);
-  const resetAll = useWalletStore((s) => s.resetAll);
+  const reset = useWalletStore((s) => s.reset);
+  const pendingIssuer = usePendingIssuer();
 
-  const [pendingOffer, setPendingOffer] = useState<PendingOfferSession | null>(null);
   const [username, setUsername] = useState("");
   const [passphrase, setPassphrase] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -33,9 +33,8 @@ function WalletUnlockInner() {
   const nextTarget = safeNextPath(searchParams.get("next"), "/wallet");
 
   useEffect(() => {
-    setPendingOffer(readPendingOffer());
-    if (!initialized) void hydrate();
-  }, [initialized, hydrate]);
+    void init();
+  }, [init]);
 
   useEffect(() => {
     if (storedUsername && !username) {
@@ -44,12 +43,12 @@ function WalletUnlockInner() {
   }, [storedUsername, username]);
 
   useEffect(() => {
-    if (initialized && !vaultExists) {
+    if (status === "NO_VAULT") {
       router.replace(`/wallet/setup?next=${encodeURIComponent(nextTarget)}`);
-    } else if (initialized && unlocked) {
-      router.replace(pendingOffer ? "/wallet/offer" : nextTarget);
+    } else if (status === "UNLOCKED") {
+      router.replace(readPendingOffer() ? "/wallet/offer" : nextTarget);
     }
-  }, [initialized, vaultExists, unlocked, pendingOffer, nextTarget, router]);
+  }, [status, nextTarget, router]);
 
   useEffect(() => {
     if (!cooldownUntil) {
@@ -73,21 +72,20 @@ function WalletUnlockInner() {
     }
     setError(null);
     setLoading(true);
-    const result = await unlock(passphrase, username.trim().replace(/^@/, "") || undefined);
+    const result = await unlock(passphrase, username.trim().replace(/^@/, ""));
     setLoading(false);
-    if (result.ok) {
-      setPassphrase("");
-      router.replace(pendingOffer ? "/wallet/offer" : nextTarget);
-    } else {
-      setError(result.error ?? "Incorrect username or passphrase.");
-    }
+    // The effect above moves on when the wallet is open.
+    if (result.ok) setPassphrase("");
+    else setError(result.error);
   }
 
   async function handleReset() {
-    await resetAll();
+    await reset();
     setResetOpen(false);
     router.replace("/wallet/setup");
   }
+
+  if (status === "UNAVAILABLE") return <StorageBlocked />;
 
   return (
     <div className="relative min-h-dvh flex flex-col text-ink">
@@ -120,18 +118,7 @@ function WalletUnlockInner() {
             Unlock your wallet
           </h1>
 
-          {pendingOffer && (
-            <div className="mt-4 rounded-[10px] border border-line/12 bg-card p-3.5 text-[13.5px] leading-[19px] text-ink enter-soft">
-              <div className="flex items-start gap-2.5">
-                <DocumentQrIcon size={17} className="mt-0.5 text-accent" />
-                <p>
-                  You&apos;re adding a credential from{" "}
-                  <strong className="font-semibold">{pendingOffer.issuerName}</strong>. First,
-                  unlock your wallet.
-                </p>
-              </div>
-            </div>
-          )}
+          {pendingIssuer && <PendingOfferCard issuerName={pendingIssuer} step="unlock your wallet" />}
 
           <form onSubmit={handleUnlock} className="mt-5 flex flex-col gap-4">
             <Field

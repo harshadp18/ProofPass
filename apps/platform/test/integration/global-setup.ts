@@ -21,7 +21,7 @@ export default async function setup() {
 }
 
 async function startChain(): Promise<() => void> {
-  const contracts = resolve(import.meta.dirname, "../../../../packages/contracts");
+  const contracts = resolve("../../packages/contracts");
   const url = `http://127.0.0.1:${TEST_CHAIN_PORT}`;
   const node = spawn(
     process.execPath,
@@ -85,7 +85,7 @@ async function createDatabase(): Promise<void> {
   const migrator = postgres(urlFor("pp_migrator"), { max: 1, onnotice: () => {} });
   for (const app of APPS) {
     await migrate(drizzle(migrator), {
-      migrationsFolder: resolve(import.meta.dirname, `../../../${app}/src/db/migrations`),
+      migrationsFolder: resolve(`../${app}/src/db/migrations`),
       migrationsSchema: "drizzle",
       migrationsTable: `${app}_migrations`,
     });

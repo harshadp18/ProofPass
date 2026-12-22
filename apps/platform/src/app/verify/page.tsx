@@ -1,40 +1,71 @@
 "use client";
 
+import {
+  CreateRequestResponse,
+  PoliciesResponse,
+  type CreateRequestBody,
+  type PolicyJson,
+} from "@proofpass/core/api/platform";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { PortalState } from "@/components/PortalState";
 import { VerifierNav } from "@/components/VerifierNav";
-import { Button, Card, Pill } from "@/components/ui";
+import { Banner, Button, Card, Pill } from "@/components/ui";
 import { ScanIcon } from "@/components/ui/icons";
 import { cn } from "@/lib/cn";
-import { ALL_POLICIES, getPolicyById } from "@/lib/policies";
-import { CLAIM_LABELS } from "@/lib/types";
-import type { ClaimKey, PolicyId } from "@/lib/types";
+import { apiFetch, messageOf } from "@/lib/api-client";
+import { claimLabel } from "@/lib/wallet/view";
 
 export default function VerifierNewRequestPage() {
+  return (
+    <VerifierNav>
+      <NewRequest />
+    </VerifierNav>
+  );
+}
+
+function NewRequest() {
+  const { data, error } = useQuery({
+    queryKey: ["policies"],
+    queryFn: () => apiFetch("/api/v1/policies", { schema: PoliciesResponse }),
+  });
+  if (!data) return <PortalState error={error} />;
+  return <NewRequestForm policies={data.items} />;
+}
+
+function NewRequestForm({ policies }: { policies: PolicyJson[] }) {
   const router = useRouter();
-  const [selectedId, setSelectedId] = useState<PolicyId>("student-discount");
-  const [selectedOptional, setSelectedOptional] = useState<ClaimKey[]>([]);
+  const [selectedId, setSelectedId] = useState("student-discount");
+  const [selectedOptional, setSelectedOptional] = useState<string[]>([]);
+  const create = useMutation({
+    mutationFn: (body: CreateRequestBody) =>
+      apiFetch("/api/v1/verifier/requests", { method: "POST", body, schema: CreateRequestResponse }),
+    onSuccess: ({ requestId }) => router.push(`/verify/requests/${requestId}`),
+  });
+  const busy = create.isPending || create.isSuccess;
 
-  const selectedPolicy = getPolicyById(selectedId);
+  const selectedPolicy = policies.find((p) => p.id === selectedId) ?? policies[0]!;
 
-  function selectPolicy(id: PolicyId) {
+  function selectPolicy(id: string) {
     setSelectedId(id);
     setSelectedOptional([]);
   }
 
-  function toggleOptional(key: ClaimKey) {
+  function toggleOptional(key: string) {
     setSelectedOptional((prev) =>
       prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key],
     );
   }
 
-  function handleCreate(policyId: PolicyId = selectedId) {
-    const id = `req-${policyId}-${Date.now().toString(36).slice(-4)}`;
-    router.push(`/verify/requests/${encodeURIComponent(id)}?policy=${encodeURIComponent(policyId)}`);
+  function handleCreate(policyId: string) {
+    create.mutate({
+      policyId,
+      optionalClaims: policyId === selectedPolicy.id ? selectedOptional : [],
+    });
   }
 
   return (
-    <VerifierNav>
       <div className="flex flex-col gap-6">
         <div>
           <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-muted">
@@ -44,6 +75,8 @@ export default function VerifierNewRequestPage() {
             New verification request
           </h1>
         </div>
+
+        {create.error && <Banner tone="bad">{messageOf(create.error)}</Banner>}
 
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_340px] lg:items-start">
           {/* 01 Choose a purpose — all 9 policies */}
@@ -56,8 +89,8 @@ export default function VerifierNewRequestPage() {
             </div>
 
             <div className="flex flex-col gap-3">
-              {ALL_POLICIES.map((policy) => {
-                const active = policy.id === selectedId;
+              {policies.map((policy) => {
+                const active = policy.id === selectedPolicy.id;
                 return (
                   <div
                     key={policy.id}
@@ -92,7 +125,7 @@ export default function VerifierNewRequestPage() {
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-baseline justify-between gap-2">
                           <h3 className="font-display text-[19px] font-semibold leading-[24px] text-ink">
-                            {policy.title}
+                            {policy.purpose}
                           </h3>
                           <span className="font-mono text-[12px] text-muted">
                             {policy.id}
@@ -101,7 +134,7 @@ export default function VerifierNewRequestPage() {
 
                         <p className="mt-1 text-[14px] text-muted">{policy.description}</p>
                         <p className="mt-1.5 text-[12.5px] font-medium text-ink/80">
-                          Accepts: <span className="text-ink">{policy.acceptsLabel}</span>
+                          Accepts: <span className="text-ink">{policy.vctDisplayNames.join(", ")}</span>
                         </p>
 
                         <div className="mt-3 flex flex-col gap-2.5 border-t border-line/10 pt-3">
@@ -112,7 +145,7 @@ export default function VerifierNewRequestPage() {
                             <div className="mt-1.5 flex flex-wrap gap-1.5">
                               {policy.requiredClaims.map((c) => (
                                 <Pill key={c} tone="accent" size="sm">
-                                  {CLAIM_LABELS[c]} (required)
+                                  {claimLabel(c)} (required)
                                 </Pill>
                               ))}
                             </div>
@@ -142,7 +175,7 @@ export default function VerifierNewRequestPage() {
                                           : "border-line/18 bg-card text-ink hover:border-line/40",
                                       )}
                                     >
-                                      {CLAIM_LABELS[c]}
+                                      {claimLabel(c)}
                                     </button>
                                   );
                                 })}
@@ -161,7 +194,7 @@ export default function VerifierNewRequestPage() {
                                     key={c}
                                     className="rounded-full border border-ink/12 bg-bg px-2.5 py-0.5 font-mono text-[10px] font-medium uppercase tracking-[0.06em] text-muted line-through"
                                   >
-                                    {CLAIM_LABELS[c]}
+                                    {claimLabel(c)}
                                   </span>
                                 ))
                               ) : (
@@ -179,6 +212,7 @@ export default function VerifierNewRequestPage() {
                         variant={active ? "primary" : "secondary"}
                         size="md"
                         fullWidth
+                        disabled={busy}
                         icon={<ScanIcon size={16} />}
                         onClick={(e) => {
                           e.stopPropagation();
@@ -205,18 +239,18 @@ export default function VerifierNewRequestPage() {
               <dl className="divide-y divide-line/10 text-[13.5px]">
                 <div className="py-2.5">
                   <dt className="text-muted">Purpose</dt>
-                  <dd className="mt-0.5 font-semibold text-ink">{selectedPolicy.title}</dd>
+                  <dd className="mt-0.5 font-semibold text-ink">{selectedPolicy.purpose}</dd>
                 </div>
                 <div className="py-2.5">
                   <dt className="text-muted">Accepts</dt>
-                  <dd className="mt-0.5 text-ink">{selectedPolicy.acceptsLabel}</dd>
+                  <dd className="mt-0.5 text-ink">{selectedPolicy.vctDisplayNames.join(", ")}</dd>
                 </div>
                 <div className="py-2.5">
                   <dt className="text-muted">Will ask for</dt>
                   <dd className="mt-1.5 flex flex-wrap gap-1.5">
                     {selectedPolicy.requiredClaims.map((c) => (
                       <Pill key={c} tone="accent" size="sm">
-                        {CLAIM_LABELS[c]} (required)
+                        {claimLabel(c)} (required)
                       </Pill>
                     ))}
                   </dd>
@@ -225,7 +259,7 @@ export default function VerifierNewRequestPage() {
                   <dt className="text-muted">May ask for</dt>
                   <dd className="mt-0.5 text-ink">
                     {selectedOptional.length > 0
-                      ? selectedOptional.map((c) => CLAIM_LABELS[c]).join(", ")
+                      ? selectedOptional.map(claimLabel).join(", ")
                       : "None selected"}
                   </dd>
                 </div>
@@ -241,6 +275,7 @@ export default function VerifierNewRequestPage() {
                 variant="primary"
                 size="lg"
                 fullWidth
+                loading={busy}
                 icon={<ScanIcon size={18} />}
                 onClick={() => handleCreate(selectedPolicy.id)}
               >
@@ -254,6 +289,5 @@ export default function VerifierNewRequestPage() {
           </aside>
         </div>
       </div>
-    </VerifierNav>
   );
 }

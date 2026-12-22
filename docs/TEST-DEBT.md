@@ -21,3 +21,7 @@ SPEC tests that belong to built features but are not written yet (BUILD_PLAN §6
 | TP-24, TP-25 | Busy lock, expired lock | 3 | the lock itself is tested in TP-14 |
 | TP-28, TP-29 | Audit rows of verifier actions, demo reset | 3 | |
 | TP-39 | Test evidence rules | 3 | needs a bridge credential, Phase 6 |
+| TE-13, TE-14 | Changed vault data, sharing while locked | 4 | security |
+| TE-08 | Tampered request in the wallet | 4 | security |
+| TE-07 | Foreign link pasted in the wallet | 4 | security; the link rules have frontend tests |
+| TE-01, TE-06, TE-12, TE-15, TE-17 | Wallet lock and unlock, decline, receipts, deleted database, first-time flow | 4 | seen working in a browser on 22 December; TE-02 covers most of TE-17 |

@@ -4,21 +4,32 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Backdrop, BrandMark, UserIcon } from "@/components/IssuerPrimitives";
-import { getIssuerConfig, useIssuerStore } from "@/lib/issuer-store";
+import { ErrorNotice } from "@/components/PortalState";
+import { isTier2Enabled } from "@/lib/features";
+import { useIssuer } from "@/lib/issuer-context";
+import { useSignIn } from "@/lib/session";
 
 export default function IssuerLoginPage() {
   const router = useRouter();
-  const kind = useIssuerStore((s) => s.kind);
-  const signIn = useIssuerStore((s) => s.signIn);
-  const config = getIssuerConfig(kind);
+  const { kind, displayName, origin } = useIssuer();
+  const signIn = useSignIn();
 
-  const [email, setEmail] = useState(config.email);
-  const [password, setPassword] = useState("demo-issuer");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<unknown>(null);
 
-  function handleSubmit(e: React.FormEvent) {
+  async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    signIn();
-    router.push("/");
+    setLoading(true);
+    setError(null);
+    try {
+      await signIn(email, password);
+      router.replace("/");
+    } catch (e) {
+      setError(e);
+      setLoading(false);
+    }
   }
 
   return (
@@ -30,9 +41,11 @@ export default function IssuerLoginPage() {
           <BrandMark size={19} />
           <span>ProofPass Issuer</span>
         </Link>
-        <Link href="/d/doc-dce-deg-2026" className="inline-flex min-h-[44px] items-center text-[13.5px] font-medium text-ink hover:text-accent">
-          Public paper check →
-        </Link>
+        {isTier2Enabled() && (
+          <Link href="/d/doc-dce-deg-2026" className="inline-flex min-h-[44px] items-center text-[13.5px] font-medium text-ink hover:text-accent">
+            Public paper check →
+          </Link>
+        )}
       </header>
 
       <main className="relative z-10 flex flex-1 items-center justify-center px-4 pb-16 pt-4">
@@ -40,11 +53,11 @@ export default function IssuerLoginPage() {
           <div className="flex items-center gap-2">
             <UserIcon size={15} />
             <p className="font-mono text-[10.5px] font-semibold uppercase tracking-[0.1em] text-muted">
-              {config.kind} · {config.origin}
+              {kind} · {new URL(origin).host}
             </p>
           </div>
           <h1 className="mt-2 font-display text-[28px] font-bold leading-[32px] tracking-[-0.02em] text-ink">
-            {config.displayName}
+            {displayName}
           </h1>
           <p className="mt-1 text-[14px] text-muted">
             Sign in to issue, monitor, suspend, or revoke credentials anchored on Base Sepolia.
@@ -55,6 +68,7 @@ export default function IssuerLoginPage() {
               Email
               <input
                 type="email"
+                autoComplete="username"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required
@@ -65,17 +79,20 @@ export default function IssuerLoginPage() {
               Password
               <input
                 type="password"
+                autoComplete="current-password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 required
                 className="min-h-[44px] rounded-[8px] border border-line/20 bg-card px-3.5 text-[15px] text-ink"
               />
             </label>
+            {error !== null && <ErrorNotice error={error} />}
             <button
               type="submit"
-              className="mt-1 min-h-[48px] w-full cursor-pointer rounded-[8px] bg-ink text-[15px] font-semibold text-white transition-all hover:bg-ink/88 active:scale-[0.98]"
+              disabled={loading}
+              className="mt-1 disabled:cursor-not-allowed disabled:opacity-45 min-h-[48px] w-full cursor-pointer rounded-[8px] bg-ink text-[15px] font-semibold text-white transition-all hover:bg-ink/88 active:scale-[0.98]"
             >
-              Sign in
+              {loading ? "Signing in…" : "Sign in"}
             </button>
           </form>
         </div>

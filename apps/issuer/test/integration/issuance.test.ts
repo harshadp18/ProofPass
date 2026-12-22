@@ -81,7 +81,7 @@ describe("TI-02 digital offer", () => {
     expect(preview).toMatchObject({
       issuer: { name: "Demo College of Engineering", origin: ISSUER },
       vctDisplayName: "Student enrolment",
-      claimNames: expect.arrayContaining(ENROLMENT),
+      claimNames: ENROLMENT,
     });
 
     const holder = (await generateP256()).privateJwk;

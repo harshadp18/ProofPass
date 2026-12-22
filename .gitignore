@@ -31,3 +31,5 @@ next-env.d.ts
 .ui-baseline/
 playwright-report/
 test-results/
+
+.next-e2e/

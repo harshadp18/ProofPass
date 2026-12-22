@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { isMockMode } from "@/lib/env";
+import { isTier2Enabled } from "@/lib/features";
 import { Card, LinkButton, Pill, TopNav } from "@/components/ui";
 
 export default function IssuerHubPage() {
@@ -10,7 +12,7 @@ export default function IssuerHubPage() {
         wordmarkHref="/"
         links={[
           { href: "/issuer", label: "Issuer Portal", active: true },
-          { href: "/dev-ui/mocks", label: "Mocks" },
+          ...(isMockMode ? [{ href: "/dev-ui/mocks", label: "Mocks" }] : []),
         ]}
       />
       <main className="mx-auto max-w-4xl px-4 py-10 md:px-6 flex flex-col gap-6">
@@ -31,7 +33,7 @@ export default function IssuerHubPage() {
             { kind: "COLLEGE", title: "Demo College of Engineering", desc: "Students · Roll number · Enrolment, Degree, Semester result" },
             { kind: "EMPLOYER", title: "Demo Corp Technologies", desc: "Employees · Employee ID · Employment" },
             { kind: "COMMUNITY", title: "Demo Builders Club", desc: "Members · Membership number · Membership" },
-          ].map((item) => (
+          ].filter((item) => isTier2Enabled() || item.kind === "COLLEGE").map((item) => (
             <Card key={item.kind} surface="solid" padded="lg" className="flex flex-col gap-3">
               <Pill tone="neutral" size="sm" className="w-fit">{item.kind}</Pill>
               <h2 className="font-display text-[17px] font-semibold text-ink">{item.title}</h2>
@@ -47,12 +49,14 @@ export default function IssuerHubPage() {
         </div>
 
         <div className="flex flex-wrap gap-3 pt-2">
-          <a
-            href="http://localhost:3001/d/doc-dce-deg-2026"
-            className="inline-flex min-h-[44px] items-center rounded-[8px] border border-line/18 bg-card px-4 text-[14px] font-medium text-ink hover:border-line/40"
-          >
-            Public paper check (/d/doc-dce-deg-2026)
-          </a>
+          {isTier2Enabled() && (
+            <a
+              href="http://localhost:3001/d/doc-dce-deg-2026"
+              className="inline-flex min-h-[44px] items-center rounded-[8px] border border-line/18 bg-card px-4 text-[14px] font-medium text-ink hover:border-line/40"
+            >
+              Public paper check (/d/doc-dce-deg-2026)
+            </a>
+          )}
           <a
             href="http://localhost:3002"
             className="inline-flex min-h-[44px] items-center rounded-[8px] border border-line/18 bg-card px-4 text-[14px] font-medium text-ink hover:border-line/40"
@@ -62,9 +66,11 @@ export default function IssuerHubPage() {
           <LinkButton href="/" variant="ghost">
             Back to home
           </LinkButton>
-          <Link href="/dev-ui/mocks" className="inline-flex min-h-[44px] items-center px-2 text-[14px] font-medium text-accent underline underline-offset-4">
-            View all mock scenarios
-          </Link>
+          {isMockMode && (
+            <Link href="/dev-ui/mocks" className="inline-flex min-h-[44px] items-center px-2 text-[14px] font-medium text-accent underline underline-offset-4">
+              View all mock scenarios
+            </Link>
+          )}
         </div>
       </main>
     </div>

@@ -7,13 +7,16 @@ import { WalletShell } from "@/components/WalletShell";
 import { Banner, EmptyState, LinkButton, Pill } from "@/components/ui";
 import { WalletIcon } from "@/components/ui/icons";
 import { cn } from "@/lib/cn";
-import { useWalletStore } from "@/lib/store";
+import { isTier2Enabled } from "@/lib/features";
+import { useCredentials } from "@/lib/wallet/store";
+import { credentialView } from "@/lib/wallet/view";
 import { isCredentialExpired } from "@/lib/types";
 
 type FilterKey = "all" | "stored" | "expired";
 
 export default function WalletHomePage() {
-  const credentials = useWalletStore((s) => s.credentials);
+  const stored = useCredentials();
+  const credentials = useMemo(() => stored.map(credentialView), [stored]);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<FilterKey>("all");
 
@@ -107,9 +110,11 @@ export default function WalletHomePage() {
           <LinkButton href="/wallet/scan" variant="primary" shape="pill">
             Scan a request
           </LinkButton>
-          <LinkButton href="/wallet/paper" variant="secondary" shape="pill">
-            Claim printed certificate
-          </LinkButton>
+          {isTier2Enabled() && (
+            <LinkButton href="/wallet/paper" variant="secondary" shape="pill">
+              Claim printed certificate
+            </LinkButton>
+          )}
         </div>
 
         {/* Credential grid (1-col phone, 2-col md+) */}

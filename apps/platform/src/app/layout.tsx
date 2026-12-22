@@ -48,6 +48,9 @@ export const viewport: Viewport = {
   initialScale: 1,
 };
 
+// The CSP nonce is per request, so no page is prerendered.
+export const dynamic = "force-dynamic";
+
 export default function RootLayout({
   children,
 }: Readonly<{

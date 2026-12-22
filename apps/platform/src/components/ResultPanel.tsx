@@ -5,8 +5,29 @@ import { ChecksList } from "./ChecksList";
 import { TxLink } from "./TxLink";
 import { Pill } from "./ui";
 
+export interface ResultView
+  extends Pick<
+    VerificationResult,
+    | "outcome"
+    | "assurance"
+    | "verifierName"
+    | "verifierDomain"
+    | "purposeLabel"
+    | "issuerName"
+    | "disclosedClaims"
+    | "checks"
+    | "ageOver18"
+    | "txHash"
+  > {
+  credentialTitle?: string;
+  /** What the outcome means (SPEC §8.3). */
+  message?: string;
+  /** The credential comes from a test document (§9.17). */
+  testEvidence?: boolean;
+}
+
 export interface ResultPanelProps {
-  result: VerificationResult;
+  result: ResultView;
   className?: string;
 }
 
@@ -35,19 +56,28 @@ export function ResultPanel({ result, className }: ResultPanelProps) {
             {meta.word}
           </h2>
           <p className="mt-1.5 text-[14px] leading-[20px] text-ink">
-            {result.issuerName} · {result.credentialTitle}
+            {[result.issuerName, result.credentialTitle, result.message]
+              .filter(Boolean)
+              .join(" · ")}
           </p>
         </div>
 
         <dl className="divide-y divide-line/10 px-6">
-          <div className="grid grid-cols-1 gap-1 py-4 sm:grid-cols-[170px_1fr] sm:items-baseline">
-            <dt className="font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-muted">
-              Assurance
-            </dt>
-            <dd className="text-[14px] font-medium text-ink">
-              {result.assurance}
-            </dd>
-          </div>
+          {result.assurance && (
+            <div className="grid grid-cols-1 gap-1 py-4 sm:grid-cols-[170px_1fr] sm:items-baseline">
+              <dt className="font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-muted">
+                Assurance
+              </dt>
+              <dd className="flex flex-wrap items-center gap-2 text-[14px] font-medium text-ink">
+                {result.assurance}
+                {result.testEvidence && (
+                  <Pill tone="neutral" size="sm">
+                    Test document
+                  </Pill>
+                )}
+              </dd>
+            </div>
+          )}
           <div className="grid grid-cols-1 gap-1 py-4 sm:grid-cols-[170px_1fr] sm:items-baseline">
             <dt className="font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-muted">
               Verifier

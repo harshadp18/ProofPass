@@ -8,6 +8,8 @@ const rootEnv = resolve(process.cwd(), "../../.env");
 if (!process.env.PLATFORM_ORIGIN && existsSync(rootEnv)) process.loadEnvFile(rootEnv);
 
 const nextConfig: NextConfig = {
+  // The E2E servers run next to `pnpm dev`.
+  distDir: process.env.NEXT_DIST_DIR || ".next",
   poweredByHeader: false,
   reactStrictMode: true,
   devIndicators: false,

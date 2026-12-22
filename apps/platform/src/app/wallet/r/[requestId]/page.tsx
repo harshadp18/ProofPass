@@ -1,7 +1,10 @@
 "use client";
 
-import { useParams, useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useMemo, useState } from "react";
+import type { WalletRequestResponse } from "@proofpass/core/api/platform";
+import { messageForCode } from "@proofpass/core/outcome";
+import { VCT_DISPLAY_NAMES } from "@proofpass/core/vct";
+import { useParams, useRouter } from "next/navigation";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { VerifierBadge } from "@/components/VerifierBadge";
 import { WalletShell } from "@/components/WalletShell";
 import {
@@ -15,177 +18,256 @@ import {
 } from "@/components/ui";
 import { CheckCircleIcon, CheckIcon, ShieldCheckIcon } from "@/components/ui/icons";
 import { cn } from "@/lib/cn";
-import { buildMockVerifierRequest } from "@/lib/mocks";
-import { isPolicyMatchForCredential } from "@/lib/policies";
-import { buildShareSummary, formatDisclosedValue } from "@/lib/share-summary";
-import { useWalletStore } from "@/lib/store";
-import { CLAIM_LABELS, formatShortDate, isCredentialExpired } from "@/lib/types";
-import type { ClaimKey, Outcome } from "@/lib/types";
+import { ApiError, messageOf } from "@/lib/api-client";
+import { formatDisclosedValue } from "@/lib/share-summary";
+import { formatShortDate } from "@/lib/types";
+import {
+  declineRequest,
+  fetchRequest,
+  followsPolicy,
+  matchCredentials,
+  sendProof,
+} from "@/lib/wallet/present";
+import { useCredentials, useWalletStore } from "@/lib/wallet/store";
+import type { Receipt, VaultCredential } from "@/lib/wallet/vault";
+import { claimLabel, hostOf } from "@/lib/wallet/view";
+
+const POLL_MS = 2_000;
 
 type ConsentResult = {
-  outcome: Outcome;
-  sharedLabels: string[];
+  outcome: Receipt["outcome"];
+  shared: string[];
   message?: string;
   canRetry?: boolean;
+  underAge?: boolean;
 };
 
-function WalletConsentInner() {
+/** Why the request cannot be answered. `retry` offers to load it again. */
+interface Notice {
+  tone: "warn" | "bad";
+  title: string;
+  text: string;
+  retry?: boolean;
+}
+const EXPIRED: Notice = {
+  tone: "warn",
+  title: "Expired",
+  text: "This request has expired. Ask for a new QR.",
+};
+const OUTSIDE_POLICY: Notice = {
+  tone: "bad",
+  title: "Do not share",
+  text: "This request asks for more than its stated purpose allows. Do not share.",
+};
+const CHECKING: Notice = {
+  tone: "warn",
+  title: "Being checked",
+  text: "This request is being checked…",
+};
+
+function noticeFor(error: unknown): Notice {
+  const code = error instanceof ApiError ? error.code : "INTERNAL";
+  switch (code) {
+    case "NOT_FOUND":
+      return { tone: "warn", title: "Not found", text: "Request not found" };
+    case "REQUEST_ALREADY_USED":
+    case "REQUEST_ATTEMPTS_EXHAUSTED":
+      return { tone: "warn", title: "Already used", text: "This request was already used" };
+    case "REQUEST_EXPIRED":
+      return EXPIRED;
+    default:
+      return { tone: "warn", title: "Something went wrong", text: messageOf(error), retry: true };
+  }
+}
+
+/** "You will share N item(s): <labels>" (SPEC §9.10 step 5). */
+function shareSummary(names: string[]): string {
+  const labels = names.map(claimLabel).join(", ");
+  return `You will share ${names.length} ${names.length === 1 ? "item" : "items"}: ${labels}`;
+}
+
+export default function WalletConsentPage() {
   const params = useParams<{ requestId: string }>();
-  const searchParams = useSearchParams();
   const router = useRouter();
-  const mockScenario = searchParams.get("mock");
+  const requestId = params.requestId;
 
-  const credentials = useWalletStore((s) => s.credentials);
-  const unlocked = useWalletStore((s) => s.unlocked);
+  const credentials = useCredentials();
+  const status = useWalletStore((s) => s.status);
   const addOpenRequest = useWalletStore((s) => s.addOpenRequest);
-  const removeOpenRequest = useWalletStore((s) => s.removeOpenRequest);
-  const addReceipt = useWalletStore((s) => s.addReceipt);
+  const finishRequest = useWalletStore((s) => s.finishRequest);
+  const present = useWalletStore((s) => s.present);
+  const unlocked = status === "UNLOCKED";
 
-  const requestId = decodeURIComponent(params.requestId);
-  const request = useMemo(
-    () => buildMockVerifierRequest(requestId, mockScenario),
-    [requestId, mockScenario],
-  );
-
-  // Track unfinished request inside Inbox ("Requests you opened")
-  useEffect(() => {
-    if (!unlocked || request.state !== "PENDING") return;
-    void addOpenRequest({
-      requestId: request.requestId,
-      verifierName: request.verifierName,
-      verifierDomain: request.verifierDomain,
-      purposeLabel: request.purposeLabel,
-      policyId: request.policyId,
-      openedAt: new Date().toISOString(),
-      expiresAt: request.expiresAt,
-    });
-  }, [unlocked, request, addOpenRequest]);
-
-  const matchingCredentials = useMemo(() => {
-    if (mockScenario === "POLICY_MISMATCH") return [];
-    return credentials.filter(
-      (cred) =>
-        !isCredentialExpired(cred.expiresAt) &&
-        isPolicyMatchForCredential(
-          request.acceptsTypes,
-          request.requiredClaims,
-          cred.type,
-          cred.claims,
-        ),
-    );
-  }, [credentials, request, mockScenario]);
-
+  const [request, setRequest] = useState<WalletRequestResponse | null>(null);
+  const [notice, setNotice] = useState<Notice | null>(null);
+  const [matching, setMatching] = useState<VaultCredential[]>([]);
   const [selectedCredId, setSelectedCredId] = useState<string>("");
-  const [selectedOptional, setSelectedOptional] = useState<ClaimKey[]>([]);
+  const [selectedOptional, setSelectedOptional] = useState<string[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [result, setResult] = useState<ConsentResult | null>(null);
 
-  useEffect(() => {
-    const first = matchingCredentials[0];
-    if (first && (!selectedCredId || !matchingCredentials.some((c) => c.id === selectedCredId))) {
-      setSelectedCredId(first.id);
-    }
-  }, [matchingCredentials, selectedCredId]);
+  const finish = useCallback(
+    async (
+      req: WalletRequestResponse,
+      outcome: Receipt["outcome"],
+      code: string,
+      disclosedClaimNames: string[],
+      credentialId: string | null,
+    ) => {
+      try {
+        await finishRequest({
+          requestId: req.requestId,
+          verifierName: req.verifier.name,
+          verifierDomain: req.verifier.domain,
+          purpose: req.purpose,
+          disclosedClaimNames,
+          outcome,
+          code,
+          credentialId,
+        });
+      } catch {
+        // The answer is already given; a missing local record must not hide its result.
+      }
+    },
+    [finishRequest],
+  );
 
+  /** Loads the request, checks it against its policy and finds the credentials that fit. */
+  const load = useCallback(async (): Promise<void> => {
+    try {
+      const req = await fetchRequest(requestId);
+      if (req.state === "VERIFYING") {
+        setNotice(CHECKING);
+        return;
+      }
+      if (!(await followsPolicy(req))) {
+        setNotice(OUTSIDE_POLICY);
+        return;
+      }
+      const vault = useWalletStore.getState().vault;
+      if (!vault) return;
+      setMatching(await matchCredentials(vault.credentials, req));
+      setRequest(req);
+      setNotice(null);
+      await addOpenRequest({
+        requestId: req.requestId,
+        verifierName: req.verifier.name,
+        verifierDomain: req.verifier.domain,
+        purpose: req.purpose,
+        expiresAt: req.expiresAt,
+        openedAt: new Date().toISOString(),
+      });
+    } catch (e) {
+      setNotice(noticeFor(e));
+    }
+  }, [requestId, addOpenRequest]);
+
+  useEffect(() => {
+    if (unlocked) void load();
+  }, [unlocked, load]);
+
+  // While someone else's answer is being checked, ask again until it is done.
+  useEffect(() => {
+    if (notice !== CHECKING) return;
+    const timer = window.setInterval(() => void load(), POLL_MS);
+    return () => window.clearInterval(timer);
+  }, [notice, load]);
+
+  const handleExpire = useCallback(() => {
+    if (!request || result || submitting) return;
+    setNotice(EXPIRED);
+    void finish(request, "EXPIRED", "REQUEST_EXPIRED", [], null);
+  }, [request, result, submitting, finish]);
+
+  // A credential removed in another tab is no longer a choice.
+  const matchingCredentials = matching.filter((m) => credentials.some((c) => c.id === m.id));
   const chosenCredential =
     matchingCredentials.find((c) => c.id === selectedCredId) ?? matchingCredentials[0];
+  const chosenClaims = chosenCredential?.claims;
 
-  const shareSummary = buildShareSummary(request.requiredClaims, selectedOptional);
+  const disclose = useMemo(
+    () => (request ? [...request.requiredClaims, ...selectedOptional] : []),
+    [request, selectedOptional],
+  );
+  // Only what the chosen credential holds can be offered.
+  const optionalClaims = (request?.optionalClaims ?? []).filter((c) => c in (chosenClaims ?? {}));
+  const neverSharedLabels = Object.keys(chosenClaims ?? {})
+    .filter((name) => !disclose.includes(name))
+    .map(claimLabel);
+  const verifierVerified =
+    request !== null &&
+    request.channel !== "EXTENSION" &&
+    request.verifier.domainVerified &&
+    request.verifier.state === "ACTIVE";
 
-  const neverSharedLabels = useMemo(() => {
-    const shared = new Set<string>([...request.requiredClaims, ...selectedOptional]);
-    const list: string[] = [];
-    if (chosenCredential) {
-      for (const k of Object.keys(chosenCredential.claims)) {
-        if (!shared.has(k)) list.push(CLAIM_LABELS[k as ClaimKey] ?? k);
-      }
-    }
-    for (const k of request.forbiddenClaims) {
-      const label = CLAIM_LABELS[k];
-      if (!shared.has(k) && !list.includes(label)) list.push(label);
-    }
-    return list;
-  }, [chosenCredential, request.requiredClaims, request.forbiddenClaims, selectedOptional]);
-
-  function toggleOptional(key: ClaimKey, checked: boolean) {
+  function chooseCredential(id: string) {
+    setSelectedCredId(id);
+    // An optional claim of the old choice may not exist in the new one.
+    setSelectedOptional([]);
+  }
+  function toggleOptional(key: string, checked: boolean) {
     setSelectedOptional((prev) =>
       checked ? (prev.includes(key) ? prev : [...prev, key]) : prev.filter((k) => k !== key),
     );
   }
 
   async function handleApprove() {
-    if (submitting || !request.verifierVerified || !chosenCredential) return;
+    if (submitting || !request || !verifierVerified || !chosenCredential) return;
     setSubmitting(true);
-
-    const sharedKeys = [...request.requiredClaims, ...selectedOptional];
-    const sharedLabels = sharedKeys.map((k) => CLAIM_LABELS[k] ?? k);
-
-    let outcome: Outcome = "VERIFIED";
-    let message: string | undefined;
-    let canRetry = false;
-
-    if (mockScenario === "REJECTED_REVOKED") {
-      outcome = "REJECTED";
-      message = "This credential was revoked by the issuer on Base Sepolia.";
-    } else if (mockScenario === "INCOMPLETE") {
-      outcome = "INCOMPLETE";
-      message = "A required claim could not be confirmed.";
-    } else if (mockScenario === "UNABLE_RETRY") {
-      outcome = "UNABLE_TO_VERIFY";
-      message = "The blockchain could not be reached. Nothing was changed. Try again.";
-      canRetry = true;
-    } else if (mockScenario === "UNABLE_NO_RETRY") {
-      outcome = "UNABLE_TO_VERIFY";
-      message = "Verification service could not complete this request right now.";
-      canRetry = false;
-    } else if (mockScenario === "AGE_FALSE") {
-      outcome = "VERIFIED";
-      message = "Your proof was verified (under 18 reported). The verifier decides access.";
+    const credential = chosenCredential;
+    try {
+      const answer = await sendProof(request, disclose, (proof) => present(credential.id, proof));
+      const { outcome, code, retryAllowed } = answer;
+      const accepted = outcome === "VERIFIED" || outcome === "INCOMPLETE";
+      const shared = accepted ? answer.disclosedClaimNames : [];
+      const message =
+        outcome === "UNABLE_TO_VERIFY"
+          ? `The checks could not be completed. Nothing was accepted.${
+              retryAllowed ? "" : " Ask the verifier for a new request."
+            }`
+          : outcome === "REJECTED"
+            ? `The verifier could not accept this proof. ${messageForCode(code)}`
+            : messageForCode(code);
+      if (!retryAllowed) await finish(request, outcome, code, shared, credential.id);
+      setResult({
+        outcome,
+        shared,
+        message,
+        canRetry: retryAllowed,
+        underAge: shared.includes("ageOver18") && credential.claims.ageOver18 === false,
+      });
+    } catch (e) {
+      if (e instanceof ApiError && e.code === "REQUEST_BUSY") setNotice(CHECKING);
+      else {
+        const next = noticeFor(e);
+        setNotice(next);
+        if (next === EXPIRED) await finish(request, "EXPIRED", "REQUEST_EXPIRED", [], null);
+      }
     }
-
-    await removeOpenRequest(request.requestId);
-    await addReceipt({
-      id: `rcpt-${Date.now()}`,
-      verifierName: request.verifierName,
-      verifierDomain: request.verifierDomain,
-      purposeLabel: request.purposeLabel,
-      sharedClaims: outcome === "UNABLE_TO_VERIFY" ? [] : sharedLabels,
-      outcome,
-      timestamp: new Date().toISOString(),
-      credentialTitle: chosenCredential.title,
-    });
-
-    setResult({ outcome, sharedLabels, message, canRetry });
     setSubmitting(false);
   }
 
   async function handleDecline() {
-    await removeOpenRequest(request.requestId);
-    await addReceipt({
-      id: `rcpt-${Date.now()}`,
-      verifierName: request.verifierName,
-      verifierDomain: request.verifierDomain,
-      purposeLabel: request.purposeLabel,
-      sharedClaims: [],
-      outcome: "DECLINED",
-      timestamp: new Date().toISOString(),
-    });
-    setResult({ outcome: "DECLINED", sharedLabels: [] });
+    if (submitting || !request) return;
+    setSubmitting(true);
+    try {
+      await declineRequest(request.requestId);
+      await finish(request, "DECLINED", "HOLDER_DECLINED", [], null);
+      setResult({ outcome: "DECLINED", shared: [] });
+    } catch (e) {
+      setNotice(noticeFor(e));
+    }
+    setSubmitting(false);
   }
-
-  const blockedByState =
-    request.state === "EXPIRED" ||
-    request.state === "ALREADY_USED" ||
-    request.state === "BUSY";
 
   return (
     <WalletShell
       focused
       backHref="/wallet"
-      titlePill={`Request · ${request.verifierName}`}
+      titlePill={request ? `Request · ${request.verifier.name}` : "Request"}
       maxWidth="lg"
     >
-      {result ? (
+      {result && request ? (
         /* Post-submit Result Screen (matching ./pngs/C-wallet/page-17.png) */
         <Card surface="solid" padded="xl" className="shadow-[0_12px_36px_rgb(26_26_26/0.08)]">
           <div className="flex flex-col items-start gap-4">
@@ -243,27 +325,27 @@ function WalletConsentInner() {
                 )}
               >
                 {result.outcome === "VERIFIED"
-                  ? `Sent to ${request.verifierName}`
+                  ? `Sent to ${request.verifier.name}`
                   : result.outcome === "DECLINED"
                     ? "Nothing was shared."
                     : result.message ?? "Check failed."}
               </p>
             </div>
 
-            {result.outcome === "VERIFIED" && result.sharedLabels.length > 0 && (
+            {result.outcome === "VERIFIED" && result.shared.length > 0 && (
               <div className="w-full border-t border-line/10 pt-4">
                 <p className="font-mono text-[10.5px] font-semibold uppercase tracking-[0.08em] text-muted">
                   You shared:
                 </p>
                 <ul className="mt-2 divide-y divide-line/10">
-                  {result.sharedLabels.map((label) => (
+                  {result.shared.map((name) => (
                     <li
-                      key={label}
+                      key={name}
                       className="flex items-center justify-between gap-3 py-2 text-[14.5px] text-ink"
                     >
                       <span className="inline-flex items-center gap-2">
                         <CheckIcon size={15} className="text-ok" />
-                        <span>{label}</span>
+                        <span>{claimLabel(name)}</span>
                       </span>
                     </li>
                   ))}
@@ -271,7 +353,7 @@ function WalletConsentInner() {
               </div>
             )}
 
-            {result.outcome === "VERIFIED" && mockScenario === "AGE_FALSE" && (
+            {result.outcome === "VERIFIED" && result.underAge && (
               <Banner tone="warn" className="w-full">
                 You proved your age status accurately as under 18. The verifier receives{" "}
                 <strong className="font-semibold">outcome: VERIFIED</strong> with{" "}
@@ -295,6 +377,34 @@ function WalletConsentInner() {
             </div>
           </div>
         </Card>
+      ) : notice || !request ? (
+        <Card surface="solid" padded="xl" className="flex flex-col gap-5 shadow-[0_12px_36px_rgb(26_26_26/0.08)]">
+          <h1 className="font-display text-[26px] font-bold leading-[32px] tracking-[-0.02em] text-ink">
+            Verification request
+          </h1>
+          {notice ? (
+            <>
+              <Banner tone={notice.tone} title={notice.title}>
+                {notice.text}
+              </Banner>
+              <div className="flex flex-col gap-2">
+                {notice.retry && (
+                  <Button variant="primary" size="lg" fullWidth onClick={() => void load()}>
+                    Try again
+                  </Button>
+                )}
+                <LinkButton href="/wallet" variant="ghost" fullWidth>
+                  Back to wallet
+                </LinkButton>
+              </div>
+            </>
+          ) : (
+            <div className="flex items-center gap-3 text-[14px] text-muted">
+              <span className="inline-block h-6 w-6 rounded-full border-2 border-ink/20 border-t-accent spin-soft" />
+              <p>Loading the request…</p>
+            </div>
+          )}
+        </Card>
       ) : (
         /* Solid white ConsentScreen matching ./pngs/C-wallet/page-15.png */
         <Card surface="solid" padded="xl" className="flex flex-col gap-5 shadow-[0_12px_36px_rgb(26_26_26/0.08)]">
@@ -303,41 +413,30 @@ function WalletConsentInner() {
           </h1>
 
           <VerifierBadge
-            name={request.verifierName}
-            domain={request.verifierDomain}
-            verified={request.verifierVerified}
+            name={request.verifier.name}
+            domain={request.verifier.domain}
+            verified={verifierVerified}
           />
-
-          {blockedByState && (
-            <Banner tone="warn" title={request.state.replaceAll("_", " ")}>
-              {request.state === "EXPIRED"
-                ? "This request has expired. Ask the verifier for a fresh QR code."
-                : request.state === "ALREADY_USED"
-                  ? "This one-time request was already used."
-                  : "This request is currently being processed. Please wait a moment."}
-            </Banner>
-          )}
 
           <div>
             <p className="font-mono text-[10.5px] font-semibold uppercase tracking-[0.08em] text-muted">
               Purpose
             </p>
             <p className="mt-1 font-display text-[21px] font-semibold leading-[26px] text-ink">
-              {request.purposeLabel}
+              {request.purpose}
             </p>
           </div>
 
           {/* Live obsidian share summary */}
           <div className="flex items-center gap-2.5 rounded-[10px] bg-ink px-4 py-3 text-[13.5px] font-medium text-white">
             <ShieldCheckIcon size={17} className="text-white" />
-            <span>{shareSummary}</span>
+            <span>{shareSummary(disclose)}</span>
           </div>
 
           {matchingCredentials.length === 0 ? (
             <Banner tone="bad" title="No matching credential">
-              {mockScenario === "POLICY_MISMATCH"
-                ? "Your stored credentials do not satisfy this policy."
-                : "You don't have an active credential that can answer this request."}
+              You don&apos;t have a credential this request needs. Accepted:{" "}
+              {request.vcts.map((vct) => VCT_DISPLAY_NAMES[vct]).join(", ")}.
             </Banner>
           ) : (
             <>
@@ -363,23 +462,21 @@ function WalletConsentInner() {
                           type="radio"
                           name="credential-choice"
                           checked={checked}
-                          onChange={() => setSelectedCredId(cred.id)}
+                          onChange={() => chooseCredential(cred.id)}
                           className="mt-0.5"
                         />
                         <div className="min-w-0">
                           <p className="text-[14.5px] font-semibold text-ink">
-                            {cred.title} · {cred.issuerName}
+                            {VCT_DISPLAY_NAMES[cred.vct]} · {cred.issuerName}
                           </p>
                           <p className="mt-0.5 font-mono text-[12px] text-muted">
-                            {cred.issuerOrigin} · added {formatShortDate(cred.addedAt)}
+                            {hostOf(cred.iss)} · added {formatShortDate(cred.addedAt)}
                           </p>
-                          {request.policyId === "age-over-18" && (
+                          {request.requiredClaims.includes("ageOver18") && (
                             <p className="mt-1 text-[12.5px] text-ink/80">
                               Will report:{" "}
                               <span className="font-mono font-semibold">
-                                {mockScenario === "AGE_FALSE"
-                                  ? "No (under 18)"
-                                  : formatDisclosedValue("ageOver18", cred.claims.ageOver18)}
+                                {formatDisclosedValue("ageOver18", cred.claims.ageOver18)}
                               </span>
                             </p>
                           )}
@@ -399,7 +496,7 @@ function WalletConsentInner() {
                   {request.requiredClaims.map((key) => (
                     <Toggle
                       key={key}
-                      label={CLAIM_LABELS[key] ?? key}
+                      label={claimLabel(key)}
                       checked={true}
                       required
                       onChange={() => {}}
@@ -409,16 +506,16 @@ function WalletConsentInner() {
               </div>
 
               {/* Optional claims (default off) */}
-              {request.optionalClaims.length > 0 && (
+              {optionalClaims.length > 0 && (
                 <div className="border-t border-line/10 pt-3">
                   <p className="font-mono text-[10.5px] font-semibold uppercase tracking-[0.08em] text-muted">
                     Optional
                   </p>
                   <div className="divide-y divide-line/10">
-                    {request.optionalClaims.map((key) => (
+                    {optionalClaims.map((key) => (
                       <Toggle
                         key={key}
-                        label={CLAIM_LABELS[key] ?? key}
+                        label={claimLabel(key)}
                         checked={selectedOptional.includes(key)}
                         onChange={(checked) => toggleOptional(key, checked)}
                       />
@@ -462,7 +559,7 @@ function WalletConsentInner() {
           )}
 
           <div className="rounded-[10px] border border-line/10 bg-bg px-4 py-3">
-            <Countdown expiresAt={request.expiresAt} />
+            <Countdown expiresAt={request.expiresAt} onExpire={handleExpire} />
           </div>
 
           <div className="rounded-[10px] border border-dashed border-ink/25 bg-bg/50 px-4 py-3 text-[13px] font-medium text-ink">
@@ -470,7 +567,7 @@ function WalletConsentInner() {
           </div>
 
           <div className="flex flex-col gap-2">
-            {request.verifierVerified && !blockedByState && matchingCredentials.length > 0 && (
+            {verifierVerified && matchingCredentials.length > 0 && (
               <Button
                 variant="primary"
                 size="lg"
@@ -482,10 +579,16 @@ function WalletConsentInner() {
                 Approve and share
               </Button>
             )}
-            <Button variant="secondary" size="lg" fullWidth onClick={() => void handleDecline()}>
+            <Button
+              variant="secondary"
+              size="lg"
+              fullWidth
+              disabled={submitting}
+              onClick={() => void handleDecline()}
+            >
               Decline
             </Button>
-            {(blockedByState || !request.verifierVerified || matchingCredentials.length === 0) && (
+            {(!verifierVerified || matchingCredentials.length === 0) && (
               <LinkButton href="/wallet" variant="ghost" fullWidth>
                 Back to wallet
               </LinkButton>
@@ -494,13 +597,5 @@ function WalletConsentInner() {
         </Card>
       )}
     </WalletShell>
-  );
-}
-
-export default function WalletConsentPage() {
-  return (
-    <Suspense fallback={<div className="min-h-dvh bg-bg" />}>
-      <WalletConsentInner />
-    </Suspense>
   );
 }

@@ -1,15 +1,14 @@
 "use client";
 
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import { PortalShell } from "./PortalShell";
-import { usePortalStore } from "@/lib/portal-store";
+import { PortalState } from "./PortalState";
+import { useSession } from "@/lib/session";
 
 export function AdminNav({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-  const router = useRouter();
-  const adminEmail = usePortalStore((s) => s.adminEmail);
-  const signOutAdmin = usePortalStore((s) => s.signOutAdmin);
+  const { user, error, signOut } = useSession("ADMIN");
 
   const links = [
     { href: "/admin", label: "Approvals", active: pathname === "/admin" },
@@ -21,13 +20,10 @@ export function AdminNav({ children }: { children: ReactNode }) {
       wordmark="ProofPass Admin"
       wordmarkHref="/admin"
       links={links}
-      userEmail={adminEmail}
-      onSignOut={() => {
-        signOutAdmin();
-        router.push("/admin/login");
-      }}
+      userEmail={user?.email}
+      onSignOut={() => void signOut()}
     >
-      {children}
+      {user ? children : <PortalState error={error} />}
     </PortalShell>
   );
 }

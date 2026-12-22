@@ -4,7 +4,8 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { WalletShell } from "@/components/WalletShell";
 import { Banner, Button, Card, Field, SegmentedControl } from "@/components/ui";
-import { parseProofPassLink } from "@/lib/links";
+import { parseWalletLink, savePendingOffer } from "@/lib/wallet/links";
+import { resolveIssuer } from "@/lib/wallet/offers";
 
 type ScanMode = "camera" | "upload" | "paste";
 
@@ -13,14 +14,13 @@ const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 function WalletScanInner() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const mockScenario = searchParams.get("mock");
   const initialModeParam = searchParams.get("mode");
 
   const [mode, setMode] = useState<ScanMode>("upload");
   const [cameraActive, setCameraActive] = useState(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [pasteValue, setPasteValue] = useState("");
-  const [foreignLink, setForeignLink] = useState<string | null>(null);
+  const [foreignLink, setForeignLink] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [uploadStatus, setUploadStatus] = useState<string | null>(null);
   const [thumbnailUrl, setThumbnailUrl] = useState<string | null>(null);
@@ -45,24 +45,19 @@ function WalletScanInner() {
     }
   }, [initialModeParam]);
 
-  useEffect(() => {
-    if (mockScenario === "NO_QR_IN_IMAGE") {
-      setUploadError(
-        "We couldn't find a QR code in that photo. Try a flatter, brighter photo or use the camera.",
-      );
-    }
-  }, [mockScenario]);
-
   const handleDecodedValue = useCallback(
-    (raw: string) => {
-      setForeignLink(null);
+    async (raw: string) => {
+      setForeignLink(false);
       setUploadError(null);
-      const parsed = parseProofPassLink(raw, typeof window !== "undefined" ? window.location.origin : undefined);
-      if (parsed.kind === "foreign") {
-        setForeignLink(raw);
-        return;
-      }
-      router.push(parsed.path);
+      const link = parseWalletLink(raw);
+      if (link?.kind === "offer") {
+        // The next page resolves the issuer; the code never enters the address.
+        savePendingOffer(link.offer);
+        router.push("/wallet/offer");
+      } else if (link?.kind === "request") router.push(link.path);
+      else if (link && (await resolveIssuer(link.issuerOrigin).catch(() => null)))
+        router.push(link.path);
+      else setForeignLink(true);
     },
     [router],
   );
@@ -91,7 +86,7 @@ function WalletScanInner() {
           video,
           (result) => {
             scanner.stop();
-            handleDecodedValue(result.data);
+            void handleDecodedValue(result.data);
           },
           { returnDetailedScanResult: true, highlightScanRegion: true },
         );
@@ -126,7 +121,7 @@ function WalletScanInner() {
 
   async function handleImageFile(file: File | null | undefined) {
     if (!file) return;
-    setForeignLink(null);
+    setForeignLink(false);
     setUploadError(null);
     setUploadStatus(null);
 
@@ -144,7 +139,7 @@ function WalletScanInner() {
       const { default: QrScanner } = await import("qr-scanner");
       const result = await QrScanner.scanImage(file, { returnDetailedScanResult: true });
       setUploadStatus(null);
-      handleDecodedValue(result.data);
+      void handleDecodedValue(result.data);
     } catch {
       setUploadStatus(null);
       setUploadError(
@@ -156,7 +151,7 @@ function WalletScanInner() {
   function handlePasteSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!pasteValue.trim()) return;
-    handleDecodedValue(pasteValue);
+    void handleDecodedValue(pasteValue);
   }
 
   return (
@@ -325,35 +320,6 @@ function WalletScanInner() {
                 </p>
               </form>
 
-              <div className="mt-auto border-t border-line/10 pt-4">
-                <p className="font-mono text-[10.5px] font-semibold uppercase tracking-[0.08em] text-muted">
-                  Quick demo links
-                </p>
-                <div className="mt-2 flex flex-wrap gap-2">
-                  <Button
-                    variant="secondary"
-                    onClick={() =>
-                      handleDecodedValue("/wallet/r/req-cinema-age-18?mock=MULTI_MATCH")
-                    }
-                  >
-                    Demo 18+ request
-                  </Button>
-                  <Button
-                    variant="secondary"
-                    onClick={() =>
-                      handleDecodedValue("/wallet/offer#o=offer-dce-2026-01&c=demo")
-                    }
-                  >
-                    Demo offer
-                  </Button>
-                  <Button
-                    variant="secondary"
-                    onClick={() => handleDecodedValue("https://evil-phishing.example/login")}
-                  >
-                    Test foreign QR
-                  </Button>
-                </div>
-              </div>
             </Card>
           </div>
         )}

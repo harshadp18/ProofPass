@@ -5,8 +5,9 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect } from "react";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/cn";
-import { useWalletStore } from "@/lib/store";
+import { useInboxCount, useWalletStore } from "@/lib/wallet/store";
 import { Backdrop } from "./Backdrop";
+import { StorageBlocked } from "./StorageBlocked";
 import { Toast } from "./ui";
 import {
   ActivityIcon,
@@ -96,57 +97,24 @@ export function WalletShell({
 }: WalletShellProps) {
   const pathname = usePathname();
   const router = useRouter();
-  const initialized = useWalletStore((s) => s.initialized);
-  const vaultExists = useWalletStore((s) => s.vaultExists);
-  const unlocked = useWalletStore((s) => s.unlocked);
+  const status = useWalletStore((s) => s.status);
   const username = useWalletStore((s) => s.username);
-  const inboxCount = useWalletStore((s) => s.inboxCount);
+  const inboxCount = useInboxCount();
   const toastMessage = useWalletStore((s) => s.toastMessage);
-  const hydrate = useWalletStore((s) => s.hydrate);
+  const init = useWalletStore((s) => s.init);
   const lock = useWalletStore((s) => s.lock);
-  const touchActivity = useWalletStore((s) => s.touchActivity);
-  const setHiddenState = useWalletStore((s) => s.setHiddenState);
-  const checkAutoLock = useWalletStore((s) => s.checkAutoLock);
   const showToast = useWalletStore((s) => s.showToast);
 
   useEffect(() => {
-    if (!initialized) {
-      void hydrate();
-    }
-  }, [initialized, hydrate]);
+    void init();
+  }, [init]);
 
   useEffect(() => {
-    if (!requireUnlock || !initialized) return;
-    if (!vaultExists) {
-      const next = encodeURIComponent(pathname || "/wallet");
-      router.replace(`/wallet/setup?next=${next}`);
-    } else if (!unlocked) {
-      const next = encodeURIComponent(pathname || "/wallet");
-      router.replace(`/wallet/unlock?next=${next}`);
-    }
-  }, [requireUnlock, initialized, vaultExists, unlocked, pathname, router]);
-
-  useEffect(() => {
-    if (!unlocked) return;
-    const onActivity = () => touchActivity();
-    const onVisibility = () => setHiddenState(document.hidden);
-    const interval = window.setInterval(() => {
-      if (checkAutoLock()) {
-        router.replace(`/wallet/unlock?next=${encodeURIComponent(pathname || "/wallet")}`);
-      }
-    }, 15_000);
-
-    window.addEventListener("pointerdown", onActivity, { passive: true });
-    window.addEventListener("keydown", onActivity, { passive: true });
-    document.addEventListener("visibilitychange", onVisibility);
-
-    return () => {
-      window.clearInterval(interval);
-      window.removeEventListener("pointerdown", onActivity);
-      window.removeEventListener("keydown", onActivity);
-      document.removeEventListener("visibilitychange", onVisibility);
-    };
-  }, [unlocked, touchActivity, setHiddenState, checkAutoLock, router, pathname]);
+    if (!requireUnlock) return;
+    const next = encodeURIComponent(pathname || "/wallet");
+    if (status === "NO_VAULT") router.replace(`/wallet/setup?next=${next}`);
+    else if (status === "LOCKED") router.replace(`/wallet/unlock?next=${next}`);
+  }, [requireUnlock, status, pathname, router]);
 
   const isWallet = pathname === "/wallet";
   const isActivity = pathname.startsWith("/wallet/activity");
@@ -155,6 +123,8 @@ export function WalletShell({
     lock();
     router.replace("/wallet/unlock");
   }
+
+  if (status === "UNAVAILABLE") return <StorageBlocked />;
 
   return (
     <div className="relative min-h-dvh text-ink">
@@ -284,7 +254,7 @@ export function WalletShell({
                 : "max-w-4xl",
         )}
       >
-        {requireUnlock && (!initialized || !unlocked) ? (
+        {requireUnlock && status !== "UNLOCKED" ? (
           <div className="mx-auto mt-16 flex max-w-xs flex-col items-center gap-3 rounded-[16px] glass p-8 text-center">
             <span className="inline-block h-6 w-6 rounded-full border-2 border-ink/20 border-t-accent spin-soft" />
             <p className="text-[14px] text-muted">Checking wallet status…</p>

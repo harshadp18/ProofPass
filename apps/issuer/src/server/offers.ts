@@ -2,6 +2,7 @@
 import { randomInt } from "node:crypto";
 import {
   b64uEncodeString,
+  CLAIM_NAMES,
   isVctAllowedForKind,
   issueSdJwtVc,
   randomB64u43,
@@ -210,7 +211,8 @@ export const previewOffer = (offerId: string, code: string | null): Promise<Offe
     issuer: { name: env().ISSUER_DISPLAY_NAME, origin: env().ISSUER_ORIGIN },
     vct: credential.vct as VctId,
     vctDisplayName: VCT_DISPLAY_NAMES[credential.vct as VctId],
-    claimNames: Object.keys(credential.claims),
+    // jsonb does not keep the order of the keys.
+    claimNames: CLAIM_NAMES[credential.vct as VctId].filter((name) => name in credential.claims),
     expiresAt: offer.expiresAt.toISOString(),
   }));
 

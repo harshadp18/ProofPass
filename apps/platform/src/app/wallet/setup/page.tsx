@@ -3,49 +3,54 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
+import { checkPassphrase, type PassphraseError } from "@proofpass/core";
 import { Backdrop } from "@/components/Backdrop";
+import { PendingOfferCard, usePendingIssuer } from "@/components/PendingOfferCard";
+import { StorageBlocked } from "@/components/StorageBlocked";
 import { Banner, Button, Card, Field } from "@/components/ui";
-import { BrandMark, DocumentQrIcon } from "@/components/ui/icons";
+import { BrandMark } from "@/components/ui/icons";
 import { evaluatePassphrase } from "@/lib/passphrase";
 import { safeNextPath } from "@/lib/safe-next";
-import { readPendingOffer, useWalletStore } from "@/lib/store";
-import { hasWebCryptoSubtle } from "@/lib/vault";
-import type { PendingOfferSession } from "@/lib/types";
+import { readPendingOffer } from "@/lib/wallet/links";
+import { useWalletStore } from "@/lib/wallet/store";
 import { cn } from "@/lib/cn";
+
+const PASSPHRASE_ERRORS: Record<PassphraseError, string> = {
+  TOO_SHORT: "Use at least 12 characters. A short sentence works well.",
+  TOO_LONG: "Use 128 characters or fewer.",
+  TOO_COMMON: "That passphrase is too common. Try a short personal sentence.",
+  TOO_SIMPLE: "Under 16 characters, include at least 3 of: lowercase, uppercase, number, symbol.",
+};
 
 function WalletSetupInner() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const setupWallet = useWalletStore((s) => s.setupWallet);
-  const vaultExists = useWalletStore((s) => s.vaultExists);
-  const unlocked = useWalletStore((s) => s.unlocked);
-  const hydrate = useWalletStore((s) => s.hydrate);
-  const initialized = useWalletStore((s) => s.initialized);
+  const status = useWalletStore((s) => s.status);
+  const init = useWalletStore((s) => s.init);
+  const createWallet = useWalletStore((s) => s.create);
+  const pendingIssuer = usePendingIssuer();
 
-  const [pendingOffer, setPendingOffer] = useState<PendingOfferSession | null>(null);
   const [username, setUsername] = useState("");
   const [passphrase, setPassphrase] = useState("");
   const [repeat, setRepeat] = useState("");
-  const [seedDemo, setSeedDemo] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const [insecureHttpPreview, setInsecureHttpPreview] = useState(false);
+  const [insecureHttp, setInsecureHttp] = useState(false);
 
   const nextTarget = safeNextPath(searchParams.get("next"), "/wallet");
 
   useEffect(() => {
-    setPendingOffer(readPendingOffer());
-    setInsecureHttpPreview(!hasWebCryptoSubtle());
-    if (!initialized) void hydrate();
-  }, [initialized, hydrate]);
+    setInsecureHttp(!globalThis.crypto?.subtle);
+    void init();
+  }, [init]);
 
   useEffect(() => {
-    if (initialized && unlocked) {
-      router.replace(pendingOffer ? "/wallet/offer" : nextTarget);
-    } else if (initialized && vaultExists && !unlocked) {
+    if (status === "UNLOCKED") {
+      router.replace(readPendingOffer() ? "/wallet/offer" : nextTarget);
+    } else if (status === "LOCKED") {
       router.replace(`/wallet/unlock?next=${encodeURIComponent(nextTarget)}`);
     }
-  }, [initialized, unlocked, vaultExists, pendingOffer, nextTarget, router]);
+  }, [status, nextTarget, router]);
 
   const strength = evaluatePassphrase(passphrase);
   const repeatError =
@@ -59,8 +64,9 @@ function WalletSetupInner() {
       setError("Choose a username (3–32 characters: letters, numbers, . _ -).");
       return;
     }
-    if (!strength.valid) {
-      setError(strength.error ?? "Choose a stronger passphrase.");
+    const policy = checkPassphrase(passphrase);
+    if (!policy.ok) {
+      setError(PASSPHRASE_ERRORS[policy.error]);
       return;
     }
     if (passphrase !== repeat) {
@@ -70,13 +76,15 @@ function WalletSetupInner() {
 
     setSubmitting(true);
     try {
-      await setupWallet(passphrase, cleanUsername, seedDemo);
-      router.replace(pendingOffer ? "/wallet/offer" : nextTarget);
+      // The effect above moves on when the wallet is open.
+      await createWallet(passphrase, cleanUsername);
     } catch {
       setError("Could not create your wallet on this browser.");
       setSubmitting(false);
     }
   }
+
+  if (status === "UNAVAILABLE") return <StorageBlocked />;
 
   return (
     <div className="relative min-h-dvh flex flex-col text-ink">
@@ -109,26 +117,16 @@ function WalletSetupInner() {
             Create your wallet
           </h1>
 
-          {pendingOffer && (
-            <div className="mt-4 rounded-[10px] border border-line/12 bg-card p-3.5 text-[13.5px] leading-[19px] text-ink enter-soft">
-              <div className="flex items-start gap-2.5">
-                <DocumentQrIcon size={17} className="mt-0.5 text-accent" />
-                <p>
-                  You&apos;re adding a credential from{" "}
-                  <strong className="font-semibold">{pendingOffer.issuerName}</strong>. First,
-                  create your wallet.
-                </p>
-              </div>
-            </div>
-          )}
+          {pendingIssuer && <PendingOfferCard issuerName={pendingIssuer} step="create your wallet" />}
 
           <p className="mt-4 text-[14px] leading-[20px] text-ink/85">
             This passphrase is the only key to your wallet. Nobody can recover it.
           </p>
 
-          {insecureHttpPreview && (
-            <Banner tone="warn" title="Local HTTP preview" className="mt-4">
-              Your browser disables WebCrypto on plain HTTP LAN addresses. Creating a wallet here uses an unencrypted local mock preview — use HTTPS or <span className="font-mono">localhost</span> for real AES-256-GCM encryption.
+          {insecureHttp && (
+            <Banner tone="warn" title="Encryption is not available" className="mt-4">
+              Your browser disables encryption on plain HTTP addresses. Open ProofPass over HTTPS or{" "}
+              <span className="font-mono">localhost</span> to create a wallet.
             </Banner>
           )}
 
@@ -187,15 +185,6 @@ function WalletSetupInner() {
               error={repeatError}
             />
 
-            <label className="flex min-h-[44px] cursor-pointer items-center gap-2.5 text-[13px] text-ink/85">
-              <input
-                type="checkbox"
-                checked={seedDemo}
-                onChange={(e) => setSeedDemo(e.target.checked)}
-              />
-              <span>Load sample multi-issuer credentials for mock demo</span>
-            </label>
-
             <div className="rounded-[10px] border border-dashed border-ink/25 bg-card/90 p-3.5 text-[13px] leading-[19px] text-ink/90">
               <strong className="font-semibold">No recovery.</strong> If you forget this
               passphrase or lose this device, ask your college, employer or community to issue
@@ -210,6 +199,7 @@ function WalletSetupInner() {
               size="lg"
               fullWidth
               loading={submitting}
+              disabled={insecureHttp}
             >
               Create wallet
             </Button>

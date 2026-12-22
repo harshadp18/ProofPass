@@ -1,26 +1,38 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useState } from "react";
 import { Backdrop } from "@/components/Backdrop";
-import { Button, Card, Field } from "@/components/ui";
+import { Banner, Button, Card, Field } from "@/components/ui";
 import { BrandMark, UserIcon } from "@/components/ui/icons";
-import { usePortalStore } from "@/lib/portal-store";
+import { isTier2Enabled } from "@/lib/features";
+import { messageOf } from "@/lib/api-client";
+import { safeNextPath } from "@/lib/safe-next";
+import { cn } from "@/lib/cn";
+import { useSignIn } from "@/lib/session";
 
-export default function VerifierLoginPage() {
+function VerifierLoginInner() {
   const router = useRouter();
-  const signInVerifier = usePortalStore((s) => s.signInVerifier);
+  const searchParams = useSearchParams();
+  const signIn = useSignIn("VERIFIER");
 
-  const [email, setEmail] = useState("ops@acme-careers.example");
-  const [password, setPassword] = useState("demo-password");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  function handleSubmit(e: React.FormEvent) {
+  async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setLoading(true);
-    signInVerifier(email);
-    router.push("/verify");
+    setError(null);
+    try {
+      await signIn(email, password);
+      router.replace(safeNextPath(searchParams.get("next"), "/verify"));
+    } catch (e) {
+      setError(messageOf(e));
+      setLoading(false);
+    }
   }
 
   return (
@@ -56,13 +68,14 @@ export default function VerifierLoginPage() {
             Verifier login
           </h1>
           <p className="mt-1.5 text-[14px] text-muted">
-            Sign in to create verification requests, check proofs, and manage API keys.
+            Sign in to create verification requests and check proofs.
           </p>
 
           <form onSubmit={handleSubmit} className="mt-5 flex flex-col gap-4">
             <Field
               label="Email"
               type="email"
+              autoComplete="username"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
@@ -70,23 +83,32 @@ export default function VerifierLoginPage() {
             <Field
               label="Password"
               type="password"
+              autoComplete="current-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               required
             />
+            {error && <Banner tone="bad">{error}</Banner>}
             <Button type="submit" variant="obsidian" size="lg" fullWidth loading={loading}>
               Sign in
             </Button>
           </form>
 
+          {isTier2Enabled() && (
           <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-ink/10 pt-4 text-[13px]">
             <span className="text-muted">New organisation?</span>
             <Link href="/verify/signup" className="inline-flex min-h-[44px] items-center font-semibold text-accent hover:underline">
               Create account
             </Link>
           </div>
+          )}
 
-          <div className="flex flex-wrap items-center justify-between gap-2 text-[12.5px] text-muted">
+          <div
+            className={cn(
+              "flex flex-wrap items-center justify-between gap-2 text-[12.5px] text-muted",
+              !isTier2Enabled() && "mt-5 border-t border-ink/10 pt-4",
+            )}
+          >
             <span>Other portals:</span>
             <div className="flex items-center gap-3">
               <Link href="/admin/login" className="inline-flex min-h-[44px] items-center font-medium text-ink hover:text-accent">
@@ -100,5 +122,13 @@ export default function VerifierLoginPage() {
         </Card>
       </main>
     </div>
+  );
+}
+
+export default function VerifierLoginPage() {
+  return (
+    <Suspense fallback={<div className="min-h-dvh bg-bg" />}>
+      <VerifierLoginInner />
+    </Suspense>
   );
 }
