@@ -26,9 +26,7 @@ SPEC tests that belong to built features but are not written yet (BUILD_PLAN §6
 | TX-08 | Adapter with zero, two or date gates | 5 | the good case is TE-22 |
 | TX-12 | Worker stopped during a flow | 5 | state is only in `storage.session` |
 | TP-45 | System verifier: no user, no key, `site_origin` cleared after 24 h | 5 | the 403 when suspended is asserted |
-| TA-05 | Real Aadhaar QR | 6 | manual and optional; needs the UIDAI certificates |
-| TA-06 | Pinned certificate files | 6 | security; a wrong fingerprint stops the startup in code, but no certificate is pinned yet |
+| TA-05 | Real Aadhaar QR | 6 | manual and optional; the UIDAI certificates are pinned, no real card was tried |
+| TA-06 (CCA part) | Pinned CCA root files | 7 | security; the UIDAI part passes, the CCA roots are not in the repo |
 | TA-17 | Fixtures byte-identical when generated twice | 6 | checked by hand on 22 December |
-| TA-19 | The package writes nothing to console, disk or network | 6 | security; TI-25 covers the console for the bridge |
-| TI-29 | Bridge credential: revoke sets the bit, row found by id only | 6 | security; the bridge portal revokes in a browser |
 | TI-26 (PDF part) | PDF size and type limits | 7 | comes with the marksheet route |

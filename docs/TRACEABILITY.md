@@ -25,9 +25,9 @@ Status: `not started`, `in progress`, `done`, `deferred`. A feature is `done` on
 | V-13 Extension | done | TX-01, 03, 05, 06, 10, 11, TE-22, TE-23 |
 | V-14 Demo Cinema | done | TE-20 |
 | V-15 Live site | open | 22 Dec: on the live unsobered.com the button appears once in the gate (page load only). The complete flow there is tested by the user in Chrome |
-| V-10 Bridge | in progress | Aadhaar part done: TI-24 to TI-27; TI-29 open (TEST-DEBT); marksheet route in Phase 7 |
+| V-10 Bridge | in progress | Aadhaar part done: TI-24 to TI-27, TI-29; marksheet route in Phase 7 |
 | V-11 Add a document | in progress | Aadhaar part done: TE-24, TE-25; Marksheet choice in Phase 7 |
-| V-20 Document checks | in progress | Aadhaar part done: TA-01 to TA-04, TA-07, TA-08; TA-05 not done, no UIDAI certificate pinned; marksheet in Phase 7 |
+| V-20 Document checks | in progress | Aadhaar part done: TA-01 to TA-04, TA-06 to TA-08, TA-19; seven UIDAI certificates pinned; TA-05 (real card) not done; marksheet in Phase 7 |
 
 ## Features
 
@@ -58,7 +58,7 @@ Status: `not started`, `in progress`, `done`, `deferred`. A feature is `done` on
 | F-23 | §9.23 | `core/src/vct.ts`, `core/src/policy/seeds.ts`, `issuer/src/server/kinds.ts`, `members.ts`, seeds | §8.1.2, §8.2.2, §8.2.3 | TC-03, TC-26, TC-27, TI-17, TI-18, TP-35, TP-36 | in progress | TC-03, TC-26, TC-27 pass; Corp and Club are T2 |
 | F-24 | §9.24 | `issuer/src/server/inbox.ts`, `offers.ts`, `platform/src/lib/wallet/inbox.ts`, `app/wallet/activity`, issuer `app/issue` | §8.1.4, §8.1.8 | TI-19 to TI-22, TE-18 | deferred | T2; link proof in core done |
 | F-25 | §9.25 | `platform/src/server/api-keys.ts`, `app/verify/api-keys`, `apps/partner/*` | §8.2.4 | TP-34, TE-20 | done | TP-34, TE-20 pass |
-| F-26 | §9.26, §5.14.2 | `attest/src/aadhaar/*`, `issuer/src/server/attest.ts`, `app/wallet/document` | §8.1.9 | TA-01 to TA-08, TA-17, TA-19, TI-24 to TI-27, TI-29, TP-39, TE-24, TE-25 | in progress | Works with the test key. No UIDAI certificate is pinned, so a real Aadhaar gets the amber result; TA-05, TA-06, TA-17, TA-19, TI-29 open |
+| F-26 | §9.26, §5.14.2 | `attest/src/aadhaar/*`, `issuer/src/server/attest.ts`, `app/wallet/document` | §8.1.9 | TA-01 to TA-08, TA-17, TA-19, TI-24 to TI-27, TI-29, TP-39, TE-24, TE-25 | in progress | Works with the test key; the UIDAI certificates are pinned. TA-05 (real card) not done, TA-17 open |
 | F-27 | §9.27, §5.14.3 | `attest/src/marksheet/*`, `issuer/src/server/attest.ts` | §8.1.9 | TA-09 to TA-16, TA-20, TI-26, TE-26 | in progress | Type, policies and API schemas only (TC-28); needs V-10, V-11, V-20 |
 | F-28 | §9.28, §5.15 | `core/src/receipt.ts`, `platform/src/server/receipts.ts`, `apps/partner/src/lib/proofpass.ts` | §8.2.4, §8.2.5, §8.2.7 | TC-31, TP-42, TP-44, TE-20 | done | TC-31, TP-42, TP-44, TE-20 pass |
 | F-29 | §9.29 | `apps/extension/*`, `platform/src/server/extension.ts`, `core/src/ext/sites.ts` | §8.2.6 | TX-01 to TX-12, TP-40 to TP-43, TP-45, TE-22, TE-23 | in progress | TX-01, 03, 05, 06, 10, 11, TP-40 to TP-43, TE-22, TE-23 pass; the live site (V-15) is not tested; open: TEST-DEBT |
@@ -92,7 +92,7 @@ Status: `not started`, `in progress`, `done`, `deferred`. A feature is `done` on
 | S-22 | Verifier API keys: hashed at rest, shown once, Bearer accepted only on the three request endpoints, revocable, never logged; Bearer + cookie together rejected. | TP-34 | done | TP-34 passes |
 | S-23 | Mailbox: secret only in the vault; issuer stores its hash; linking requires a proof from a holder key the issuer issued to; DIRECT offers redeemable only with the member's mailbox secret and holder PoP. | TI-19, TI-20 (T2) | not started |  |
 | S-24 | QR images (paper, request and Aadhaar) are decoded in the browser only; images are never uploaded or stored. | TE-19 (T2), TE-24 | in progress | TE-24 passes; TE-19 is T2 |
-| S-25 | Bridge stores and logs no claim value, document content or document hash; `attested_credentials` has exactly the columns of §7.1. | TI-24, TI-25, TA-19 | in progress | TI-24, TI-25 pass; TA-19 open |
+| S-25 | Bridge stores and logs no claim value, document content or document hash; `attested_credentials` has exactly the columns of §7.1. | TI-24, TI-25, TA-19 | in progress | TI-24, TI-25 pass; TA-19 passes for the Aadhaar part |
 | S-26 | Document signature is verified before any field is parsed; nothing is minted unless the verdict is `CRYPTO_VERIFIED`. | TA-02, TA-03, TA-10, TE-25 | in progress | TA-02, TA-03, TE-25 pass; TA-10 comes with the marksheet |
 | S-27 | PDF trust = pinned root **and** allow-listed signer; the signature covers the whole file. | TA-10, TA-12, TA-16 | not started |  |
 | S-28 | Test anchors load only with `DEMO_MODE=true`; `TEST` evidence is signed into the credential, shown everywhere, and rejected outside demo mode. | TA-08, TP-39, TE-24 | done | TC-30, TA-08, TP-39, TE-24 pass |

@@ -1,14 +1,17 @@
-/** TI-24 to TI-27: the attestation routes of the bridge. The documents are synthetic. */
+/** TI-24 to TI-27 and TI-29: the attestation routes of the bridge. The documents are synthetic. */
 import { generateKeyPairSync } from "node:crypto";
 import {
   createPopJwt,
+  createPresentation,
   generateP256,
   getStatus,
   parseCompactJwt,
   STATUS_INVALID,
   VCT,
+  verifySdJwtPresentation,
   type JWK,
 } from "@proofpass/core";
+import { verifyStatusListToken } from "@proofpass/core/status/token";
 import {
   AttestationsResponse,
   AttestNonceResponse,
@@ -17,10 +20,12 @@ import {
 import postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildBody, signBody, tamper, toText } from "../../../../packages/attest/scripts/aadhaar-payload";
+import { GET as metadataRoute } from "@/app/.well-known/jwt-vc-issuer/route";
 import { POST as aadhaarRoute } from "@/app/api/v1/attest/aadhaar-qr/route";
 import { POST as nonceRoute } from "@/app/api/v1/attest/nonce/route";
 import { GET as attestationsRoute } from "@/app/api/v1/attestations/route";
 import { POST as statusRoute } from "@/app/api/v1/attestations/[credentialId]/status/route";
+import { GET as listRoute } from "@/app/status/[listId]/route";
 import { db } from "@/db/client";
 import { statusLists } from "@/db/schema";
 import { resetEnv } from "@/env";
@@ -271,5 +276,82 @@ describe("TI-27 bridge routes", () => {
     } finally {
       setKind("BRIDGE");
     }
+  });
+});
+
+describe("TI-29 a bridge credential and its status", () => {
+  /** Checks the credential as the platform does, with the public documents of the bridge only. */
+  async function check(credential: string) {
+    const metadata = (await (await call(metadataRoute, "/x")).json()) as { jwks: { keys: JWK[] } };
+    const resolveKey = async (kid: string) => metadata.jwks.keys.find((k) => k.kid === kid) ?? null;
+    const now = Math.floor(Date.now() / 1000);
+    const request = {
+      audience: PLATFORM,
+      nonce: "N".repeat(43),
+      vcts: [VCT.AADHAAR_QR],
+      requiredClaims: ["ageOver21"],
+      optionalClaims: [],
+    };
+    const presentation = await createPresentation({
+      credential,
+      disclose: ["ageOver21"],
+      holderPrivateJwk: holder,
+      audience: request.audience,
+      nonce: request.nonce,
+      now,
+    });
+    return verifySdJwtPresentation(
+      { presentation, request, now },
+      {
+        issuerKind: () => "BRIDGE",
+        acceptTestEvidence: true,
+        resolveIssuerKey: async (_iss, kid) => ({ ok: true, publicJwk: (await resolveKey(kid))! }),
+        resolveStatus: async (uri, idx) => {
+          const listId = new URL(uri).pathname.split("/").at(-1)!;
+          const token = await (await call(listRoute, "/x", { params: { listId } })).text();
+          const list = await verifyStatusListToken(token, { uri, now, resolveKey });
+          if (!list.ok) throw new Error(list.code);
+          return { ok: true, value: getStatus(list.bytes, idx) };
+        },
+      },
+    );
+  }
+  const mint = async () => {
+    const r = AttestResponse.parse(await (await attest(QR)).json());
+    if (!r.minted) throw new Error("not minted");
+    return r;
+  };
+
+  it("verifies with metadata and status list until it is revoked by its id", async () => {
+    const [first, second] = [await mint(), await mint()];
+    for (const { credential } of [first, second])
+      expect(await check(credential)).toMatchObject({
+        ok: true,
+        evidence: "TEST",
+        disclosedClaims: { ageOver21: true },
+      });
+
+    const cookie = await adminCookie();
+    const revoke = (credentialId: string) =>
+      call(statusRoute, "/x", {
+        cookie,
+        body: { action: "REVOKE", reason: "OTHER" },
+        params: { credentialId },
+      });
+    // Neither an unknown id nor another value of the credential finds a row.
+    const { payload } = parseCompactJwt(first.credential.split("~")[0]!);
+    const index = (payload as { status: { status_list: { idx: number } } }).status.status_list.idx;
+    for (const id of [crypto.randomUUID(), String(index), MARKERS.name])
+      expect([400, 404]).toContain((await revoke(id)).status);
+    expect(await check(first.credential)).toMatchObject({ ok: true });
+
+    expect((await revoke(first.credentialId)).status).toBe(200);
+    expect(await check(first.credential)).toMatchObject({ ok: false, code: "CREDENTIAL_REVOKED" });
+    expect(await check(second.credential)).toMatchObject({ ok: true });
+    const { items } = AttestationsResponse.parse(
+      await (await call(attestationsRoute, "/x", { cookie })).json(),
+    );
+    const state = (id: string) => items.find((i) => i.credentialId === id)!.state;
+    expect([state(first.credentialId), state(second.credentialId)]).toEqual(["REVOKED", "ISSUED"]);
   });
 });

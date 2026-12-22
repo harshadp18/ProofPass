@@ -60,5 +60,5 @@ DV-01 to DV-10 were recorded under v4.2 (`git show ab35bf4:docs/DEVIATIONS.md`) 
 |---|---|
 | Vercel client-IP header check (§4.5), with documentation link | Phase 3 |
 | Live check of `unsobered.com` and `sulavineyards.com` from India (V-15). 22 Dec, `unsobered.com`: the gate is a Yes/No question and the button appears once; the complete flow is not tested there | 24 and 25 December |
-| TA-05 (real Aadhaar QR): not done; no UIDAI certificate is pinned, so a real code gets the amber result | when the `.cer` files are there |
+| TA-05 (real Aadhaar QR): not done. All seven UIDAI certificates of §5.14.5 are pinned (no deviation: UIDAI still serves every one, also the two of 2017 and 2018) | by a team member, privately |
 | TA-13 (real marksheet): pass, fail or not done | Phase 7 |
