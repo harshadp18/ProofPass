@@ -27,3 +27,8 @@ GRANT USAGE ON SCHEMA issuer TO pp_issuer;
 ALTER DEFAULT PRIVILEGES FOR ROLE pp_migrator IN SCHEMA issuer
   GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO pp_issuer;
 REVOKE ALL ON SCHEMA public FROM PUBLIC;
+
+-- As in db-init.sql (DV-19).
+GRANT CREATE ON DATABASE proofpass_bridge TO pp_migrator;
+GRANT CREATE ON DATABASE proofpass_corp TO pp_migrator;
+GRANT CREATE ON DATABASE proofpass_club TO pp_migrator;

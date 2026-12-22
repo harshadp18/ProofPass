@@ -20,6 +20,10 @@ DV-01 to DV-10 were recorded under v4.2 (`git show ab35bf4:docs/DEVIATIONS.md`) 
 | DV-16 | 2026-12-22 | §2.4.3, §15 step 2 (V-07) | The platform admin and issuer controller wallets were funded with **0.015** test ETH each, not ≥ 0.05. | Approved by the developer. At deploy time the maximum fee was 0.007 gwei: 100 transactions of 300,000 gas at ten times that fee cost 0.0021 ETH. Top up if Base Sepolia fees rise sharply. |
 | DV-17 | 2026-12-22 | §2.4.3 (V-07) | The college issuer and the document bridge share one testnet controller key (`0xdd6818a9Adf8F15e7063dECec18800b3A8938E8a`). | Allowed by §2.4.3 for the demo. Production issuers each have their own. |
 | DV-18 | 2026-12-22 | §6.4 step 2 (V-07) | `packages/contracts/deployments.json` has the extra fields `contractName`, `deployer`, `admin`, `controller` and `gitCommit`. `controller` is informational: the contract has no global controller role, and each controller is set by `registerIssuer`. | Requested by the developer. The fields of §6.4 are unchanged. |
+| DV-19 | 2026-12-22 | §7 (`scripts/db-init*.sql`) | `pp_migrator` also gets `CREATE` on each database. | `drizzle-kit migrate` creates its bookkeeping schema `drizzle`. Runtime roles have no access to it. |
+| DV-20 | 2026-12-22 | Appendix C, `docker-compose.yml` | The local Postgres container listens on **5433**, not 5432. | A Postgres installed on the developer's machine already uses 5432 and answered in place of the container. |
+| DV-21 | 2026-12-22 | §14, §9.20 | `db:seed` and `key:generate` connect with the runtime role (`DATABASE_URL_ISSUER` / `DATABASE_URL_PLATFORM`), not with `pp_migrator`. | Fewer rights are enough, and the scripts reuse the server modules. Order of commands: migrate, `key:generate`, seed (the seed signs the first status list). |
+| DV-22 | 2026-12-22 | §14 | `EXTENSION_ID` may be empty at startup until Phase 5. | The value comes from the extension's manifest key, which does not exist yet. |
 
 ## Closed
 

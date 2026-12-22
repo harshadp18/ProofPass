@@ -1,0 +1,47 @@
+import { closeDb } from "@/db/client";
+import { seed } from "@/db/seed";
+import { createInitialKey } from "@/server/keys";
+
+export const ISSUER = "http://localhost:3001";
+export const PLATFORM = "http://localhost:3000";
+export const ADMIN_EMAIL = "college-admin@demo.proofpass";
+export const adminPassword = () => process.env.TEST_ADMIN_PASSWORD!;
+
+export async function prepare(): Promise<void> {
+  await createInitialKey();
+  await seed(adminPassword());
+}
+export { closeDb };
+
+type Handler<P> = (req: Request, ctx: { params: Promise<P> }) => Promise<Response>;
+
+export interface CallOptions<P> {
+  method?: string;
+  body?: unknown;
+  headers?: Record<string, string>;
+  params?: P;
+  /** `null` sends no Origin header. */
+  origin?: string | null;
+  cookie?: string;
+}
+
+/** Calls a route handler as an HTTP request would. */
+export function call<P>(handler: Handler<P>, path: string, opts: CallOptions<P> = {}) {
+  const { method = opts.body === undefined ? "GET" : "POST", origin = ISSUER } = opts;
+  const headers = new Headers(opts.headers);
+  if (origin !== null) headers.set("origin", origin);
+  if (opts.cookie) headers.set("cookie", opts.cookie);
+  if (opts.body !== undefined && !headers.has("content-type"))
+    headers.set("content-type", "application/json");
+  const req = new Request(new URL(path, ISSUER), {
+    method,
+    headers,
+    body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
+  });
+  return handler(req, { params: Promise.resolve(opts.params ?? ({} as P)) });
+}
+
+export const errorCode = async (res: Response): Promise<string | undefined> =>
+  ((await res.json()) as { error?: { code?: string } }).error?.code;
+
+export const cookieFrom = (res: Response): string => res.headers.get("set-cookie")!.split(";")[0]!;

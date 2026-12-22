@@ -19,3 +19,5 @@ ALTER DEFAULT PRIVILEGES FOR ROLE pp_migrator IN SCHEMA platform
 
 REVOKE ALL ON SCHEMA public FROM PUBLIC;
 -- The audit_log REVOKE UPDATE, DELETE statements run in the migrations that create those tables.
+-- drizzle-kit migrate creates its bookkeeping schema `drizzle` (DV-19). Runtime roles get no access to it.
+GRANT CREATE ON DATABASE proofpass TO pp_migrator;

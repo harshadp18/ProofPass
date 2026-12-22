@@ -10,7 +10,22 @@
     "build": "next build",
     "start": "next start -p 3001",
     "typecheck": "tsc --noEmit",
-    "lint": "eslint src"
+    "lint": "eslint src",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "node --env-file=../../.env ./node_modules/drizzle-kit/bin.cjs migrate",
+    "key:generate": "node --env-file=../../.env --import tsx scripts/generate-key.ts",
+    "db:seed": "node --env-file=../../.env --import tsx src/db/seed.ts",
+    "db:migrate:bridge": "node --env-file=../../.env.bridge ./node_modules/drizzle-kit/bin.cjs migrate",
+    "key:generate:bridge": "node --env-file=../../.env.bridge --import tsx scripts/generate-key.ts",
+    "db:seed:bridge": "node --env-file=../../.env.bridge --import tsx src/db/seed.ts",
+    "db:migrate:corp": "node --env-file=../../.env.corp ./node_modules/drizzle-kit/bin.cjs migrate",
+    "key:generate:corp": "node --env-file=../../.env.corp --import tsx scripts/generate-key.ts",
+    "db:seed:corp": "node --env-file=../../.env.corp --import tsx src/db/seed.ts",
+    "db:migrate:club": "node --env-file=../../.env.club ./node_modules/drizzle-kit/bin.cjs migrate",
+    "key:generate:club": "node --env-file=../../.env.club --import tsx scripts/generate-key.ts",
+    "db:seed:club": "node --env-file=../../.env.club --import tsx src/db/seed.ts",
+    "test:int": "vitest run test/integration",
+    "test": "vitest run test/integration"
   },
   "dependencies": {
     "@proofpass/chain": "workspace:*",

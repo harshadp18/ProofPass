@@ -13,7 +13,10 @@ Status: `not started`, `in progress`, `done`, `deferred`. A feature is `done` on
 | V-05 SD-JWT | done | TC-06, TC-28, TC-30; v4.2 vectors byte-identical |
 | V-06 API and receipt | done | TC-31, api.v5.test.ts; tag `schemas-v50` |
 | V-07 Contract check | done | `packages/contracts/deployments.json`: `0xf9a4941d36F72ead76b6ab007D6379Eb756cD2F3` on Base Sepolia, block 75127138, source verified on Basescan |
-| V-08 to V-22 | not started | |
+| V-08 Schemas | done | schema compared with the §7 DDL (columns, constraints, indexes); migrate twice on `proofpass` and `proofpass_bridge`; TI-16, TP-27 |
+| V-17 Shared server code | done | TI-01, TP-13; open: TI-23, TP-26, TP-30, TP-37 (TEST-DEBT) |
+| V-22 Seeds | done | seed twice; 13 policies, system verifier; issuer rows come in Phase 3 |
+| V-09 to V-16, V-18 to V-21 | not started | |
 
 ## Features
 
