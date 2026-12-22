@@ -1,10 +1,12 @@
-# ProofPass — Implementation Specification and Build Blueprint (v4.2)
+# ProofPass — Implementation Specification and Build Blueprint (v5.0, Real-World MVP Edition)
 
 **Audience:** Claude Code and the two engineers building ProofPass.
-**Status:** Authoritative. Supersedes spec v4.1 FINAL, v4.0 and the PRD v3 for every implementation detail. Where any earlier document disagrees with this spec, this spec wins. Change history: §0.5 (v4.2) and §0.6 (v4.1).
+**Status:** Authoritative and self-contained. Supersedes spec v4.2 (with patches P-1 to P-7), v4.1, v4.0 and the PRD v3 for every implementation detail. Where any earlier document disagrees with this spec, this spec wins. Change history: §0.5 (v5.0), §0.6 (v4.2), §0.7 (v4.1). Patch register P-1 to P-7: §0.8.
+**Baseline commit:** `ab35bf4` (Phases 0–2 built, 156 tests green). The exact work from that commit onward is the delta list in §13.3.
 **Problem statement (ChainShift 2026, PS-04 Identity, privacy and credentials):** "Students and workers share full documents just to prove one fact. Build a credential system where colleges, employers or communities issue verifiable credentials, and users prove facts (age, degree, membership) without revealing everything."
-**Product in one line:** ProofPass lets colleges, employers and communities issue signed credentials that anyone can verify against an onchain issuer registry on Base, while the holder shares only the one fact that is asked for (for example "over 18", "has a degree", "is a member").
+**Product in one line:** ProofPass turns credentials from colleges, employers and communities, and documents people already hold (Aadhaar Secure QR, digitally signed marksheets), into private proofs: the holder shares only the one fact a website asks for (for example "over 18"), checked against an onchain issuer registry on Base.
 **Build window:** 20–25 December 2026. Code freeze 25 December 18:00 IST.
+**Demo format:** live online Google Meet call, one shared Chrome window on one laptop (§1.3).
 **Network:** Base Sepolia (chain ID `84532`).
 
 ---
@@ -26,8 +28,8 @@
 | Term | Meaning |
 |---|---|
 | Issuer | An organisation that issues credentials: a college, an employer or a community (its **issuer kind**, D-19). Each issuer runs its own deployment of the **issuer app** on its own `ISSUER_ORIGIN` and signs credentials. |
-| Issuer kind | `COLLEGE`, `EMPLOYER` or `COMMUNITY` (env `ISSUER_KIND`). Decides which credential types an issuer may issue (§5.2) and the portal wording. |
-| Holder | The person who receives credentials: a student, an employee or a community member. Uses the **wallet** (part of the platform app) in a phone or laptop browser. No server account. |
+| Issuer kind | `COLLEGE`, `EMPLOYER`, `COMMUNITY` or `BRIDGE` (env `ISSUER_KIND`). Decides which credential types an issuer may issue (§5.2) and the portal wording. |
+| Holder | The person who receives credentials: a student, an employee or a community member. Uses the **wallet** (part of the platform app) in a laptop or phone browser. No server account. |
 | Member | An issuer's record of a person it can issue to (table `issuer.members`): a student of a college, an employee of an employer or a member of a community. |
 | Verifier | An organisation that checks a claim. Uses the **verifier portal** (part of the platform app) or calls the platform from its own website with an **API key** (F-25). |
 | Partner site | A third-party website that asks for a proof through the verifier API (demo: "Demo Cinema", `apps/partner`, F-25). |
@@ -41,6 +43,12 @@
 | Offer | A one-time issuance offer that a holder redeems to receive a credential. Channels: `DIGITAL` (invite link), `DIRECT` (delivered to a linked wallet's mailbox, F-24), `PAPER` (printed certificate, F-16). |
 | Mailbox | A random secret that a wallet registers with one issuer after its first credential from that issuer, so that later offers can be delivered directly (F-24, D-09a). |
 | Paper document | A printed certificate carrying a QR code and a claim code that point to an offer with channel `PAPER`. |
+| Document Bridge | The ProofPass-operated issuer (kind `BRIDGE`) that checks the signature of a document issued elsewhere and mints a credential from it (F-26, F-27). |
+| Attestation | One run of the Document Bridge on one document. Ends in a **verdict**: `CRYPTO_VERIFIED`, `TAMPERED_SIGNATURE` or `UNTRUSTED_OR_UNSIGNED`. |
+| Evidence | `OFFICIAL` or `TEST`: which kind of trust anchor matched (D-30). |
+| Extension | The ProofPass Chrome extension (`apps/extension`, F-29). |
+| Site adapter | The small module that recognises one website's age gate (§9.29.5). |
+| Receipt | A short-lived signed JWT with the outcome of one request (§5.15). Not the same as the wallet's local **proof receipt** in History (F-14). |
 
 ## 0.3 Final decisions (decision records)
 
@@ -50,37 +58,50 @@
 | D-02 | Two Next.js apps: `apps/platform` and `apps/issuer`, deployed as two Vercel projects on two origins. | Issuer keys and metadata must sit behind a different origin than the verifier, or issuer resolution proves nothing. |
 | D-03 | Credential format: SD-JWT VC, header `typ: dc+sd-jwt` **only** (constant `SD_JWT_VC_TYP` in `packages/core/src/vct.ts`, used by both issuer and verifier; `vc+sd-jwt` and every other value is rejected), algorithm ES256 only. Core SD-JWT mechanics follow RFC 9901. SD-JWT VC profile pinned to `draft-ietf-oauth-sd-jwt-vc-28`. | One profile, enforced identically on both sides. |
 | D-04 | **Library first, behind a gate.** In the first 2 hours of Phase 1, run gate tests G-01 to G-08 (§5.13) against the maintained `@sd-jwt` TypeScript packages (SD-JWT VC package plus its Node and browser hashing/signing helpers, names as given in the library's own documentation at install time). If every gate test passes, `packages/core/src/sdjwt/*` wraps the library. If any fails, implement §5.4–§5.6 directly on `jose` + WebCrypto, and keep the library as an interoperability cross-check. Either way, the behaviour in §5.4–§5.6 is mandatory and tested by the same vectors; ProofPass-specific logic (verification order, registry, status, policy, consent, receipts) is always our own code. Record the gate result in `docs/DEVIATIONS.md`. | Avoid re-implementing protocol machinery when a maintained implementation meets the profile; keep a specified fallback. |
-| D-05 | Status mechanism: IETF Token Status List (`draft-ietf-oauth-status-list`), revision pinned in Phase 0 to the latest published revision and recorded in `docs/VERSIONS.md`. 2 bits per entry, 16,384 entries per list. Phase 1 task S-PIN (§5.7.0) checks every detail of §5.7 against the pinned revision before coding. | Native status mechanism for SD-JWT VC; supports revoked and suspended. |
+| D-05 | Status mechanism: IETF Token Status List, pinned to `draft-ietf-oauth-status-list-22` (as built) and recorded in `docs/VERSIONS.md`. 2 bits per entry, 16,384 entries per list. Phase 1 task S-PIN (§5.7.0) checks every detail of §5.7 against the pinned revision before coding. | Native status mechanism for SD-JWT VC; supports revoked and suspended. |
 | D-06 | Onchain: one contract `IssuerRegistry` on Base Sepolia storing issuers, key thumbprints and status-list anchors. No personal data onchain. | Public, tamper-evident issuer trust. |
 | D-07 | Holder key protection: exportable ECDSA P-256 keys stored only inside an AES-256-GCM encrypted vault whose key is derived from the passphrase with PBKDF2-SHA-256 (600,000 iterations, parameters stored with the vault). Private keys are imported into WebCrypto only for the duration of one signing operation and the `CryptoKey` reference is dropped afterwards. This is **not** hardware-backed and **not** XSS-proof: script running in the wallet origin while the vault is unlocked can use the keys. Losing the passphrase or the browser storage permanently loses the credentials (re-issue required). | A non-exportable key cannot be wrapped by the passphrase, so the lock would be cosmetic; with this design nothing can sign while locked. |
 | D-08 | Fresh holder key per credential. | Reduces cross-credential linkability. |
 | D-09 | Holder activity and receipts are stored only in the wallet (IndexedDB). The server stores verifier-side events with no holder identifier. | Prevents the platform from linking holders to verifiers. |
 | D-09a | An **issuer** MAY store a pseudonymous mailbox hash linked to a member it has already issued a credential to (`issuer.wallet_links`, F-24). The **platform** never sees mailbox secrets or hashes. | The issuer already knows the member and the holder key it issued to; direct delivery adds no new linkage on the platform. |
-| D-10 | No AI or ML anywhere. Policy evaluation is deterministic code. Decoding a QR code from a photo (F-16) is deterministic image decoding by `qr-scanner`, not OCR. | Predictable, auditable checks. |
+| D-10 | No AI or ML anywhere. Policy evaluation is deterministic code. Decoding a QR code from a picture (F-16, F-26) is deterministic image decoding by `qr-scanner`, and marksheet text is read from the PDF text layer (F-27); there is no OCR. | Predictable, auditable checks. |
 | D-11 | Authentication for issuer admins, verifiers and platform admins: email + password (scrypt), opaque session cookie. No third-party auth. | No external dependency. |
-| D-12 | Database: PostgreSQL 16. Database `proofpass` holds schemas `platform` and `issuer` (the College issuer). Every further issuer deployment (D-19) uses its own database (`proofpass_corp`, `proofpass_club`) containing only schema `issuer`. Drizzle ORM. | Logical separation; each issuer's data stays in its own database. |
+| D-12 | Database: PostgreSQL 16. Database `proofpass` holds schemas `platform` and `issuer` (the College issuer). Every further issuer deployment (D-19, D-26) uses its own database (`proofpass_bridge`, `proofpass_corp`, `proofpass_club`) containing only schema `issuer`. Drizzle ORM. | Logical separation; each issuer's data stays in its own database. |
 | D-13 | Verification is synchronous inside the presentation POST. Requests have a lifecycle `state` separate from the verification `outcome` (§7.4). A request is acquired atomically (`PENDING → VERIFYING`) only after the holder proof for its nonce has verified, finalised (`COMPLETED`) only after every check has run, and returned to `PENDING` when a dependency is unavailable. Verifier UI polls every 1,500 ms. | Retry after outages, one success per request, no double verification. |
 | D-14 | Security invariants (signature, holder binding, issuer trust, expiry, status, one-time use) are hard-coded and MUST NOT be configurable by policy. | One bad policy cannot disable security. |
-| D-15 | Content Security Policy uses a per-request nonce for scripts (`'nonce-…' 'strict-dynamic'`, no `'unsafe-inline'` for scripts) on both apps, enforced from Phase 7a; report-only before that (§4.3). | XSS protection matters most in a wallet that signs. |
+| D-15 | Content Security Policy uses a per-request nonce for scripts (`'nonce-…' 'strict-dynamic'`, no `'unsafe-inline'` for scripts) on both apps, enforced from Phase 7c; report-only before that (§4.3). | XSS protection matters most in a wallet that signs. |
 | D-16 | Rate-limit subjects that contain an IP address store only `HMAC-SHA256(RATE_LIMIT_SECRET, ip)` (hex, first 32 chars). Raw IPs are never stored. | Avoid storing network identifiers. |
 | D-17 | Database access uses three roles: `pp_migrator` (owns both schemas, used only by migration and seed commands), `pp_issuer` and `pp_platform` (runtime, data manipulation only on their own schema). | Limits damage if a runtime credential leaks. |
 | D-18 | Admin actions in both apps are written to an append-only `audit_log` table. | Accountability for privileged actions. |
-| D-19 | **Multi-issuer.** One issuer codebase (`apps/issuer`) is deployed once per organisation. `ISSUER_KIND` (`COLLEGE`, `EMPLOYER`, `COMMUNITY`) selects the allowed credential types and portal wording. Demo issuers: Demo College of Engineering (P0), Demo Corp Technologies (employer, P1), Demo Builders Club (community, P1). Each has its own origin, signing key, database and onchain registration. | Matches PS-04 ("colleges, employers or communities") with no second code base. |
-| D-20 | **Credential types and age facts.** Five types: student enrolment, semester result, degree, employment, membership (§5.2). Enrolment, employment and membership carry `ageOver18` and `ageOver21` booleans computed by the issuer at issuance from the member's birth date. The birth date itself is never put in a credential. | "Prove age without revealing everything" with standard SD-JWT selective disclosure (SD-JWT has no range proofs, so the issuer precomputes the yes/no facts). |
+| D-19 | **Multi-issuer.** One issuer codebase (`apps/issuer`) is deployed once per organisation. `ISSUER_KIND` (`COLLEGE`, `EMPLOYER`, `COMMUNITY`) selects the allowed credential types and portal wording. Demo issuers: Demo College of Engineering (M1), ProofPass Document Bridge (M3), Demo Corp Technologies and Demo Builders Club (T2). Each has its own origin, signing key, database and onchain registration. | Matches PS-04 ("colleges, employers or communities") with no second code base. |
+| D-20 | **Credential types and age facts.** Five issuer types: student enrolment, semester result, degree, employment, membership, plus two bridge types: Aadhaar QR and marksheet (§5.2). Enrolment, employment and membership carry `ageOver18` and `ageOver21` booleans computed by the issuer at issuance from the member's birth date. The birth date itself is never put in a credential. | "Prove age without revealing everything" with standard SD-JWT selective disclosure (SD-JWT has no range proofs, so the issuer precomputes the yes/no facts). |
 | D-21 | **Policies accept a set of credential types** (`vcts`). A request is satisfied by any one credential whose `vct` is in the set (for example "age 18+" from an enrolment, employment or membership credential). | One age check works for every kind of holder. |
 | D-22 | **Delivery channels.** First issuance to a person uses an invite link (`DIGITAL`, shown as a copyable link, never a QR in the issuer portal). After that, offers go straight to the wallet's issuer mailbox (`DIRECT`, F-24). Printed certificates keep their QR (`PAPER`, F-16). Offer lifetimes: `DIGITAL` 7 days, `DIRECT` 30 days, `PAPER` 180 days. | Realistic issuance (an HR team or registrar clicks "Issue & send"); no ticking timer. |
-| D-23 | **Verifier API keys** for server-to-server use by partner websites (F-25): `Authorization: Bearer` on the three verifier request endpoints only; keys hashed at rest. | Lets a real website (the demo partner site) ask for a proof. |
-| D-24 | **No contract change in v4.2.** Issuer kind is platform data (`platform.issuers.kind`), not onchain. | The contract is deployed and verified in Phase 2; v4.2 must not reopen it. |
+| D-23 | **Verifier API keys** for server-to-server use by partner websites (F-25): `Authorization: Bearer` on the three verifier request endpoints only; keys hashed at rest. The extension never uses one (D-32). | Lets a real website (the demo partner site) ask for a proof. |
+| D-24 | **No contract change in v4.2 or v5.0.** Issuer kind is platform data (`platform.issuers.kind`), not onchain. | The contract is deployed and verified in Phase 2; neither version may reopen it. |
 | D-25 | **Standards alignment, not full OpenID4VP.** Credentials are SD-JWT VC (`dc+sd-jwt`) with key binding and Token Status List, the formats used by the OpenID4VC family; the issuance proof uses `openid4vci-proof+jwt`. The request and response flow is ProofPass's own and mirrors OpenID4VP's cross-device `direct_post` flow (§2.3.1). Full OpenID4VP and OpenID4VCI compliance is roadmap. | Full compliance needs signed request objects, DCQL and `openid4vp://` wallet invocation, which do not fit the build window. |
+| D-26 | **Document Bridge Issuer.** A fourth issuer kind, `BRIDGE`, runs the same `apps/issuer` codebase as one more deployment with its own origin, key, database and onchain registration. It has no members and no offers; it mints only through the attestation routes (§8.1.9). | Reuses signing keys, metadata, status lists and the registry unchanged. The contract does not know or care about kinds (D-24). |
+| D-27 | **Stateless attestation, zero PII.** Documents are verified in memory inside one request. The database keeps only `credential_id`, `vct`, `status_index`, `state`, `anchor_tx` and timestamps. No claim value, document hash, name hash, holder key or IP is stored or logged. | A hash of Aadhaar data would still be a stable identifier. Consequence: the bridge cannot detect that one document was used twice (§11.5). |
+| D-28 | **What a bridge credential means.** The document's signature is authentic. It does **not** prove that the uploader is the person named in it. Fixed label, shown wherever the credential or its result appears: "Document cryptographically authentic; holder biometric/OTP binding on roadmap". | Anyone holding a picture of someone else's QR could upload it. Hiding this would be a false claim. |
+| D-29 | **Trust needs a pinned root and an allow-listed signer.** For PDFs, a valid chain to the CCA India root is necessary but not sufficient: the signer certificate must also match `trust/signers.ts`. | Any person can buy a signing certificate under the same national root and sign a fake marksheet with it. |
+| D-30 | **Test documents are marked for ever.** A credential minted from a test key carries the always-visible member `pp_evidence: "TEST"`; an official one carries `"OFFICIAL"`. Test keys are trusted only when `DEMO_MODE=true`, and the platform rejects `TEST` evidence when its own `DEMO_MODE` is not `true`. | The demo uses test documents; they must never pass as real ones. |
+| D-31 | **Tabs, never pop-up windows.** The wallet opens with `chrome.tabs.create` in the same window (extension) or by navigating the same tab (redirect). `chrome.windows.create` and `window.open` with features MUST NOT be used. | A shared Chrome window on Google Meet shows only that window. |
+| D-32 | **The extension holds no secret.** No API key is bundled. Requests are bound by `state`, a secret `nonce` whose hash the server stores, a site allow-list and a 5-minute lifetime; results come back as a signed receipt. | An extension package can be unpacked by anyone. |
+| D-33 | **Upload first, camera second.** On screens from 768 px the document screens open on "Upload" and never start the camera without a click. `NEXT_PUBLIC_DEMO_FIXTURES=true` adds "Use a test document" buttons. | Windows can lock the webcam while Meet uses it, and the system file picker is a separate window that a window share does not show. |
+| D-34 | **Yes/No gates only.** Adapters exist only for gates that ask a yes/no question. A date-of-birth gate is never filled. The extension states what ProofPass checked and never claims that the site verified, approved or partnered with it. | The credential holds no birth date to fill in, and inventing one would be false. |
+| D-35 | **Below-the-line work is hidden, not deleted.** Tier T2 screens and code stay in the repo and keep their tests. `NEXT_PUBLIC_TIER2_ENABLED=false` removes their navigation links. | No rework and no regressions in what already passes. |
 
 ## 0.4 Out of scope (do not build)
 
 | Item | Reason |
 |---|---|
-| Reading or verifying arbitrary paper documents (OCR, unsigned certificates, third-party IDs) | A scan carries no issuer signature; OCR would require ML (D-10). Only ProofPass certificates whose QR points to a registered issuer's `/d/<docId>` page are supported, by camera or by photo (F-16). |
-| Aadhaar Secure QR verification | Handles full demographic data and requires following UIDAI rules; roadmap only. |
-| DigiLocker or national academic depository integration | Roadmap only. |
-| Registrar attestation of old paper ("attested" assurance level) | Roadmap only. Only the label "Issued by institution" is built (F-17). |
+| Reading paper or scans (OCR, unsigned certificates) | A scan carries no signature; OCR would require ML (D-10). Only signed data is accepted: ProofPass certificates (F-16), Aadhaar Secure QR (F-26) and digitally signed PDFs (F-27). |
+| Proving that the uploader owns the document (face match, Aadhaar OTP) | Roadmap. The limitation is shown to users (D-28). |
+| Password-protected e-Aadhaar PDF, Aadhaar offline e-KYC XML, Aadhaar app credentials | Roadmap. The QR image covers the demo. |
+| DigiLocker or national academic depository **API** integration | Roadmap. The user uploads the PDF they downloaded. |
+| Certificate revocation (CRL/OCSP) and timestamp checks for signed PDFs | Not built; §11.5. |
+| Filling date-of-birth gates; Firefox or Safari extension; Chrome Web Store release; `@proofpass/sdk` npm package | D-34; roadmap. |
+| Registrar attestation of old paper | Roadmap only. F-17 defines the labels that exist. |
 | Zero-knowledge proofs, batch issuance, wallet backup/recovery, push notifications, offline verification, external wallet interoperability, full OpenID4VP/OpenID4VCI protocol compliance | Not needed for the build window (D-25). |
 | Holder accounts (email and password login for wallet users) | The wallet is the account; an account would need email verification and recovery infrastructure. Roadmap: optional encrypted sync. |
 | Credentials as tokens onchain (NFTs, soulbound tokens) | Onchain credentials are public forever and contradict "without revealing everything". Trust is onchain (issuer registry, key authorisation, status anchors); personal data is not. |
@@ -89,7 +110,25 @@
 | Two-factor authentication for admin accounts | Not built; listed in `docs/KNOWN-LIMITATIONS.md`. |
 | Changing an issuer's origin | `iss` equals the origin, so a new origin is a new issuer registration; no metadata-URI update function exists. |
 
-## 0.5 Changes in v4.2 (from v4.1)
+## 0.5 Changes in v5.0 (from v4.2)
+
+| Area | Change |
+|---|---|
+| Real documents | New **Document Bridge Issuer** (issuer kind `BRIDGE`, D-26) verifies an Aadhaar Secure QR (F-26) or a digitally signed marksheet PDF (F-27) and mints a selective-disclosure credential. New package `packages/attest`. It stores **zero claim values** (D-27, §7.1 `attested_credentials`). |
+| Live websites | New redirect flow with signed Verification Receipts (F-28) and a Chrome Manifest V3 extension (F-29) that works on real external Yes/No age gates. Everything opens as tabs in the same Chrome window (D-31). |
+| Partner site | `apps/partner` is reduced to a one-page test harness and emergency fallback (F-25, D-34). |
+| Demo | Designed for a Google Meet screen share; file upload and built-in test fixtures are the primary input, the camera is secondary (§1.3, D-33). |
+| Contract | None. The bridge is registered with the existing `registerIssuer` (D-24 still holds). |
+| Priorities | P0/P1/P2 replaced by tiers M1–M5 (the MVP core path) and T2 (below the cut line). Already-built T2 screens stay in the repo behind a flag (§1, D-35). |
+| Fix: audit log | The two `audit_log` `CHECK` lists and the prose list disagreed (`LOGIN` was listed but rejected by the constraint). One list per app now, §7.2. |
+| Fix: cron | Housekeeping was `POST` every 5 minutes. Vercel Cron sends `GET`, and Hobby deployments fail with any schedule more frequent than daily. Now `GET`, daily, with every expiry enforced on the read path (§7.3). |
+| Fix: uploads | 5 MB limit for the PDF upload route and for local image decoding; JSON stays at 64 KB (§4.3 rule 1). |
+| Fix: traceability | §12.3 covered S-01 to S-21; it now covers S-01 to S-34. |
+| Fix: issuer/type binding | v4.2 never checked that an issuer may issue the credential type it signed, so a community could have issued a verifiable "degree". Step 11 of §5.6 now checks it (`VCT_NOT_ALLOWED_FOR_ISSUER`). |
+| Fix: vault lockout | §9.4 said both "disabled for 30 s after 5 failures" and "no lockout". The 30 s delay is the rule. |
+| Tests | TA-01 to TA-20, TC-28 to TC-31, TI-23 to TI-29, TP-37 to TP-46, TX-01 to TX-12, TE-22 to TE-27 added (§12). |
+
+## 0.6 Changes in v4.2 (from v4.1, history)
 
 | Area | Change |
 |---|---|
@@ -107,7 +146,7 @@
 | Priorities | F-18 PWA demoted to P2. P1 order and cut line in §13.2. |
 | Tests | TC-26, TC-27, TI-17 to TI-22, TP-34 to TP-36, TE-18 to TE-21 added; TC-03 disclosure counts updated (§12). |
 
-## 0.6 Changes in v4.1 (from v4.0, history)
+## 0.7 Changes in v4.1 (from v4.0, history)
 
 | Area | Change |
 |---|---|
@@ -122,45 +161,73 @@
 | UX | Consent summary line; issuer shown during first-time wallet setup; paper copies labelled as printed copies (§9). |
 | Docs | `THREAT-MODEL.md`, `PRIVACY.md`, `STATE-MACHINES.md`, `KNOWN-LIMITATIONS.md`, `TRACEABILITY.md` added. |
 
+The priority labels P0, P1 and P2 inside §0.6 and §0.7 are historical; §1 defines the tiers in force.
+
+## 0.8 Patch register P-1 to P-7 (all still in force)
+
+| Patch | Rule | Where |
+|---|---|---|
+| P-1 | `GET /api/v1/docs/:docId` is readable cross-origin from `PLATFORM_ORIGIN`; no personal data, no cookies. | §4.3 rule 4 |
+| P-2 | The anchor transaction of a status change is stored on that credential (`anchor_tx`), never read from the list. Extended in v5.0 to `attested_credentials.anchor_tx`. | §7.1, §9.22 |
+| P-3 | Failed codes lock only an `OPEN` offer of an `OFFERED` credential, through one conditional `UPDATE`. | §8.1.4, §9.16.5 |
+| P-4 | A disclosed `ageOver18: false` ends `VERIFIED` with the value `false`; the relying side denies access. v5.0: the extension applies the same rule and never clears a gate on `false`. | §9.23, §9.25, §9.29 |
+| P-5 | `GET /auth/me` returns the domain `challenge` exactly while the verifier is `PENDING_DOMAIN`. | §8.2.1 |
+| P-6 | Audit actions are a closed list enforced by `CHECK`; key rotation returns `retireTx: null` and `retirePending: true` when retiring failed. v5.0 corrects the lists. | §7.1, §7.2, §8.1.3 |
+| P-7 | Mailbox hash is `base64url(sha256(secret))` everywhere; passphrases are 12–128 characters; an offer fragment is kept in `sessionStorage`, never in `?next=`. | §4.1, §8.1.8, §9.4 |
+
 ---
 
 # 1. Feature inventory
 
-| ID | Feature | Priority | Section |
+| ID | Feature | Tier | Section |
 |---|---|---|---|
-| F-01 | Platform admin: login, approve issuers (onchain registration), approve verifiers | P0 | §9.1 |
-| F-02 | Issuer setup: signing key generation, metadata endpoint, controller wallet | P0 | §9.2 |
-| F-03 | Credential issuance via one-time offer (invite link) with holder proof-of-possession | P0 | §9.3 |
-| F-04 | Wallet vault: create, unlock, auto-lock, reset | P0 | §9.4 |
-| F-05 | Wallet: receive credential from an offer link | P0 | §9.5 |
-| F-06 | Wallet: credential list, detail, remove | P0 | §9.6 |
-| F-07 | Verifier self-signup with domain verification (DNS/HTTP challenge) | P1 | §9.7 |
-| F-08 | Purpose-to-Proof policies (templates with required, optional, forbidden claims) | P0 | §9.8 |
-| F-09 | Verification request creation, QR and link | P0 | §9.9 |
-| F-10 | Holder consent screen and presentation submission | P0 | §9.10 |
-| F-11 | Presentation verification, result, live status on verifier screen | P0 | §9.11 |
-| F-12 | Revocation, suspension and reinstatement via Token Status List (basic: no anchoring) | P0 | §9.12 |
-| F-13 | Trusted Verifier Protection (wallet-side checks and display) | P0 | §9.13 |
-| F-14 | Activity: Inbox (issuer offers, opened requests) and History (local proof receipts) | P1 | §9.14 |
-| F-15 | Verifier history | P2 | §9.15 |
-| F-16 | Paper channel: printable certificate with QR, public check page, claim from paper by camera **or photo** | P1 | §9.16 |
-| F-17 | Assurance label on verifier result | P1 | §9.17 |
-| F-18 | PWA: manifest, icons, service worker, offline page, install guidance, persistent storage | P2 | §9.18 |
-| F-19 | Issuer key rotation and compromised-key handling | P2 | §9.19 |
-| F-20 | Demo seed (including a pre-approved verifier with verified domain) and guarded reset | P0 | §9.20 |
-| F-21 | Second credential type: Semester Result | P2 | §9.21 |
-| F-22 | Onchain status-list anchor | P1 | §9.22 |
-| F-23 | Multi-issuer: issuer kinds; employer and community demo issuers; degree, employment and membership credentials; age facts | P1 (age facts on enrolment: P0) | §9.23 |
-| F-24 | Direct issuance to the wallet mailbox ("Issue & send") | P1 | §9.24 |
-| F-25 | Verifier API keys and the demo partner website (live "18+" check) | P1 | §9.25 |
+| F-01 | Platform admin: login, approve issuers (onchain registration), approve verifiers | M1 | §9.1 |
+| F-02 | Issuer setup: signing key generation, metadata endpoint, controller wallet | M1 | §9.2 |
+| F-03 | Credential issuance via one-time offer (invite link) with holder proof-of-possession | M1 | §9.3 |
+| F-04 | Wallet vault: create, unlock, auto-lock, reset | M1 | §9.4 |
+| F-05 | Wallet: receive credential from an offer link | M1 | §9.5 |
+| F-06 | Wallet: credential list, detail, remove | M1 | §9.6 |
+| F-07 | Verifier self-signup with domain verification (DNS/HTTP challenge) | T2 | §9.7 |
+| F-08 | Purpose-to-Proof policies (templates with required, optional, forbidden claims) | M1 | §9.8 |
+| F-09 | Verification request creation, QR and link | M1 | §9.9 |
+| F-10 | Holder consent screen and presentation submission | M1 | §9.10 |
+| F-11 | Presentation verification, result, live status on verifier screen | M1 | §9.11 |
+| F-12 | Revocation, suspension and reinstatement via Token Status List (basic: no anchoring) | M1 | §9.12 |
+| F-13 | Trusted Verifier Protection (wallet-side checks and display) | M1 | §9.13 |
+| F-14 | Activity: Inbox (issuer offers, opened requests) and History (local proof receipts) | M1 (History), T2 (Inbox) | §9.14 |
+| F-15 | Verifier history | T2 | §9.15 |
+| F-16 | Paper channel: printable certificate with QR, public check page, claim from paper by camera **or photo** | T2 | §9.16 |
+| F-17 | Assurance label on verifier result (issuer record, document-attested, test) | M3 | §9.17 |
+| F-18 | PWA: manifest, icons, service worker, offline page, install guidance, persistent storage | T2 | §9.18 |
+| F-19 | Issuer key rotation and compromised-key handling | T2 | §9.19 |
+| F-20 | Demo seed (including a pre-approved verifier with verified domain) and guarded reset | M1 | §9.20 |
+| F-21 | Second credential type: Semester Result | T2 | §9.21 |
+| F-22 | Onchain status-list anchor | T2 | §9.22 |
+| F-23 | Multi-issuer: issuer kinds; employer and community demo issuers; degree, employment and membership credentials; age facts | M1 (age facts on enrolment), T2 (Corp and Club) | §9.23 |
+| F-24 | Direct issuance to the wallet mailbox ("Issue & send") | T2 | §9.24 |
+| F-25 | Verifier API keys and the demo partner website (live "18+" check) | M2 | §9.25 |
+| F-26 | Aadhaar Secure QR verification and `aadhaar-qr` credential (upload, camera, test fixtures) | M3 | §9.26 |
+| F-27 | Digitally signed marksheet PDF verification and `marksheet` credential | M4 | §9.27 |
+| F-28 | Same-window web redirect flow and signed Verification Receipts | M2 | §9.28 |
+| F-29 | Chrome extension on one live website | M2 | §9.29 |
+| F-30 | Stretch: second live website adapter; signed QR payloads on marksheets | M5 | §9.29.6, §9.27.1 |
 
-P0 features MUST work end to end before any P1 work starts. P1 features are built in the order of §13.2. P2 features start only after Phase 8 passes for P0 and P1 (§13).
+**Tiers (v5.0, D-35).** The MVP core path is built strictly in this order; a tier starts only when the exit checks of the tier before it pass (§13).
 
-## 1.1 Minimum complete demonstration (MCD)
+| Tier | Content | Features |
+|---|---|---|
+| **M1** | Core issue, prove, verify, revoke | F-01 to F-06, F-08 to F-13, F-20, History part of F-14, age facts of F-23 |
+| **M2** | Extension on one live Yes/No site, plus the `apps/partner` fallback | F-28, F-29, F-25 |
+| **M3** | Aadhaar Secure QR upload | F-26, F-17 |
+| **M4** | Signed marksheet PDF | F-27 |
+| **M5** | Second live site, marksheet signed QR (only if time remains) | F-30 |
+| **T2** | Below the cut line: finished only after M1–M4 are done. Existing screens and code are kept and hidden behind `NEXT_PUBLIC_TIER2_ENABLED=false`. | F-07, F-15, F-16, F-18, F-19, F-21, F-22, F-23 (Corp and Club deployments), F-24, Inbox part of F-14 |
 
-The build is successful when this scenario works on the deployed origins on a real phone. Every P0 feature exists to make it work; nothing else may delay it.
+## 1.1 Minimum complete demonstration (MCD, tier M1)
 
-1. The college issues a Student Enrolment credential (including `ageOver18`) bound to the holder's wallet key (F-02, F-03).
+The build is successful when this scenario works on the deployed origins in one desktop Chrome window. Every M1 feature exists to make it work; nothing else may delay it.
+
+1. The college issues a Student Enrolment credential (including the age facts) bound to the holder's wallet key (F-02, F-03).
 2. The holder receives it into the encrypted wallet (F-04, F-05).
 3. The retailer (seeded verifier) creates a `student-discount` request (F-08, F-09, F-20).
 4. The wallet shows the verified verifier, the purpose and exactly what will be shared (F-10, F-13).
@@ -171,14 +238,38 @@ The build is successful when this scenario works on the deployed origins on a re
 
 Automated as E2E tests TE-02, TE-03, TE-04 and TE-05 (§12).
 
-## 1.2 Extended demonstration (P1, the pitch)
+## 1.2 Extended demonstration (tiers M2–M4, the pitch)
 
-Built after the MCD, in the order of §13.2. Each step is independent; a missing step is skipped in the pitch.
+Each step is independent; a missing step is skipped in the pitch.
 
-1. **One wallet, three issuers:** the same wallet holds a Student Enrolment (Demo College), an Employment credential (Demo Corp, received by "Issue & send" into the Inbox) and a Membership (Demo Builders Club) (F-23, F-24).
-2. **Live 18+ check on a real website:** on the Demo Cinema partner site (laptop), "Verify age with ProofPass" shows a QR; the phone wallet shows "Demo Cinema (verified domain) asks: Over 18"; the holder shares only `ageOver18` from the employment credential; the site shows "Age verified" (F-25, D-21).
-3. **Printed certificate:** the holder uploads a photo of a printed ProofPass certificate; the wallet reads the QR, the issuer page shows "VERIFIED DOCUMENT", and the holder adds the credential with the printed claim code (F-16).
-4. **Onchain trust:** the issuer revokes a credential; the revocation is anchored on Base Sepolia (tx link shown); the next check is rejected as revoked (F-22, F-12).
+1. **Bring a real kind of document (M3):** the holder uploads an Aadhaar-format Secure QR. ProofPass checks the RSA signature and mints a private credential. Changing one byte of the QR gives `TAMPERED_SIGNATURE` and nothing is minted.
+2. **Use it on a live website (M2):** on a real external site with a Yes/No age gate, the extension adds "Verify with ProofPass". The wallet opens as a tab in the same window, shares one yes/no fact, and the gate clears.
+3. **Denied when it should be (M2):** a 19-year-old test holder passes "over 18" on the fallback site and is refused at the "over 21" gate. The site learns nothing else.
+4. **Marksheet (M4):** a digitally signed marksheet PDF becomes "Passed class 12: yes" with no marks shown.
+5. **Onchain trust (M1):** issuer keys are checked against `IssuerRegistry` on Base Sepolia; a revoked credential is refused at once.
+
+## 1.3 Google Meet demo script (5 minutes)
+
+**Before the call**
+1. Use a separate Chrome profile named "ProofPass Demo" with the extension loaded and pinned, bookmarks hidden, notifications off.
+2. In Meet choose **Present → A window** and pick that Chrome window. Do not choose "A tab": a tab share does not follow the switch to the wallet tab.
+3. Create the wallet. Add the Student Enrolment credential from the college and the test document of Demo Holder One (over 21). Leave Demo Holder Two (aged 19) to add live.
+4. Clear the target site's data (Chrome settings → Site data → the site → Delete), because the site remembers a cleared gate.
+5. Open these tabs in order: wallet, live site, Demo Cinema (fallback), verifier portal, Base Sepolia contract page.
+6. Run the whole script once within 30 minutes of the call. Keep a screen recording of a successful run ready.
+
+| Time | On screen | Say |
+|---|---|---|
+| 0:00 | Landing page | "People hand over a full ID to prove one fact. ProofPass shares only the fact." |
+| 0:30 | Wallet → Add a document → **Use a test document** → "Tampered QR" → `TAMPERED_SIGNATURE` | "One byte of the birth year was changed. The signature no longer matches, so nothing is issued." |
+| 1:00 | Same screen → "Demo Holder Two" → `CRYPTO_VERIFIED` → Add to wallet | "This is a test document signed with our test key. Real UIDAI signatures use the same code path with UIDAI's certificates. We keep only yes/no age facts, name, gender and state, and they live only in this wallet." |
+| 1:45 | Live site → "Verify with ProofPass" → wallet tab → choose Demo Holder One → Approve → gate clears | "This is a real website we don't control. The extension asked for one fact. The site's own gate was answered only after a real check." |
+| 2:45 | Clear site data, repeat with Demo Holder Two → denied panel | "Same flow, holder aged 19. The proof is valid and the answer is no, so the gate stays closed." |
+| 3:30 | Issuer portal → revoke the college credential → verifier asks again → revoked | "The issuer revoked it. The next check fails at once." |
+| 4:15 | Contract page on the explorer | "Which issuers and keys are trusted is public onchain. No personal data is." |
+| 4:40 | Close | "What we don't claim: a document proves it is authentic, not that you are its owner. Face or OTP binding is next." |
+
+**If something breaks:** live site shows a CAPTCHA or has changed → say so, switch to the Demo Cinema tab and run its "over 18" check there. Network failure → play the recording and say that it is a recording.
 
 ---
 
@@ -188,49 +279,56 @@ Built after the MCD, in the order of §13.2. Each step is independent; a missing
 
 ```mermaid
 flowchart LR
-  subgraph Phone[Holder browser: phone or laptop]
-    W[Wallet<br/>IndexedDB vault<br/>WebCrypto]
+  subgraph CH[One Chrome window]
+    W[Wallet tab<br/>IndexedDB vault<br/>WebCrypto]
+    LS[Live site tab<br/>Yes/No age gate]
+    EX[ProofPass extension<br/>worker + content script]
   end
   subgraph PS[Partner site — PARTNER_ORIGIN]
-    PW[Demo Cinema<br/>server routes hold API key]
+    PW[Demo Cinema fallback<br/>server holds API key]
   end
   subgraph PA[Platform app — PLATFORM_ORIGIN]
     VUI[Verifier portal]
     AUI[Admin portal]
     PAPI[Platform API<br/>/api/v1/*]
   end
-  subgraph IA[Issuer app — one deployment per issuer: College, Corp, Club]
-    IUI[Issuer portal]
-    IAPI[Issuer API<br/>/api/v1/*]
-    MD["/.well-known/jwt-vc-issuer"]
-    SL["/status/:listId"]
-    DOC["/d/:docId paper check"]
-    MB["/api/v1/inbox mailbox"]
+  subgraph IA[apps/issuer — College, T2: Corp, Club]
+    IAPI[Issuer API, metadata,<br/>status lists]
   end
-  DB[(PostgreSQL 16<br/>schema issuer<br/>schema platform)]
-  CH[(Base Sepolia<br/>IssuerRegistry)]
-  W -- offers, redeem, inbox --> IAPI
-  PW -- Bearer API key: create request, poll --> PAPI
-  W -- requests, presentations --> PAPI
+  subgraph BR[apps/issuer — Document Bridge]
+    BAPI["/api/v1/attest/*<br/>packages/attest<br/>metadata, status list"]
+  end
+  DB[(PostgreSQL 16<br/>one database per issuer<br/>schema platform)]
+  BC[(Base Sepolia<br/>IssuerRegistry)]
+  LS <--> EX
+  EX -- request, signed receipt --> PAPI
+  EX -- opens tab --> W
+  W -- offers, redeem --> IAPI
+  W -- QR digits or PDF, one request, nothing kept --> BAPI
+  W -- presentations --> PAPI
+  PW -- Bearer API key --> PAPI
   VUI --> PAPI
   AUI --> PAPI
-  IUI --> IAPI
   IAPI --> DB
+  BAPI -- status row only --> DB
   PAPI --> DB
-  PAPI -- safeFetch --> MD
-  PAPI -- safeFetch --> SL
-  PAPI -- read --> CH
-  PAPI -- registerIssuer, setIssuerActive --> CH
-  IAPI -- addKey, retireKey, setStatusAnchor --> CH
+  PAPI -- safeFetch metadata, status --> IAPI
+  PAPI -- safeFetch metadata, status --> BAPI
+  PAPI -- read and register --> BC
+  IAPI -- keys, anchors --> BC
 ```
+
+**How the two additions fit the built code.** The Document Bridge is one more issuer to everything downstream: the verifier, registry, chain client and status list code treat it like the college. The extension is one more way to create a verification request: the proof still runs through §5.6 unchanged except for two extra checks. So Phase 1 gets additive changes only (§13.3 V-03 to V-06) and Phase 2 gets none.
 
 ## 2.2 Origins and trust boundaries
 
 | Origin | Serves | Trusted by |
 |---|---|---|
 | `PLATFORM_ORIGIN` (e.g. `https://proofpass-platform.vercel.app`) | Wallet, verifier portal, admin portal, platform API | Wallet accepts verification requests only from this origin. |
-| `ISSUER_ORIGIN` of each issuer deployment (`https://proofpass-college-demo.vercel.app`, `https://proofpass-corp-demo.vercel.app`, `https://proofpass-club-demo.vercel.app`) | Issuer portal, issuer API, issuer metadata, status lists, paper check page, mailbox | Platform fetches only `metadataUri` and status-list URIs whose origin equals a registered issuer origin. The wallet calls only issuer origins that resolve `ACTIVE`. |
+| `ISSUER_ORIGIN` of each issuer deployment (`https://proofpass-college-demo.vercel.app`, `https://proofpass-bridge.vercel.app`; T2: `https://proofpass-corp-demo.vercel.app`, `https://proofpass-club-demo.vercel.app`) | Issuer portal, issuer API, issuer metadata, status lists, paper check page, mailbox | Platform fetches only `metadataUri` and status-list URIs whose origin equals a registered issuer origin. The wallet calls only issuer origins that resolve `ACTIVE`. |
 | `PARTNER_ORIGIN` (e.g. `https://democinema-proofpass.vercel.app`) | Demo partner website (F-25) | Outside the ProofPass trust boundary. Trusted by nobody; it is an ordinary verifier that holds an API key. Its host is the verifier's verified domain. |
+| `chrome-extension://<EXTENSION_ID>` | ProofPass extension (F-29) | The platform's two `/api/v1/ext/*` routes accept only this `Origin`, but do not treat it as authentication (§8.2.6). |
+| Target sites (§9.29.1) | Third-party websites | Trusted by nobody and not informed. The extension reads only the gate and clicks only the site's own Yes control. |
 
 The issuer identifier `iss` in every credential is exactly that deployment's `ISSUER_ORIGIN` (scheme + host, no path, no trailing slash, lower case). The platform lists every issuer origin the wallet may call in `ISSUER_ORIGINS` (§14), which feeds the CSP `connect-src` (§4.3).
 
@@ -287,7 +385,7 @@ sequenceDiagram
 
 ProofPass uses the standard credential formats and its own request protocol (D-25). This table is the answer to "is it OpenID4VP?" and the plan for full compliance after the hackathon.
 
-| Concern | ProofPass v4.2 | OpenID4VP 1.0 / OpenID4VCI | Status |
+| Concern | ProofPass v5.0 | OpenID4VP 1.0 / OpenID4VCI | Status |
 |---|---|---|---|
 | Credential format | SD-JWT VC, `typ: dc+sd-jwt`, ES256 | SD-JWT VC (`dc+sd-jwt`) | Same |
 | Selective disclosure | SD-JWT disclosures | same | Same |
@@ -348,21 +446,34 @@ Roadmap to compliance: (1) rename request fields to OpenID4VP names (`client_id`
 
 The partner app (`apps/partner`, F-25) uses only packages already in this table (`next`, `react`, `react-dom`, `tailwindcss`, `zod`, `qrcode`, `typescript`). Photo QR decoding uses `qr-scanner`'s `scanImage` (no new package).
 
+**New in v5.0** (same version policy; versions below are the ones the recipes of §5.14 were run with on 22 December 2026):
+
+| Package | Version | Where | Use |
+|---|---|---|---|
+| pkijs | exact 4.0.1 | `packages/attest` | CMS signature and certificate chain verification |
+| asn1js | exact 4.1.0 | `packages/attest` | ASN.1 parsing for `pkijs` |
+| pdfjs-dist | exact 6.5.438 | `packages/attest` | PDF text layer (legacy build, server only; list it in `serverExternalPackages` of `apps/issuer/next.config.ts`) |
+| esbuild | exact 0.28.2 | `apps/extension` (dev) | Extension bundles |
+| @types/chrome | major 0.3 | `apps/extension` (dev) | Types |
+| jsdom | latest major per policy | `apps/extension` (dev) | Adapter tests |
+
+`packages/attest` also uses `pdf-lib` and `qrcode` (already listed) to generate fixtures. Aadhaar verification needs only Node's `crypto` and `zlib`.
+
 ### 2.4.3 External services
 
 | Service | Use | Account/config |
 |---|---|---|
-| Vercel | Hosting | Projects: `proofpass-platform` (root `apps/platform`); `proofpass-issuer` (College), `proofpass-corp` (Employer) and `proofpass-club` (Community), all with root `apps/issuer` and different env; `proofpass-partner` (root `apps/partner`) |
-| Neon (PostgreSQL 16) | Production database | One project; databases `proofpass` (schemas `platform`, `issuer` for the College), `proofpass_corp` and `proofpass_club` (schema `issuer` each); roles `pp_migrator`, `pp_issuer`, `pp_platform` (roles are shared across databases of the project) |
+| Vercel | Hosting | Projects: `proofpass-platform` (root `apps/platform`); `proofpass-issuer` (College) and `proofpass-bridge` (Document Bridge), T2: `proofpass-corp`, `proofpass-club`, all with root `apps/issuer` and different env; `proofpass-partner` (root `apps/partner`) |
+| Neon (PostgreSQL 16) | Production database | One project; databases `proofpass` (schemas `platform`, `issuer` for the College), `proofpass_bridge`, and for T2 `proofpass_corp` and `proofpass_club` (schema `issuer` each); roles `pp_migrator`, `pp_issuer`, `pp_platform` (roles are shared across databases of the project) |
 | RPC provider (two) | Base Sepolia JSON-RPC | `RPC_URL_PRIMARY` from a provider dashboard (e.g. Alchemy or Infura), `RPC_URL_SECONDARY` = `https://sepolia.base.org` |
-| Base Sepolia faucet | Test ETH for admin and issuer controller wallets | Fund each wallet with ≥ 0.05 test ETH before Phase 2 deploy. The three demo issuers MAY share one testnet controller key (recorded in DEVIATIONS; production issuers each have their own). |
+| Base Sepolia faucet | Test ETH for admin and issuer controller wallets | Fund each wallet with ≥ 0.05 test ETH before Phase 2 deploy. The demo issuers and the bridge MAY share one testnet controller key (recorded in DEVIATIONS; production issuers each have their own). |
 | Etherscan API v2 key | Contract verification on the Base Sepolia explorer | `ETHERSCAN_API_KEY` |
 
 ---
 
 # 3. Repository structure
 
-Create exactly this tree. Files marked `(gen)` are generated by tools. Entries marked `(v4.2)` are new in v4.2; if the repository was bootstrapped from v4.1, add them in the phase that first uses them.
+This is the target tree. Files marked `(gen)` are generated by tools. Entries marked `(v5.0)` do not exist at `ab35bf4`; the delta task in §13.3 that first needs one creates it. Entries marked `(T2)` may already exist and are kept (D-35).
 
 ```
 proofpass/
@@ -377,8 +488,9 @@ proofpass/
 ├── .gitignore
 ├── .env.example
 ├── docker-compose.yml
-├── .env.corp.example                   # (v4.2) env for the Employer issuer instance (local)
-├── .env.club.example                   # (v4.2) env for the Community issuer instance (local)
+├── .env.bridge.example                 # (v5.0) env for the Document Bridge instance (local)
+├── .env.corp.example                   # (T2) env for the Employer issuer instance (local)
+├── .env.club.example                   # (T2) env for the Community issuer instance (local)
 ├── docs/
 │   ├── SPEC.md                         # this document
 │   ├── VERSIONS.md
@@ -392,8 +504,8 @@ proofpass/
 │   ├── TRACEABILITY.md                 # §12.3
 │   ├── DEPLOYMENT.md
 │   ├── FRONTEND_PLAN.md                # frontend plan (Dev A)
-│   ├── ASSETS.md                       # (v4.2) image assets, generator and licence
-│   └── design/                         # (v4.2) mockups + MAP.md
+│   ├── ASSETS.md                       # image assets, generator and licence
+│   └── design/                         # mockups + MAP.md
 ├── packages/
 │   ├── core/
 │   │   ├── package.json                # name @proofpass/core
@@ -421,6 +533,9 @@ proofpass/
 │   │   │   │   ├── validate.ts
 │   │   │   │   ├── canonical.ts        # canonical JSON + policy hash
 │   │   │   │   └── seeds.ts
+│   │   │   ├── receipt.ts              # (v5.0) sign and verify receipts (§5.15)
+│   │   │   ├── ext/
+│   │   │   │   └── sites.ts            # (v5.0) EXT_SITES (§8.2.6)
 │   │   │   ├── proof/
 │   │   │   │   └── pop.ts              # issuance proof-of-possession JWT
 │   │   │   ├── chain/
@@ -430,6 +545,8 @@ proofpass/
 │   │   │   │   ├── errors.ts           # error codes catalogue
 │   │   │   │   ├── issuer.ts           # zod schemas for issuer API
 │   │   │   │   ├── platform.ts         # zod schemas for platform API
+│   │   │   │   ├── bridge.ts           # (v5.0) §8.1.9
+│   │   │   │   ├── extension.ts        # (v5.0) §8.2.6
 │   │   │   │   └── common-passwords.ts # §8.1.1
 │   │   │   └── outcome.ts              # verification outcomes and codes
 │   │   └── test/
@@ -447,6 +564,22 @@ proofpass/
 │   │       └── vectors/
 │   │           ├── README.md
 │   │           └── vectors.json        # (gen) by scripts/gen-vectors.ts
+│   ├── attest/                         # (v5.0) server-only document verification (§5.14)
+│   │   ├── package.json                # name @proofpass/attest
+│   │   ├── tsconfig.json
+│   │   ├── vitest.config.ts
+│   │   ├── certs/uidai/*.cer
+│   │   ├── certs/cca/*.cer
+│   │   ├── certs/demo/                 # aadhaar-test.pub.pem, demo-root.crt
+│   │   ├── trust/                      # uidai.ts, cca.ts, signers.ts, qr-issuers.json (M5)
+│   │   ├── src/
+│   │   │   ├── index.ts
+│   │   │   ├── verdict.ts
+│   │   │   ├── aadhaar/                # decode.ts, verify.ts, parse.ts, claims.ts
+│   │   │   ├── marksheet/              # pdf-signature.ts, chain.ts, text.ts, claims.ts, profiles/
+│   │   │   └── signed-qr.ts            # M5
+│   │   ├── scripts/                    # gen-fixtures.ts, inspect-pdf-signer.ts
+│   │   └── test/                       # TA-xx, fixtures/ (gen), keys/ (test keys only)
 │   ├── contracts/
 │   │   ├── package.json                # name @proofpass/contracts
 │   │   ├── hardhat.config.ts
@@ -490,7 +623,8 @@ proofpass/
 │   │   │   ├── sw.js
 │   │   │   ├── icons/icon-192.png
 │   │   │   ├── icons/icon-512.png
-│   │   │   └── icons/icon-maskable-512.png
+│   │   │   ├── icons/icon-maskable-512.png
+│   │   │   └── demo/                   # (v5.0) copies of the QR and PDF fixtures
 │   │   ├── src/
 │   │   │   ├── proxy.ts                # security headers, CSRF origin check
 │   │   │   ├── env.ts                  # zod-validated env
@@ -512,7 +646,9 @@ proofpass/
 │   │   │   │   ├── policies.ts
 │   │   │   │   ├── requests.ts
 │   │   │   │   ├── verify-presentation.ts
-│   │   │   │   ├── api-keys.ts         # (v4.2) verifier API keys, Bearer auth (F-25)
+│   │   │   │   ├── api-keys.ts         # verifier API keys, Bearer auth (F-25)
+│   │   │   │   ├── extension.ts        # (v5.0) F-29 endpoints
+│   │   │   │   ├── receipts.ts         # (v5.0) receipt signing
 │   │   │   │   └── demo.ts
 │   │   │   ├── app/
 │   │   │   │   ├── layout.tsx
@@ -528,7 +664,9 @@ proofpass/
 │   │   │   │   │   ├── unlock/page.tsx
 │   │   │   │   │   ├── offer/page.tsx
 │   │   │   │   │   ├── scan/page.tsx
-│   │   │   │   │   ├── paper/page.tsx
+│   │   │   │   │   ├── paper/page.tsx      # (T2)
+│   │   │   │   │   ├── document/page.tsx   # (v5.0) F-26, F-27
+│   │   │   │   │   ├── ext-done/page.tsx   # (v5.0) end of the extension flow; static text only
 │   │   │   │   │   ├── r/[requestId]/page.tsx
 │   │   │   │   │   ├── credentials/[id]/page.tsx
 │   │   │   │   │   ├── activity/page.tsx
@@ -540,7 +678,7 @@ proofpass/
 │   │   │   │   │   ├── page.tsx        # new request
 │   │   │   │   │   ├── requests/[id]/page.tsx
 │   │   │   │   │   ├── history/page.tsx
-│   │   │   │   │   └── api-keys/page.tsx   # (v4.2) F-25
+│   │   │   │   │   └── api-keys/page.tsx   # F-25
 │   │   │   │   ├── admin/
 │   │   │   │   │   ├── login/page.tsx
 │   │   │   │   │   ├── page.tsx        # approvals
@@ -548,16 +686,18 @@ proofpass/
 │   │   │   │   └── api/v1/             # route handlers, see §8.2
 │   │   │   ├── components/
 │   │   │   │   ├── ui/                 # Button, Card, Field, Pill, Toggle, Banner, Tabs, Spinner, QrCode
-│   │   │   │   ├── wallet/             # CredentialCard.tsx, ConsentScreen.tsx, VerifierBadge.tsx, ReceiptRow.tsx, Scanner.tsx, InstallGuide.tsx, OfferAlertCard.tsx, RequestAlertCard.tsx (v4.2)
+│   │   │   │   ├── wallet/             # CredentialCard.tsx, ConsentScreen.tsx, VerifierBadge.tsx, ReceiptRow.tsx, Scanner.tsx, InstallGuide.tsx, OfferAlertCard.tsx, RequestAlertCard.tsx; (v5.0) VerdictCard.tsx, DocumentConsent.tsx, ExtensionBadge.tsx
 │   │   │   │   └── verifier/           # PolicyPicker, RequestQr, ResultPanel, ChecksList, HistoryTable
 │   │   │   └── lib/
+│   │   │       ├── features.ts         # (v5.0) T2 flag
 │   │   │       ├── wallet/
+│   │   │       │   ├── documents.ts    # (v5.0) QR decode, attest calls
 │   │   │       │   ├── vault.ts        # PBKDF2, AES-GCM, IndexedDB
 │   │   │       │   ├── store.ts        # zustand session store
 │   │   │       │   ├── offers.ts       # redeem flow
 │   │   │       │   ├── present.ts      # presentation flow
 │   │   │       │   ├── links.ts        # link parsing + origin rules
-│   │   │       │   ├── inbox.ts        # (v4.2) mailbox link, inbox poll, opened requests (F-14, F-24)
+│   │   │       │   ├── inbox.ts        # mailbox link, inbox poll, opened requests (F-14, F-24)
 │   │   │       │   └── receipts.ts
 │   │   │       ├── api-client.ts
 │   │   │       └── mocks/              # fixtures for NEXT_PUBLIC_API_MOCK (§10.5)
@@ -566,8 +706,10 @@ proofpass/
 │   │       ├── verification.spec.ts
 │   │       ├── negative.spec.ts
 │   │       ├── paper.spec.ts
-│   │       ├── direct.spec.ts      # (v4.2) TE-18, TE-21
-│   │       └── partner.spec.ts     # (v4.2) TE-20
+│   │       ├── direct.spec.ts      # TE-18, TE-21
+│   │       ├── partner.spec.ts     # TE-20
+│   │       ├── extension.spec.ts   # (v5.0) TE-22, TE-23, TE-27
+│   │       └── documents.spec.ts   # (v5.0) TE-24 to TE-26
 │   ├── issuer/
 │   │   ├── package.json                # name @proofpass/issuer
 │   │   ├── next.config.ts
@@ -594,9 +736,11 @@ proofpass/
 │   │       │   ├── http.ts
 │   │       │   ├── log.ts
 │   │       │   ├── keys.ts             # encrypted key storage, active key
-│   │       │   ├── kinds.ts            # (v4.2) ISSUER_KIND → allowed vcts, labels, attribute schema
-│   │       │   ├── members.ts          # (v4.2) member search, claim building, age facts
-│   │       │   ├── inbox.ts            # (v4.2) wallet links and mailbox (F-24)
+│   │       │   ├── kinds.ts            # ISSUER_KIND → allowed vcts, labels, attribute schema
+│   │       │   ├── members.ts          # member search, claim building, age facts
+│   │       │   ├── inbox.ts            # (T2) wallet links and mailbox (F-24)
+│   │       │   ├── attest.ts           # (v5.0) bridge routes logic (§9.26)
+│   │       │   ├── attest-nonce.ts     # (v5.0) stateless nonce
 │   │       │   ├── offers.ts
 │   │       │   ├── issue.ts
 │   │       │   ├── status-lists.ts
@@ -615,25 +759,28 @@ proofpass/
 │   │           ├── .well-known/jwt-vc-issuer/route.ts
 │   │           ├── status/[listId]/route.ts
 │   │           └── api/v1/             # route handlers, see §8.1
-│   └── partner/                        # (v4.2) demo partner website, F-25 (Dev A)
+│   ├── extension/                      # (v5.0) Chrome extension, tree in §9.29.2
+│   └── partner/                        # fallback and test harness, F-25 (Dev A)
 │       ├── package.json                # name @proofpass/partner
 │       ├── next.config.ts              # security headers (§9.25)
 │       ├── postcss.config.mjs
 │       ├── tsconfig.json
 │       └── src/
 │           ├── env.ts                  # PLATFORM_ORIGIN, PARTNER_API_KEY (server only), PARTNER_POLICY_ID
+│           ├── lib/proofpass.ts        # (v5.0) reference client (§9.28)
 │           ├── server/platform.ts      # Bearer calls to the platform verifier API
 │           └── app/
 │               ├── layout.tsx
 │               ├── globals.css
 │               ├── page.tsx            # Demo Cinema: film, "Verify age with ProofPass"
 │               ├── .well-known/proofpass-verification.txt/route.ts
+│               ├── verify/callback/route.ts  # (v5.0) redirect return (§9.28)
 │               └── api/age-check/
 │                   ├── route.ts        # POST: create request
-│                   └── [requestId]/route.ts  # GET: state + outcome only
+│                   └── [requestId]/route.ts  # GET: state + outcome only (phone QR path)
 └── scripts/
     ├── db-init.sql
-    ├── db-init-issuers.sql             # (v4.2) databases proofpass_corp, proofpass_club
+    ├── db-init-issuers.sql             # databases proofpass_bridge (v5.0), proofpass_corp, proofpass_club
     ├── gen-vectors.ts
     └── smoke.ts                        # end-to-end smoke against deployed origins
 ```
@@ -653,7 +800,9 @@ proofpass/
 | Mailbox secret (F-24) | 32 random bytes, base64url without padding (43 characters); generated in the wallet; stored only in the vault; the issuer stores `sha256` base64url of it (`mbx`) |
 | Verifier API key (F-25) | `pp_sk_` + 32 random bytes base64url (49 characters); shown once; stored as `sha256(key)` hex plus a display prefix (first 10 characters) |
 | Paper claim code | 8 characters from Crockford Base32 alphabet `0123456789ABCDEFGHJKMNPQRSTVWXYZ`, displayed as `XXXX-XXXX`; compared after removing `-` and upper-casing |
-| Hashes stored for secrets | `sha256(secret)` hex (`code_hash`, `token_hash`, `key_hash`), compared with constant-time comparison. **Single exception (P-7):** the mailbox hash `wallet_links.secret_hash` / `mbx` is `base64url(sha256(secret))` (43 characters), the same value on the wire, in the link proof and in the database. |
+| Extension `state` and `nonce` (F-29), redirect `state` (F-28) | 32 random bytes, base64url without padding (43 characters) |
+| Bridge nonce (F-26) | 32 bytes, base64url without padding (43 characters), self-authenticating (§9.26) |
+| Hashes stored for secrets | `sha256(secret)` hex (`code_hash`, `token_hash`, `key_hash`, `nonce_hash`), compared with constant-time comparison. **Single exception (P-7):** the mailbox hash `wallet_links.secret_hash` / `mbx` is `base64url(sha256(secret))` (43 characters), the same value on the wire, in the link proof and in the database. |
 | base64url | RFC 4648 §5, no padding |
 | Times in API JSON | ISO 8601 UTC strings (`2026-12-21T10:00:00.000Z`) |
 | Times in JWTs | NumericDate (seconds since epoch) |
@@ -679,24 +828,31 @@ Every non-2xx JSON response has this body:
 | 409 | State conflict (`ALREADY_REDEEMED`, `REQUEST_ALREADY_USED`, `ALREADY_EXISTS`) |
 | 410 | `REQUEST_EXPIRED`, `OFFER_EXPIRED` |
 | 413 | `PAYLOAD_TOO_LARGE` |
+| 405 | Wrong method on the housekeeping route (`METHOD_NOT_ALLOWED`) |
+| 415 | `UNSUPPORTED_MEDIA_TYPE` |
 | 423 | `LOCKED` (paper document or offer locked after failed attempts) |
 | 429 | `RATE_LIMITED` (with `Retry-After` header in seconds) |
 | 500 | `INTERNAL` (message is generic, details only in server log without secrets) |
 | 502 | `UPSTREAM_UNAVAILABLE` (chain RPC or issuer origin unreachable) |
+| 503 | `STATUS_LIST_FULL` (bridge) |
 
 The verification outcome of a presentation is NOT expressed through HTTP status: a well-formed presentation POST always returns 200 with an `outcome` object (§8.2.5), except for 404, 409, 410, 413 and 429 cases listed there.
 
 ## 4.3 Request handling rules (both apps)
 
-1. Body size limit: 64 KB for all JSON endpoints, enforced by reading `content-length` and the stream; above limit → 413.
-2. `content-type` for JSON bodies MUST be `application/json`; otherwise 415 with code `UNSUPPORTED_MEDIA_TYPE`.
-3. State-changing requests (POST, PUT, PATCH, DELETE) from browser sessions require the `Origin` header to equal the app's own origin. Exceptions (cross-origin by design): issuer endpoints called by the wallet (`/api/v1/offers/*/nonce`, `/api/v1/offers/*/redeem`, `/api/v1/offers/*/preview`, `/api/v1/docs/*/claim`, `/api/v1/docs/*/details`, `/api/v1/inbox/link`) accept `Origin` equal to `PLATFORM_ORIGIN` or `ISSUER_ORIGIN`. Platform verifier endpoints called with `Authorization: Bearer pp_sk_…` (F-25) carry no cookie and are exempt from the Origin check; a request that carries both a session cookie and a Bearer key is rejected with 400 `VALIDATION_FAILED`.
-4. CORS: the issuer app sets `Access-Control-Allow-Origin: PLATFORM_ORIGIN` (exact, never `*`), `Access-Control-Allow-Methods: GET, POST, OPTIONS`, `Access-Control-Allow-Headers: content-type, x-offer-code, x-mailbox-secret`, `Access-Control-Max-Age: 600` on the wallet-facing endpoints in rule 3, on `GET /api/v1/inbox` and on `GET /api/v1/docs/:docId` (v4.2 patch P-1: `/wallet/paper` reads the document state cross-origin; the response contains no personal data and no cookies are sent). The platform sends no CORS headers on Bearer endpoints (they are called server-to-server). No credentials (cookies) on cross-origin calls.
-5. Sensitive responses (anything returning a credential, nonce, presentation outcome, session data, offer details) set `Cache-Control: no-store`.
+1. Body size limits, enforced by reading `content-length` and counting the stream; above the limit → 413 `PAYLOAD_TOO_LARGE`:
+   - **64 KB** for every JSON endpoint.
+   - **5 MB** (5,000,000 bytes of file, plus at most 64 KB of multipart overhead) for exactly one route: `POST /api/v1/attest/marksheet-pdf`.
+   - QR images are never uploaded; the wallet applies the same 5 MB limit to the picture before decoding it locally (S-24).
+   - Vercel's default function body limit is 4.5 MB, so the bridge project sets `VERCEL_SUPPORT_LARGE_REQUEST_BODY=1` (a public beta that raises it to 20 MiB on the Node.js runtime). `proxy.ts` must not read the request body. If the Phase 9 check with a 4.9 MB file fails, set `MAX_PDF_BYTES=4000000`.
+2. `content-type` for JSON bodies MUST be `application/json`; otherwise 415 with code `UNSUPPORTED_MEDIA_TYPE`. Only the marksheet route takes `multipart/form-data`, and its file part must be `application/pdf` **and** start with `%PDF-`.
+3. State-changing requests (POST, PUT, PATCH, DELETE) from browser sessions require the `Origin` header to equal the app's own origin. Exceptions (cross-origin by design): issuer endpoints called by the wallet (`/api/v1/offers/*/nonce`, `/api/v1/offers/*/redeem`, `/api/v1/offers/*/preview`, `/api/v1/docs/*/claim`, `/api/v1/docs/*/details`, `/api/v1/inbox/link`, `/api/v1/attest/*`) accept `Origin` equal to `PLATFORM_ORIGIN` or `ISSUER_ORIGIN`. The platform's `/api/v1/ext/*` routes accept only `chrome-extension://<EXTENSION_ID>` (§8.2.6). The housekeeping `GET` is authenticated by its secret and has no Origin check. Platform verifier endpoints called with `Authorization: Bearer pp_sk_…` (F-25) carry no cookie and are exempt from the Origin check; a request that carries both a session cookie and a Bearer key is rejected with 400 `VALIDATION_FAILED`.
+4. CORS (P-1): the issuer app sets `Access-Control-Allow-Origin: PLATFORM_ORIGIN` (exact, never `*`), `Access-Control-Allow-Methods: GET, POST, OPTIONS`, `Access-Control-Allow-Headers: content-type, x-offer-code, x-mailbox-secret`, `Access-Control-Max-Age: 600` on the wallet-facing endpoints in rule 3, on `GET /api/v1/inbox` and on `GET /api/v1/docs/:docId` (`/wallet/paper` reads the document state cross-origin; the response contains no personal data and no cookies are sent). The platform sends no CORS headers on Bearer endpoints (they are called server-to-server) or on `/api/v1/ext/*`. No credentials (cookies) on cross-origin calls.
+5. Sensitive responses (anything returning a credential, nonce, presentation outcome, verdict, receipt, session data, offer details) set `Cache-Control: no-store`.
 6. Security headers set in `proxy.ts` for every response:
    - `Content-Security-Policy: default-src 'self'; script-src 'self' 'nonce-<NONCE>' 'strict-dynamic'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' <OTHER_APP_ORIGIN>; media-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'` (`<OTHER_APP_ORIGIN>` is the space-separated list `ISSUER_ORIGINS` in the platform app, because the wallet calls every issuer it holds credentials from, and `PLATFORM_ORIGIN` in the issuer app). Adding an issuer origin therefore requires updating `ISSUER_ORIGINS` and redeploying the platform (§11.5).
    - Nonce mechanics: `proxy.ts` generates 16 random bytes base64 per request, sets the header above on the response, and also sets it on the forwarded request headers together with `x-nonce: <NONCE>`, which is how Next.js attaches the nonce to its own scripts. Pages that render scripts read `headers().get('x-nonce')`; such pages are dynamically rendered. No inline `<script>` without the nonce exists anywhere.
-   - Rollout: Phases 3–6 send the policy as `Content-Security-Policy-Report-Only`; Phase 7a switches to the enforcing header after TE-16 passes. If the enforcing header breaks a framework feature that cannot be fixed, keep report-only and record it in `docs/DEVIATIONS.md` and `docs/KNOWN-LIMITATIONS.md`.
+   - Rollout: until gate IG-8 the policy is sent as `Content-Security-Policy-Report-Only`; Phase 7c switches to the enforcing header after TE-16 passes. If the enforcing header breaks a framework feature that cannot be fixed, keep report-only and record it in `docs/DEVIATIONS.md` and `docs/KNOWN-LIMITATIONS.md`.
    - `Strict-Transport-Security: max-age=31536000; includeSubDomains` (production only)
    - `X-Content-Type-Options: nosniff`
    - `Referrer-Policy: no-referrer`
@@ -705,7 +861,7 @@ The verification outcome of a presentation is NOT expressed through HTTP status:
 
 ## 4.4 Logging
 
-`server/log.ts` exports `log.info|warn|error(event: string, fields: Record<string, unknown>)` writing one JSON line to stdout. Before writing, it removes any field whose key matches `/(key|secret|passphrase|password|nonce|code|token|credential|presentation|jwt|cookie|authorization)/i` and replaces it with `"[redacted]"`. Request IDs and outcome codes are allowed.
+`server/log.ts` exports `log.info|warn|error(event: string, fields: Record<string, unknown>)` writing one JSON line to stdout. Before writing, it removes any field whose key matches `/(key|secret|passphrase|password|nonce|state|code|token|credential|presentation|receipt|jwt|cookie|authorization|qr|pdf|file|body|proof|claim|name|dob|birth|gender|address)/i` and replaces it with `"[redacted]"`. Request IDs are allowed. Outcome, verdict and reason codes are logged under the exact keys `outcome`, `verdict` and `reason`, which the pattern does not match; lifecycle state is logged as `lifecycle`.
 
 ## 4.5 Rate limiting
 
@@ -732,6 +888,12 @@ Table `platform.rate_limits` / `issuer.rate_limits` (§7). Algorithm: fixed wind
 | `inbox-link` | ipHash | 10 | 1 min |
 | `inbox-get` | ipHash | 60 | 1 min |
 | `demo-reset` | user id | 3 | 60 min |
+| `attest-nonce` | ipHash | 20 | 1 min |
+| `attest-doc` | ipHash | 10 | 1 min (all attest routes together) |
+| `attest-global` | constant `all` | 120 | 1 min |
+| `ext-create` | ipHash | 10 | 1 min |
+| `ext-result` | ipHash | 30 | 1 min |
+| `ext-global` | constant `all` | 300 | 1 min |
 
 ## 4.6 safeFetch (platform app, `server/safe-fetch.ts`)
 
@@ -783,15 +945,23 @@ export const VCT = {
   DEGREE: "urn:proofpass:vct:degree:v1",                 // v4.2
   EMPLOYMENT: "urn:proofpass:vct:employment:v1",         // v4.2
   MEMBERSHIP: "urn:proofpass:vct:membership:v1",         // v4.2
+  AADHAAR_QR: "urn:proofpass:verified-id:aadhaar-qr:1",  // v5.0
+  MARKSHEET: "urn:proofpass:academic:marksheet:1",       // v5.0
 } as const;
 
-export const ISSUER_KINDS = ["COLLEGE", "EMPLOYER", "COMMUNITY"] as const;   // v4.2
+export const ISSUER_KINDS = ["COLLEGE", "EMPLOYER", "COMMUNITY", "BRIDGE"] as const;
 export const VCTS_BY_KIND = {
   COLLEGE: [VCT.STUDENT_ENROLMENT, VCT.SEMESTER_RESULT, VCT.DEGREE],
   EMPLOYER: [VCT.EMPLOYMENT],
   COMMUNITY: [VCT.MEMBERSHIP],
+  BRIDGE: [VCT.AADHAAR_QR, VCT.MARKSHEET],               // v5.0
 } as const;
+export function isVctAllowedForKind(kind: IssuerKind, vct: string): boolean {   // v5.0, §5.6 step 11
+  return (VCTS_BY_KIND[kind] as readonly string[]).includes(vct);
+}
 ```
+
+The two bridge identifiers use a different URN pattern from the five older ones. That is deliberate and harmless: the code compares whole strings and never parses a `vct`.
 
 Claims are listed in issuance order (§5.4 step 3).
 
@@ -825,14 +995,27 @@ Claims are listed in issuance order (§5.4 step 3).
 | | `memberSince` | string | Regex as `employedSince` |
 | | `ageOver18` | boolean | Computed at issuance |
 | | `ageOver21` | boolean | Computed at issuance |
+| aadhaar-qr (v5.0) | `ageOver18` | boolean | Computed at issuance (§5.14.2) |
+| | `ageOver21` | boolean | Computed at issuance |
+| | `name` | string | 1–120 chars |
+| | `gender` | string | `"M"`, `"F"` or `"T"` |
+| | `state` | string | 1–120 chars |
+| marksheet (v5.0) | `passedClass12` | boolean | Computed at issuance (§5.14.4) |
+| | `graduationVerified` | boolean | Computed at issuance |
+| | `studentName` | string | 1–120 chars |
+| | `institutionOrBoard` | string | 1–160 chars |
+| | `examTitle` | string | 1–160 chars |
+| | `passingYear` | integer | 1950–2100 |
+| | `resultStatus` | string | `"PASS"`, `"FAIL"` or `"OTHER"` |
+| | `percentageOrCgpa` | string, **optional** | Regex `^(\d{1,3}(\.\d{1,2})?%\|\d{1,2}(\.\d{1,2})? CGPA)$` |
 
-Display names (UI): `"Student enrolment"`, `"Semester result"`, `"Degree"`, `"Employment"`, `"Membership"`. Claim labels: `currentStudent` → "Current student", `institutionName` → "Institution name", `programme` → "Programme", `academicYear` → "Academic year", `result` → "Result", `sgpa` → "SGPA", `semester` → "Semester", `degreeAwarded` → "Degree awarded", `degreeName` → "Degree", `graduationYear` → "Graduation year", `currentEmployee` → "Current employee", `employerName` → "Employer", `role` → "Role", `department` → "Department", `employedSince` → "Employed since", `activeMember` → "Active member", `communityName` → "Community", `membershipTier` → "Membership tier", `memberSince` → "Member since", `ageOver18` → "Over 18", `ageOver21` → "Over 21".
+Display names (UI): `"Student enrolment"`, `"Semester result"`, `"Degree"`, `"Employment"`, `"Membership"`, `"Verified ID (Aadhaar QR)"`, `"Marksheet"`. Claim labels: `currentStudent` → "Current student", `institutionName` → "Institution name", `programme` → "Programme", `academicYear` → "Academic year", `result` → "Result", `sgpa` → "SGPA", `semester` → "Semester", `degreeAwarded` → "Degree awarded", `degreeName` → "Degree", `graduationYear` → "Graduation year", `currentEmployee` → "Current employee", `employerName` → "Employer", `role` → "Role", `department` → "Department", `employedSince` → "Employed since", `activeMember` → "Active member", `communityName` → "Community", `membershipTier` → "Membership tier", `memberSince` → "Member since", `ageOver18` → "Over 18", `ageOver21` → "Over 21", `name` → "Name", `gender` → "Gender", `state` → "State", `passedClass12` → "Passed class 12", `graduationVerified` → "Graduated", `studentName` → "Student name", `institutionOrBoard` → "Board or institution", `examTitle` → "Exam", `passingYear` → "Passing year", `resultStatus` → "Result", `percentageOrCgpa` → "Percentage or CGPA".
 
 **Age facts (D-20).** At issuance the issuer computes, from `issuer.members.birth_date` and the issuance date `d` (UTC): `ageOverN = birth_date <= d − N years` (calendar years; a person born on 29 February turns N on 1 March in non-leap years). The birth date is never a claim. The facts are fixed for the credential's lifetime; a person who turns 18 after issuance needs a new credential (§11.5).
 
-Validity: student-enrolment `exp = iat + 180 days`; semester-result `exp = iat + 365 days`; employment and membership `exp = iat + 365 days`; degree `exp = iat + 3650 days`.
+Validity: student-enrolment `exp = iat + 180 days`; semester-result `exp = iat + 365 days`; employment and membership `exp = iat + 365 days`; degree `exp = iat + 3650 days`; aadhaar-qr `exp = iat + 180 days`; marksheet `exp = iat + 365 days`.
 
-Reserved claim names that MUST NOT appear as disclosure claim names: `_sd`, `_sd_alg`, `...`, `iss`, `iat`, `nbf`, `exp`, `vct`, `cnf`, `status`, `sub`, `aud`, `jti`.
+Reserved claim names that MUST NOT appear as disclosure claim names: `pp_evidence`, `_sd`, `_sd_alg`, `...`, `iss`, `iat`, `nbf`, `exp`, `vct`, `cnf`, `status`, `sub`, `aud`, `jti`.
 
 ## 5.3 Credential structure
 
@@ -860,13 +1043,15 @@ Issuer-signed JWT payload (all members below are always visible):
 
 `iat`, `nbf` are truncated to the start of the UTC day (`Math.floor(now / 86400) * 86400`) to reduce timing correlation. `exp = nbf + validity`.
 
+**Evidence member (v5.0, D-30).** Credentials from a `BRIDGE` issuer also carry `"pp_evidence": "OFFICIAL"` or `"TEST"` in the payload, always visible and covered by the issuer signature. No other issuer kind adds it.
+
 ## 5.4 Issuance algorithm (`sdjwt/issue.ts`)
 
 §5.4–§5.6 define required behaviour. If the D-04 gate passes, `sdjwt/*.ts` wraps the library and MUST still produce and accept exactly this structure (header, payload members, disclosure format, `~` serialisation, KB-JWT members, `sd_hash`). Two library-dependent details are allowed to differ and are therefore not asserted byte-for-byte: the number of decoy digests and the order of `_sd`. Every other property is asserted by the vectors (§5.12).
 
-`issueSdJwtVc(input: { issuer: string; vct: VctId; claims: Record<string, ClaimValue>; holderPublicJwk: JWK; statusIdx: number; statusUri: string; issuerPrivateJwk: JWK; issuerKid: string; now: number }): Promise<string>`
+`issueSdJwtVc(input: { issuer: string; vct: VctId; claims: Record<string, ClaimValue>; holderPublicJwk: JWK; statusIdx: number; statusUri: string; issuerPrivateJwk: JWK; issuerKid: string; now: number; evidence?: "OFFICIAL" | "TEST" }): Promise<string>` (`evidence` is new in v5.0; when absent, the output is exactly as before)
 
-1. Validate `claims` against §5.2 for `vct`; reject unknown or missing claims.
+1. Validate `claims` against §5.2 for `vct`; reject unknown claims and missing claims. A claim marked **optional** may be absent; then no disclosure is made for it.
 2. `assertP256PublicJwk(holderPublicJwk)`.
 3. For each claim, in the order of the table in §5.2:
    1. `salt = base64url(16 random bytes)`.
@@ -892,21 +1077,21 @@ Issuer-signed JWT payload (all members below are always visible):
 
 ## 5.6 Verification algorithm (`sdjwt/verify.ts` + platform `server/verify-presentation.ts`)
 
-`packages/core` exposes `verifySdJwtPresentation(input, deps)`, where `deps` provides `resolveIssuerKey(iss, kid)` and `resolveStatus(uri, idx)`. The platform wires `deps` to the registry and safeFetch and adds the request-state steps (18 and 23). The steps run in this exact order; the first failure stops verification. Clock skew tolerance `SKEW = 60` seconds. All codes are in `outcome.ts`. "UNABLE" means outcome `UNABLE_TO_VERIFY`, which is never final (§7.4).
+`packages/core` exposes `verifySdJwtPresentation(input, deps)`, where `deps` provides `resolveIssuerKey(iss, kid)` and `resolveStatus(uri, idx)`. The platform wires `deps` to the registry and safeFetch and adds the request-state steps (18 and 23). `deps` also accepts `issuerKind` and `acceptTestEvidence` (v5.0, optional). The steps run in this exact order; the first failure stops verification. Clock skew tolerance `SKEW = 60` seconds. All codes are in `outcome.ts`. "UNABLE" means outcome `UNABLE_TO_VERIFY`, which is never final (§7.4).
 
 | # | Step | Failure outcome / code |
 |---|---|---|
 | 1 | Total length ≤ 32,768 characters | REJECTED / `PRESENTATION_TOO_LARGE` |
 | 2 | Split on `~`: ≥ 2 parts (`jwt~kb` is a presentation with zero disclosures, §5.5 step 3; DV-06); first part is the issuer JWT; last part is the KB-JWT (non-empty); middle parts are disclosures (may be zero); no empty middle part | REJECTED / `MALFORMED_PRESENTATION` |
 | 3 | Issuer JWT protected header: `alg === "ES256"`, `typ === SD_JWT_VC_TYP` (`"dc+sd-jwt"`), `kid` is a non-empty string, no `jku`, `x5u`, `jwk` or `crit` members | REJECTED / `BAD_ISSUER_HEADER` |
-| 4 | Payload JSON (unverified at this point): `iss` (string), `iat`, `exp` (numbers), `vct` (string), `cnf.jwk` (valid P-256 public JWK), `status.status_list.idx` (integer 0–16383), `status.status_list.uri` (string), `_sd` (array of strings), `_sd_alg === "sha-256"` | REJECTED / `BAD_CREDENTIAL_PAYLOAD` |
-| 5 | `iss` equals the `origin` of an issuer row in `platform.issuers` with `state = 'ACTIVE'` | REJECTED / `ISSUER_NOT_REGISTERED` |
+| 4 | Payload JSON (unverified at this point): `iss` (string), `iat`, `exp` (numbers), `vct` (string), `cnf.jwk` (valid P-256 public JWK), `status.status_list.idx` (integer 0–16383), `status.status_list.uri` (string), `_sd` (array of strings), `_sd_alg === "sha-256"`; `pp_evidence`, if present, is `"OFFICIAL"` or `"TEST"` | REJECTED / `BAD_CREDENTIAL_PAYLOAD` |
+| 5 | `iss` equals the `origin` of an issuer row in `platform.issuers` with `state = 'ACTIVE'`. If that issuer's `kind` is `BRIDGE`, `pp_evidence` must be present; for any other kind it must be absent | REJECTED / `ISSUER_NOT_REGISTERED`; evidence rule → REJECTED / `BAD_CREDENTIAL_PAYLOAD` |
 | 6 | Onchain `getIssuer(issuerIdHash(iss))`: `exists && active`; onchain `metadataUri` equals the DB `metadata_uri` | REJECTED / `ISSUER_INACTIVE_ONCHAIN`; RPC failure → UNABLE / `CHAIN_UNAVAILABLE` |
 | 7 | Fetch issuer metadata from `metadataUri` via safeFetch (`allowedOrigin = iss`, `accept = application/json`). Parse `{ issuer, jwks: { keys } }`; `issuer === iss`; find the key whose `kid === header.kid`; `thumbprint(key) === kid` | Fetch failure → UNABLE / `ISSUER_METADATA_UNAVAILABLE`; key missing or mismatch → REJECTED / `UNKNOWN_SIGNING_KEY` |
 | 8 | Onchain `getKey(issuerIdHash, thumbprintBytes32)`: state `ACTIVE`, or state `RETIRED` and `payload.iat < retiredAt`. `NONE` or `COMPROMISED` fail. | REJECTED / `SIGNING_KEY_NOT_AUTHORISED`; RPC failure → UNABLE / `CHAIN_UNAVAILABLE` |
 | 9 | Verify the issuer JWT signature with that key (`algorithms: ["ES256"]`) | REJECTED / `BAD_ISSUER_SIGNATURE` |
 | 10 | Time: `nbf` (if present) ≤ now + SKEW and `exp` > now − SKEW | REJECTED / `CREDENTIAL_NOT_YET_VALID` or `CREDENTIAL_EXPIRED` |
-| 11 | `request.vcts` contains `vct` (D-21) | REJECTED / `WRONG_CREDENTIAL_TYPE` |
+| 11 | (a) `request.vcts` contains `vct` (D-21). (b) `isVctAllowedForKind(issuer.kind, vct)` (v5.0). (c) `pp_evidence` is not `"TEST"` unless the platform runs with `DEMO_MODE=true` (D-30) | (a) REJECTED / `WRONG_CREDENTIAL_TYPE`; (b) REJECTED / `VCT_NOT_ALLOWED_FOR_ISSUER`; (c) REJECTED / `TEST_EVIDENCE_NOT_ACCEPTED` |
 | 12 | Each disclosure: base64url-decodes to a UTF-8 JSON array of length 3 `[salt: string, name: string, value]`; `name` not reserved (§5.2) and allowed for this `vct`; its digest (§5.4 step 3.4) is in `_sd`; no digest twice; no claim name twice | REJECTED / `BAD_DISCLOSURE` |
 | 13 | KB-JWT header `alg === "ES256"`, `typ === "kb+jwt"`; signature verifies with `cnf.jwk` | REJECTED / `BAD_HOLDER_PROOF` |
 | 14 | KB-JWT `aud === request.audience` | REJECTED / `AUDIENCE_MISMATCH` |
@@ -999,6 +1184,8 @@ Issuer verifies: header `alg`, `typ` exact; `assertP256PublicJwk(header.jwk)`; s
 
 `scripts/gen-vectors.ts` generates, with fixed keys stored in the file, `packages/core/test/vectors/vectors.json` containing: one issued credential per vct; one valid presentation per seeded policy; and one invalid presentation per REJECTED code in §5.6 that can be produced offline (steps 2, 3, 4, 9, 10, 12, 13, 14, 15, 16, 17, 21) plus one INCOMPLETE. `sdjwt.verify.test.ts` asserts the exact outcome and code for every vector.
 
+**v5.0:** existing vectors are kept byte for byte. `gen-vectors.ts` gets an append mode that adds vectors for the two bridge types, the four new policy rows, `VCT_NOT_ALLOWED_FOR_ISSUER` and `TEST_EVIDENCE_NOT_ACCEPTED`.
+
 ## 5.13 SD-JWT library gate (`sdjwt.gate.test.ts`) and interoperability
 
 Run in the first 2 hours of Phase 1, before any other `sdjwt` code is written. Each test uses the library only, with keys generated by `keys.ts`.
@@ -1021,11 +1208,169 @@ Run in the first 2 hours of Phase 1, before any other `sdjwt` code is written. E
 2. A presentation created by §5.5 is verified by the library with key binding required.
 3. A failure caused only by the library's draft revision (for example a different expected `typ`) is recorded in `docs/DEVIATIONS.md` and the test is marked `it.fails` naming the reason. Any other failure is a bug in `packages/core` and MUST be fixed.
 
+## 5.14 Document verification (`packages/attest`, v5.0)
+
+Server-only package (Node `crypto`, `zlib`, `pkijs`, `pdfjs-dist`). `packages/core` stays free of Node-only code. Every function is pure: input bytes in, result out, no file, database or network access, no logging.
+
+### 5.14.1 Verdicts (`src/verdict.ts`)
+
+```ts
+export type Verdict = "CRYPTO_VERIFIED" | "TAMPERED_SIGNATURE" | "UNTRUSTED_OR_UNSIGNED";
+export type Evidence = "OFFICIAL" | "TEST";
+```
+
+| Verdict | Meaning | Mints? | Reason codes |
+|---|---|---|---|
+| `CRYPTO_VERIFIED` | Signature valid and signer trusted | Yes, when all required claims were read | `OK`; `LAYOUT_NOT_SUPPORTED` or `CLAIMS_INCOMPLETE` (authentic, but nothing is minted because ProofPass will not guess a field) |
+| `TAMPERED_SIGNATURE` | A trusted signature exists but does not match the content, or content was added after signing | Never | `DIGEST_MISMATCH`, `BYTES_OUTSIDE_SIGNATURE`, `BAD_CONTENTS_GAP`, `BAD_CMS` |
+| `UNTRUSTED_OR_UNSIGNED` | No signature, unreadable data, or a signer that is not trusted | Never | `NOT_SECURE_QR`, `QR_CORRUPT`, `UNKNOWN_SIGNER`, `NO_SIGNATURE`, `UNSUPPORTED_SIGNATURE`, `CHAIN_NOT_TRUSTED`, `SIGNER_NOT_ALLOWLISTED`, `PDF_ENCRYPTED`, `PDF_UNREADABLE` |
+
+A verdict is a normal result: the API returns 200 with the verdict (§8.1.9). It is never an exception.
+
+### 5.14.2 Aadhaar Secure QR (`src/aadhaar/*`)
+
+UIDAI does not publish a complete byte layout. The layout below follows the audited open-source description of V2 and open-source decoders that report V1 and V5 cards verifying (Appendix D). It was exercised with synthetic V1, V2 and V5 payloads while this spec was written. **It has not been checked against a real card**; the team does that privately in TA-05.
+
+**Decode (`decode.ts`)**
+1. `text` must match `^[0-9]{500,7089}$`, else `NOT_SECURE_QR`. (Short numeric, XML or URL QR codes end here.)
+2. `BigInt(text)` → hex, left-padded to an even length → bytes.
+3. Bytes start `1f 8b` → `gunzipSync`; start `78` → `inflateSync`; anything else → `NOT_SECURE_QR`. Both use `{ maxOutputLength: 16384 }`. Any error → `QR_CORRUPT`.
+4. `signature` = last 256 bytes; `body` = everything before. Total length ≤ 300 → `QR_CORRUPT`.
+
+**Verify (`verify.ts`) — before any field is parsed**
+
+RSASSA-PKCS1-v1_5 with SHA-256 over `body`. For each trust anchor (§5.14.5):
+1. `m = crypto.publicDecrypt({ key, padding: RSA_PKCS1_PADDING }, signature)`. If it throws, or `m` is not the 19-byte SHA-256 `DigestInfo` prefix `3031300d060960864801650304020105000420` followed by 32 bytes, try the next anchor.
+2. This anchor made the signature. `crypto.verify("RSA-SHA256", body, key, signature)` true → valid; false → `TAMPERED_SIGNATURE` / `DIGEST_MISMATCH`.
+3. No anchor matched → `UNTRUSTED_OR_UNSIGNED` / `UNKNOWN_SIGNER`.
+
+The first step separates "someone changed the data" from "someone else signed it". A certificate past its expiry date stays valid for old cards, because a printed QR is signed once; the certificate's dates are not a rejection reason.
+
+**Parse (`parse.ts`)** — fields are ISO-8859-1 text separated by byte `0xFF`.
+
+| Index | V2 and later (18 fields) | V1 (16 fields, no marker) |
+|---|---|---|
+| 0 | marker `V2`…`V9` | mobile/email indicator |
+| 1 | mobile/email indicator | reference ID |
+| 2 | reference ID (last 4 digits + timestamp) | **name** |
+| 3 | **name** | **date of birth** |
+| 4 | **date of birth** | **gender** |
+| 5 | **gender** | care of |
+| 6–12 | care of, district, landmark, house, location, PIN code, post office | 6–11: district, landmark, house, location, PIN code, post office |
+| 13 | **state** | 12: **state** |
+| 14–16 | street, sub-district, VTC | 13–15: street, sub-district, VTC |
+| 17 | mobile digits | — |
+
+Bytes after the last delimiter (photo, and trailing bytes of unknown purpose in V5) are never read. Only the four fields in bold leave `parse.ts`; the others are not copied into any object.
+
+**Claims (`claims.ts`)**
+1. `dob` accepts `DD-MM-YYYY`, `DD/MM/YYYY` or `YYYY`. A year alone is treated as 31 December of that year (the youngest possible age). Anything else → `CLAIMS_INCOMPLETE`.
+2. `ageOver18` and `ageOver21` use the calendar rule of §5.2 with today's date in `Asia/Kolkata`. `dob` is then dropped.
+3. `gender` maps `M`/`F`/`T`; `name` and `state` are trimmed, inner whitespace collapsed, 1–120 characters.
+
+### 5.14.3 Signed PDF (`src/marksheet/pdf-signature.ts`, `chain.ts`)
+
+Steps run in order; the first failure decides.
+
+1. File starts with `%PDF-` within the first 1,024 bytes, else `PDF_UNREADABLE`. A trailer with `/Encrypt` → `PDF_ENCRYPTED` ("Remove the password first").
+2. Find every `/ByteRange [a b c d]`. None → `NO_SIGNATURE`. Use the **last** one.
+3. Require `a = 0`, `c > b` and `c + d = file length`, else `TAMPERED_SIGNATURE` / `BYTES_OUTSIDE_SIGNATURE`. This rejects anything appended after signing.
+4. The bytes from `b` to `c` must match `^<[0-9A-Fa-f]+>$` in full, else `BAD_CONTENTS_GAP`. Nothing else can hide in the unsigned gap.
+5. `/SubFilter` must be `/adbe.pkcs7.detached` or `/ETSI.CAdES.detached`, else `UNSUPPORTED_SIGNATURE`.
+6. Hex-decode the gap; parse as CMS `ContentInfo` → `SignedData` with exactly one `signerInfo`. Parse failure → `BAD_CMS`. More than one → `UNSUPPORTED_SIGNATURE`. Digest algorithm must be SHA-256, SHA-384 or SHA-512; SHA-1 → `UNSUPPORTED_SIGNATURE`.
+7. Verify over `bytes[0..b) || bytes[c..c+d)` with `signedData.verify({ signer: 0, data, checkChain: false, extendedMode: true })`. This recomputes the digest, compares it with the signed `messageDigest` attribute and verifies the signature. `pkijs` **throws** on a digest mismatch, so an exception here and a false result both mean `TAMPERED_SIGNATURE` / `DIGEST_MISMATCH`.
+8. Build the chain from the signer certificate through the embedded certificates to a pinned root (§5.14.5) with `CertificateChainValidationEngine`. `checkDate` = the CMS `signingTime` when present and not in the future, else now. Failure → `CHAIN_NOT_TRUSTED`. A self-signed certificate that copies a board's name ends here.
+9. The signer certificate must match an entry in `trust/signers.ts` (D-29), else `SIGNER_NOT_ALLOWLISTED`.
+10. `evidence` = `TEST` when the pinned root is the demo CA, else `OFFICIAL`.
+
+Not checked in this build, and listed in §11.5: certificate revocation (CRL/OCSP) and trusted timestamps.
+
+### 5.14.4 Marksheet text and claims (`text.ts`, `profiles/*`, `claims.ts`)
+
+Runs only after `CRYPTO_VERIFIED`. The signature covers the whole file, so the text is what the signer signed.
+1. Extract text with `pdfjs-dist/legacy/build/pdf.mjs` and `{ isEvalSupported: false, disableFontFace: true, stopAtErrors: true }`; at most 10 pages and 200,000 characters. No OCR (D-10); a scanned image without text → `LAYOUT_NOT_SUPPORTED`.
+2. A **profile** is `{ id, signerIds: string[], matches(text): boolean, extract(text): RawMarksheet }` with anchored regular expressions for one document layout. Profiles: `demo-board` (M4) and `cbse-xii` (written from a real file by TA-13; until it passes, a real CBSE file correctly returns `CRYPTO_VERIFIED` with `LAYOUT_NOT_SUPPORTED`).
+3. `examLevel` comes from the profile (`CLASS_10`, `CLASS_12`, `DEGREE`, `OTHER`), never from free text.
+4. `passedClass12 = examLevel === "CLASS_12" && resultStatus === "PASS"`; `graduationVerified = examLevel === "DEGREE" && resultStatus === "PASS"`.
+
+### 5.14.5 Trust anchors (`trust/*`)
+
+Certificate files are committed. `trust/uidai.ts` and `trust/cca.ts` list each file with its full SHA-256 fingerprint; loading fails at startup if a file does not match. The team downloads the files itself from the official pages, computes the fingerprints with `openssl x509 -noout -fingerprint -sha256`, and writes them in. No certificate is ever fetched at runtime.
+
+**UIDAI** (`certs/uidai/`), from `https://uidai.gov.in/en/data-and-download`:
+
+| File | Published expiry | Note |
+|---|---|---|
+| `uidai_offline_publickey_2026.cer` | 3 Feb 2029 | Current. Fingerprint reported by others to start `E0:30:4B` |
+| `uidai_offline_publickey_17022026.cer` | 17 Feb 2026 | |
+| `uidai_offline_publickey_26022021.cer` | 27 Feb 2024 | |
+| `uidai_auth_sign_Prod_2026.cer` | 28 Apr 2026 | Reported to sign some Secure QR codes |
+| `uidai_auth_sign_prod_2023.cer` | 27 May 2023 | Reported to sign some Secure QR codes |
+| `uidai_12_06_18_cer.cer` | 7 Jun 2021 | Listed as a Secure QR certificate |
+| `uidai_prod_cdup.cer` | 7 Jun 2020 | Listed as a Secure QR certificate |
+
+Several link labels on that page point to a file with a different name, so identify each file by the dates inside it, not by its link text. Rotation: add the new file and fingerprint; never remove an old one, because old cards stay in use.
+
+**CCA India roots** (`certs/cca/`), from `https://cca.gov.in/root_certificate.html`: CCA India 2022 and CCA India 2022 SPL (valid to 2042), plus the expired CCA India 2014 and 2015 SPL for older files (step 8 uses the signing time).
+
+**Signer allow-list** (`trust/signers.ts`): `{ id, label, organisation, commonName, rootId, sha256?: string }`. It ships with one entry, `demo-board`. A real board is added only after running `scripts/inspect-pdf-signer.ts <file>` on a genuine file obtained directly from DigiLocker or the board, and copying the signer's exact organisation and common name. Do not guess these values.
+
+**Test anchors** (`certs/demo/`): `aadhaar-test.pub.pem` and `demo-root.crt`. Loaded only when `DEMO_MODE=true` **and** `AADHAAR_TRUST_TEST_KEY=true` or `MARKSHEET_TRUST_DEMO_CA=true`. A match sets `evidence: "TEST"` (D-30).
+
+### 5.14.6 Fixtures (`scripts/gen-fixtures.ts`)
+
+Deterministic: fixed test keys in `packages/attest/test/keys/`, fixed photo bytes, gzip with zero timestamp. All data is invented. Images carry the caption "PROOFPASS TEST QR — NOT AN AADHAAR" and use no government name, emblem or layout.
+
+| Fixture | Content | Expected |
+|---|---|---|
+| `aadhaar-holder-one.png` | Demo Holder One, born 15-08-2001 | `CRYPTO_VERIFIED`, over 21 |
+| `aadhaar-holder-two.png` | Demo Holder Two, born 15-06-2007 (19 at the demo) | `CRYPTO_VERIFIED`, over 18, not over 21 |
+| `aadhaar-tampered.png` | Holder Two with `2007` changed to `2001`: **one byte of the decompressed body**, signature kept, then recompressed | `TAMPERED_SIGNATURE` / `DIGEST_MISMATCH` |
+| `aadhaar-stranger.png` | Valid layout signed by an unknown key | `UNKNOWN_SIGNER` |
+| `marksheet-good.pdf` | Demo State Board, class XII, PASS | `CRYPTO_VERIFIED` |
+| `marksheet-tampered.pdf` | One byte changed inside the signed range | `TAMPERED_SIGNATURE` |
+| `marksheet-appended.pdf` | Bytes added after signing | `BYTES_OUTSIDE_SIGNATURE` |
+| `marksheet-unsigned.pdf` | Same page, no signature | `NO_SIGNATURE` |
+| `marksheet-personal-cert.pdf` | Signed by "Random Person" under the same demo root | `SIGNER_NOT_ALLOWLISTED` |
+| `marksheet-lookalike.pdf` | Self-signed certificate copying the board's name | `CHAIN_NOT_TRUSTED` |
+
+Trap: changing a digit of the QR's decimal text does **not** demonstrate tamper detection. It breaks the compression and returns `QR_CORRUPT`. The change must be made in the decompressed body as above.
+
+The test QR is version 26 with error correction level L, numeric mode, drawn at scale 6 (about 770 px wide). In Chromium, `qr-scanner` 1.4.2 read it exactly from PNG and from JPEGs of 900 px and 700 px, and failed at 500 px. The upload screen therefore tells users to crop to the QR and use an image at least 800 px wide.
+
+## 5.15 Verification Receipt (`packages/core/src/receipt.ts`)
+
+A short-lived JWT that carries the platform's verdict to the site or extension that asked. ES256, signed with `PLATFORM_RECEIPT_PRIVATE_JWK`; public key at `GET PLATFORM_ORIGIN/.well-known/proofpass-receipt-jwks.json`.
+
+Header `{ "alg": "ES256", "typ": "pp-receipt+jwt", "kid": "<thumbprint>" }`. Payload:
+
+```json
+{
+  "iss": "https://proofpass-platform.vercel.app",
+  "aud": "https://unsobered.com",
+  "iat": 1766700000,
+  "exp": 1766700120,
+  "jti": "<requestId>",
+  "channel": "EXTENSION",
+  "policy": { "id": "age-over-21", "version": 2, "policyHash": "<hex>" },
+  "outcome": "VERIFIED",
+  "code": "OK",
+  "disclosedClaims": { "ageOver21": true },
+  "assurance": "DOCUMENT_ATTESTED",
+  "evidence": "TEST",
+  "nonceHash": "<sha256 hex of the requester's nonce, or null>"
+}
+```
+
+`aud` is the site origin for `EXTENSION` and `https://<verifier domain>` otherwise. `exp = iat + 120`. `disclosedClaims` is `{}` unless `outcome` is `VERIFIED`. A receipt never contains an issuer-signed credential, holder key, status index or issuer name.
+
+`verifyReceipt(jwt, { jwks, iss, aud, requestId, nonceHash, now })` checks, in order: `alg`, `typ`, `kid` in `jwks`, signature, `iss`, `aud`, `jti`, `nonceHash` (constant time), `iat ≤ now + 60`, `exp > now`. Any failure throws `BAD_RECEIPT`.
+
 ---
 
 # 6. Smart contract (`packages/contracts`)
 
-**v4.2: no change to this section (D-24).** Every issuer kind uses the same `IssuerRegistry` functions; anchoring (F-22) uses the existing `setStatusAnchor`.
+**v5.0: no change to this section (D-24).** The contract, its tests C-01 to C-16 and `packages/chain` stay exactly as built. Every issuer kind, including the Document Bridge, uses the same `IssuerRegistry` functions; anchoring (F-22) uses the existing `setStatusAnchor`.
 
 ## 6.1 `IssuerRegistry.sol`
 
@@ -1217,7 +1562,7 @@ Ignition module `ignition/modules/IssuerRegistry.ts` deploys `IssuerRegistry(864
 | Situation | Procedure | Who |
 |---|---|---|
 | Emergency issuer suspension | `POST /api/v1/admin/issuers/:id/state {active:false}` → `setIssuerActive(false)`; all verifications fail at step 6 within `CHAIN_CACHE_SECONDS` | Platform admin |
-| Issuer signing key compromised | Issuer: `POST /api/v1/keys/:kid/compromised` (F-19, P2). If F-19 is not built, platform admin calls `markKeyCompromised` with `apps/platform/scripts/mark-key-compromised.ts <origin> <kid>` | Issuer controller or platform admin |
+| Issuer signing key compromised | Issuer: `POST /api/v1/keys/:kid/compromised` (F-19, T2). If F-19 is not built, platform admin calls `markKeyCompromised` with `apps/platform/scripts/mark-key-compromised.ts <origin> <kid>` | Issuer controller or platform admin |
 | Issuer controller wallet lost or compromised | Platform admin calls `setIssuerController` with `apps/platform/scripts/set-issuer-controller.ts <origin> <newAddress>`; update `ISSUER_CONTROLLER_PRIVATE_KEY` | Platform admin |
 | Platform admin key lost | Not recoverable on this contract; deploy a new registry and re-register issuers (documented limitation) | — |
 | Platform admin handover | `beginDefaultAdminTransfer(newAdmin)`, wait 1 day, `acceptDefaultAdminTransfer()` from the new admin | Platform admin |
@@ -1228,11 +1573,11 @@ Every procedure writes an `audit_log` row in the app that performs it.
 
 # 7. Database
 
-PostgreSQL 16. Database `proofpass` holds schemas `platform` and `issuer` (College issuer); databases `proofpass_corp` and `proofpass_club` hold schema `issuer` for the Employer and Community issuers (D-12, D-19). Extension `pgcrypto` (for `gen_random_uuid()`) in every database. Roles (D-17), shared by all databases:
+PostgreSQL 16. Database `proofpass` holds schemas `platform` and `issuer` (College issuer); databases `proofpass_bridge`, `proofpass_corp` and `proofpass_club` hold schema `issuer` for the Document Bridge and the T2 issuers (D-12, D-19, D-26). Extension `pgcrypto` (for `gen_random_uuid()`) in every database. Roles (D-17), shared by all databases:
 - `pp_migrator`: owns schemas `issuer` and `platform`; used only by `db:migrate` and `db:seed` through `DATABASE_URL_MIGRATOR`.
 - `pp_issuer` (runtime, issuer app): `USAGE` on schema `issuer`; `SELECT, INSERT, UPDATE, DELETE` on its tables via `ALTER DEFAULT PRIVILEGES FOR ROLE pp_migrator IN SCHEMA issuer GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO pp_issuer`. No `CREATE`.
 - `pp_platform` (runtime, platform app): the same on schema `platform` only.
-No runtime role has any privilege on the other schema or on `public`. `scripts/db-init-issuers.sql` creates `proofpass_corp` and `proofpass_club`, the extension, schema `issuer` owned by `pp_migrator`, and the same `pp_issuer` grants; the issuer migrations run against each issuer database with that deployment's `DATABASE_URL_MIGRATOR`. `audit_log` tables additionally get `REVOKE UPDATE, DELETE ... FROM pp_issuer / pp_platform` (append-only). Drizzle schemas MUST mirror the DDL below exactly (names, types, constraints, indexes). Migrations are generated with `drizzle-kit generate` and applied with `drizzle-kit migrate` per app, both using `DATABASE_URL_MIGRATOR`.
+No runtime role has any privilege on the other schema or on `public`. `scripts/db-init-issuers.sql` creates `proofpass_bridge`, `proofpass_corp` and `proofpass_club`, the extension, schema `issuer` owned by `pp_migrator`, and the same `pp_issuer` grants; the issuer migrations run against each issuer database with that deployment's `DATABASE_URL_MIGRATOR`. `audit_log` tables additionally get `REVOKE UPDATE, DELETE ... FROM pp_issuer / pp_platform` (append-only). Drizzle schemas MUST mirror the DDL below exactly (names, types, constraints, indexes). Migrations are generated with `drizzle-kit generate` and applied with `drizzle-kit migrate` per app, both using `DATABASE_URL_MIGRATOR`.
 
 ## 7.1 Schema `issuer`
 
@@ -1259,7 +1604,7 @@ CREATE INDEX sessions_expires_idx ON issuer.sessions (expires_at);
 CREATE TABLE issuer.audit_log (
   id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   actor_id    uuid,                         -- issuer.admins.id, NULL for scripts
-  action      text NOT NULL CHECK (action IN ('OFFER_CREATED','OFFER_CANCELLED','CERTIFICATE_GENERATED','CREDENTIAL_REVOKED','CREDENTIAL_SUSPENDED','CREDENTIAL_REINSTATED','KEY_GENERATED','KEY_ROTATED','KEY_RETIRED','KEY_MARKED_COMPROMISED','DEMO_RESET','HOUSEKEEPING')),  -- P-6
+  action      text NOT NULL CHECK (action IN ('LOGIN','OFFER_CREATED','OFFER_CANCELLED','CERTIFICATE_GENERATED','CREDENTIAL_REVOKED','CREDENTIAL_SUSPENDED','CREDENTIAL_REINSTATED','KEY_GENERATED','KEY_ROTATED','KEY_RETIRED','KEY_MARKED_COMPROMISED','DOCUMENT_ATTESTED','DOCUMENT_REJECTED','DEMO_RESET','HOUSEKEEPING')),  -- P-6, v5.0
   target      text,                         -- credential id, kid or offer id
   details     jsonb NOT NULL DEFAULT '{}',  -- never secrets or claim values
   created_at  timestamptz NOT NULL DEFAULT now()
@@ -1363,6 +1708,19 @@ CREATE TABLE issuer.wallet_links (                    -- v4.2, F-24, D-09a
 );
 CREATE INDEX wallet_links_member_idx ON issuer.wallet_links (member_id);
 
+CREATE TABLE issuer.attested_credentials (            -- v5.0, F-26/F-27, D-27. Used only when ISSUER_KIND = 'BRIDGE'. No claim value, ever.
+  credential_id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  vct           text NOT NULL CHECK (vct IN ('urn:proofpass:verified-id:aadhaar-qr:1','urn:proofpass:academic:marksheet:1')),
+  status_index  integer NOT NULL UNIQUE CHECK (status_index BETWEEN 0 AND 16383),  -- index in this deployment's single status list
+  state         text NOT NULL CHECK (state IN ('ISSUED','SUSPENDED','REVOKED')),
+  anchor_tx     text,                                 -- P-2 rule
+  created_at    timestamptz NOT NULL DEFAULT now(),
+  expires_at    timestamptz NOT NULL,
+  updated_at    timestamptz NOT NULL DEFAULT now(),
+  revoked_at    timestamptz
+);
+CREATE INDEX attested_created_idx ON issuer.attested_credentials (created_at DESC);
+
 CREATE TABLE issuer.rate_limits (
   key          text NOT NULL,
   window_start timestamptz NOT NULL,
@@ -1398,7 +1756,7 @@ CREATE INDEX platform_sessions_expires_idx ON platform.sessions (expires_at);
 CREATE TABLE platform.audit_log (
   id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   actor_id    uuid,                         -- platform.users.id, NULL for scripts
-  action      text NOT NULL CHECK (action IN ('ISSUER_REGISTERED','ISSUER_SUSPENDED','ISSUER_REACTIVATED','VERIFIER_APPROVED','VERIFIER_SUSPENDED','VERIFIER_DOMAIN_VERIFIED','CONTROLLER_CHANGED','KEY_MARKED_COMPROMISED','API_KEY_CREATED','API_KEY_REVOKED','DEMO_RESET')),  -- P-6
+  action      text NOT NULL CHECK (action IN ('LOGIN','ISSUER_REGISTERED','ISSUER_SUSPENDED','ISSUER_REACTIVATED','VERIFIER_APPROVED','VERIFIER_SUSPENDED','VERIFIER_DOMAIN_VERIFIED','CONTROLLER_CHANGED','KEY_MARKED_COMPROMISED','API_KEY_CREATED','API_KEY_REVOKED','EXTENSION_REQUEST_CREATED','EXTENSION_RECEIPT_ISSUED','DEMO_RESET','HOUSEKEEPING')),  -- P-6, v5.0
   target      text,
   details     jsonb NOT NULL DEFAULT '{}',  -- tx hashes allowed; never secrets
   created_at  timestamptz NOT NULL DEFAULT now()
@@ -1413,7 +1771,7 @@ CREATE TABLE platform.issuers (
   issuer_id_hash     text NOT NULL UNIQUE,              -- 0x-prefixed keccak256(origin)
   controller_address text NOT NULL,
   initial_kid        text NOT NULL,
-  kind               text NOT NULL CHECK (kind IN ('COLLEGE','EMPLOYER','COMMUNITY')),  -- v4.2 (D-19, D-24)
+  kind               text NOT NULL CHECK (kind IN ('COLLEGE','EMPLOYER','COMMUNITY','BRIDGE')),  -- D-19, D-24, D-26
   state              text NOT NULL CHECK (state IN ('PENDING','ACTIVE','SUSPENDED')),
   register_tx        text,
   created_at         timestamptz NOT NULL DEFAULT now(),
@@ -1423,6 +1781,7 @@ CREATE TABLE platform.issuers (
 CREATE TABLE platform.verifiers (
   id                  uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   name                text NOT NULL,
+  kind                text NOT NULL DEFAULT 'ORGANISATION' CHECK (kind IN ('ORGANISATION','SYSTEM')),  -- v5.0; SYSTEM = the extension's own row, no users
   domain              text NOT NULL UNIQUE,            -- lower-case ASCII (punycode) host
   domain_token        text NOT NULL,                   -- 32-char random challenge
   domain_method       text CHECK (domain_method IN ('DNS','HTTP')),
@@ -1471,8 +1830,17 @@ CREATE TABLE platform.verification_requests (
   checks            jsonb,                              -- array of {id, passed}
   expires_at        timestamptz NOT NULL,
   completed_at      timestamptz,
+  channel           text NOT NULL DEFAULT 'QR' CHECK (channel IN ('QR','REDIRECT','EXTENSION')),  -- v5.0
+  return_url        text,                               -- v5.0, REDIRECT only
+  client_state      text,                               -- v5.0, state given by the requester; nulled 24 h after creation
+  nonce_hash        text CHECK (nonce_hash ~ '^[0-9a-f]{64}$'),  -- v5.0, EXTENSION only: sha256 hex of the extension's nonce
+  site_origin       text,                               -- v5.0, EXTENSION only, one of EXT_SITES; nulled 24 h after creation
+  assurance         text CHECK (assurance IN ('ISSUED_BY_INSTITUTION','DOCUMENT_ATTESTED')),      -- v5.0
+  evidence          text CHECK (evidence IN ('OFFICIAL','TEST')),                                 -- v5.0
   created_at        timestamptz NOT NULL DEFAULT now(),
-  FOREIGN KEY (policy_id, policy_version) REFERENCES platform.policies(id, version)
+  FOREIGN KEY (policy_id, policy_version) REFERENCES platform.policies(id, version),
+  CHECK ((channel = 'EXTENSION') = (nonce_hash IS NOT NULL)),
+  CHECK ((channel = 'REDIRECT') = (return_url IS NOT NULL))
 );
 CREATE INDEX vr_verifier_created_idx ON platform.verification_requests (verifier_id, created_at DESC);
 CREATE INDEX vr_state_expires_idx ON platform.verification_requests (state, expires_at);
@@ -1508,27 +1876,54 @@ CREATE TABLE platform.rate_limits (
 );
 ```
 
-Audit actions (complete lists). Issuer: `OFFER_CREATED` (details include `channel`), `OFFER_CANCELLED`, `CREDENTIAL_REVOKED`, `CREDENTIAL_SUSPENDED`, `CREDENTIAL_REINSTATED`, `KEY_GENERATED`, `KEY_ROTATED`, `KEY_RETIRED`, `KEY_MARKED_COMPROMISED`, `DEMO_RESET`, `LOGIN`. Platform: `ISSUER_REGISTERED`, `ISSUER_SUSPENDED`, `ISSUER_REACTIVATED`, `VERIFIER_APPROVED`, `VERIFIER_SUSPENDED`, `CONTROLLER_CHANGED`, `KEY_MARKED_COMPROMISED`, `API_KEY_CREATED`, `API_KEY_REVOKED`, `DEMO_RESET`, `LOGIN`. The `action` column has a `CHECK` constraint listing exactly these values.
+**Audit actions.** The two `CHECK` lists in the DDL above are the only authoritative lists; TypeScript constants `ISSUER_AUDIT_ACTIONS` and `PLATFORM_AUDIT_ACTIONS` in `packages/core/src/api/audit.ts` must equal them (TI-23, TP-37). `details` per action:
 
-No platform table stores a holder identifier, holder key, mailbox value, credential or presentation (D-09, D-09a). Network metadata is limited to hashed IPs in `rate_limits`, deleted after 1 day; see §11.2 for what remains observable.
+| Action | App | `details` (never secrets, claim values or IP addresses) |
+|---|---|---|
+| `LOGIN` | both | `{}`; written on success only |
+| `OFFER_CREATED`, `OFFER_CANCELLED` | issuer | `{ vct, channel }` |
+| `CERTIFICATE_GENERATED` | issuer | `{}` |
+| `CREDENTIAL_REVOKED`, `CREDENTIAL_SUSPENDED`, `CREDENTIAL_REINSTATED` | issuer | `{ reason?, anchorTx? }`; also used for bridge credentials |
+| `KEY_GENERATED`, `KEY_ROTATED`, `KEY_RETIRED`, `KEY_MARKED_COMPROMISED` | issuer (the last one also platform) | `{ kid, tx? }` |
+| `DOCUMENT_ATTESTED` (v5.0) | issuer (bridge) | `{ vct, evidence }`, `target` = credential id |
+| `DOCUMENT_REJECTED` (v5.0) | issuer (bridge) | `{ kind, verdict, reason }`, `target` NULL |
+| `ISSUER_REGISTERED`, `ISSUER_SUSPENDED`, `ISSUER_REACTIVATED`, `CONTROLLER_CHANGED` | platform | `{ tx }` |
+| `VERIFIER_APPROVED`, `VERIFIER_SUSPENDED`, `VERIFIER_DOMAIN_VERIFIED` | platform | `{ method? }` |
+| `API_KEY_CREATED`, `API_KEY_REVOKED` | platform | `{ prefix }` |
+| `EXTENSION_REQUEST_CREATED` (v5.0) | platform | `{ adapterId }`, `target` = request id |
+| `EXTENSION_RECEIPT_ISSUED` (v5.0) | platform | `{ adapterId, outcome, code }`, `target` = request id |
+| `DEMO_RESET` | both | `{}` |
+| `HOUSEKEEPING` | both | counts per step, for example `{ expiredRequests: 3 }` |
+
+No platform table stores a holder identifier, holder key, mailbox value, credential or presentation (D-09, D-09a). The platform does see that *someone* used the extension on a listed site at a certain time; `site_origin` is nulled after a day. Network metadata is limited to hashed IPs in `rate_limits`, deleted after 1 day; see §11.2 for what remains observable.
 
 ## 7.3 Housekeeping
 
-A route `POST /api/v1/internal/housekeeping` in each app, protected by header `x-cron-secret: CRON_SECRET` (also accepted: Vercel Cron's `Authorization: Bearer <CRON_SECRET>` header), runs every 5 minutes (Vercel Cron):
+A route `GET /api/v1/internal/housekeeping` in each app runs **once a day**. Vercel Cron sends `GET` with `Authorization: Bearer <CRON_SECRET>`; `x-cron-secret: CRON_SECRET` is accepted for manual runs. Any other method → 405; missing or wrong secret → 401. The daily schedule is the most frequent one the Vercel Hobby plan accepts, and the run may start at any minute of the scheduled hour. The job only cleans up: **correct behaviour never depends on it** (see "Read-path rules"). Each run writes one `HOUSEKEEPING` audit row.
 
 Platform:
 1. `UPDATE verification_requests SET state='PENDING', verifying_until=NULL WHERE state='VERIFYING' AND verifying_until < now()` (crashed verifications release their lock).
 2. `UPDATE verification_requests SET state='EXPIRED', nonce=NULL WHERE state='PENDING' AND expires_at < now()` and insert `EXPIRED` events.
 3. `UPDATE verification_requests SET nonce=NULL WHERE state IN ('COMPLETED','DECLINED','CANCELLED','EXPIRED') AND nonce IS NOT NULL`.
 4. Retention: `DELETE FROM verification_requests WHERE created_at < now() - interval '30 days'` (events cascade).
-5. Delete sessions where `expires_at < now()` or `last_seen_at < now() - interval '30 minutes'`; delete `rate_limits` rows older than 1 day.
+5. `UPDATE verification_requests SET site_origin=NULL, client_state=NULL WHERE created_at < now() - interval '24 hours' AND (site_origin IS NOT NULL OR client_state IS NOT NULL)` (v5.0).
+6. Delete sessions where `expires_at < now()` or `last_seen_at < now() - interval '30 minutes'`; delete `rate_limits` rows older than 1 day.
 
 Issuer:
 1. `UPDATE offers SET state='EXPIRED', c_nonce=NULL WHERE state='OPEN' AND expires_at < now()` and set the linked credential `state='OFFER_EXPIRED'`.
 2. Delete expired or idle sessions and old `rate_limits` rows (same rules). Delete `wallet_links` rows whose `last_seen_at` (or `created_at` when null) is older than 180 days.
-3. Regenerate any status list token whose `token_exp < now() + interval '6 hours'` (same bytes and version).
+3. Regenerate any status list token whose `token_exp < now() + interval '12 hours'` (same bytes and version).
 
-Every read path also applies these rules itself (an expired request is expired even if the cron has not run; a `VERIFYING` row with a past `verifying_until` is acquirable), so correctness does not depend on the cron.
+**Read-path rules (v5.0; every one is applied inside the request that reads the row):**
+
+| Row | Rule applied on read | Where |
+|---|---|---|
+| Verification request | `state = 'PENDING' AND expires_at <= now()` → conditional update to `EXPIRED` with `nonce = NULL` and an `EXPIRED` event, then answer as expired | `GET /requests/:id`, `POST …/presentation`, `POST …/decline`, `GET /verifier/requests/:id`, `POST /ext/requests/:id/result` |
+| Request lock | `state = 'VERIFYING' AND verifying_until < now()` is treated as `PENDING` | same routes, and the acquire statement of §9.11 |
+| Offer | `state = 'OPEN' AND expires_at <= now()` → offer `EXPIRED`, credential `OFFER_EXPIRED` | preview, nonce, redeem, docs, inbox, `GET /credentials/:id` |
+| Session | expired or idle → 401 and delete | every authenticated route |
+| Status list token | `token_exp < now() + 1 h` → re-sign before responding | `GET /status/:listId` |
+| Rate-limit window | only the current window's row is read | every limited route |
 
 ## 7.4 State machines (copy to `docs/STATE-MACHINES.md`)
 
@@ -1548,6 +1943,8 @@ Every read path also applies these rules itself (an expired request is expired e
 | `PENDING` | 4th acquisition attempt | stays `PENDING` | response `REQUEST_ATTEMPTS_EXHAUSTED`; the request can only expire or be cancelled |
 
 `COMPLETED`, `DECLINED`, `CANCELLED`, `EXPIRED` are terminal.
+
+**Bridge credential (issuer, `attested_credentials`)**: created as `ISSUED`; `ISSUED ↔ SUSPENDED`; `ISSUED → REVOKED`, `SUSPENDED → REVOKED`. Same status values as below. There is no `OFFERED` state, because the credential is returned in the same response.
 
 **Offer (issuer)**: `OPEN → REDEEMED` (successful redeem), `OPEN → EXPIRED` (time), `OPEN → CANCELLED` (admin), `OPEN → LOCKED` (5 failed codes). Terminal: all except `OPEN`.
 
@@ -1635,7 +2032,7 @@ Doc state derivation: offer `OPEN` → `UNCLAIMED`; offer `REDEEMED` → credent
 
 | Method | Path | Auth | Purpose |
 |---|---|---|---|
-| POST | `/api/v1/internal/housekeeping` | `x-cron-secret` | §7.3 |
+| GET | `/api/v1/internal/housekeeping` (both apps) | `Authorization: Bearer <CRON_SECRET>` or `x-cron-secret` | §7.3 |
 | POST | `/api/v1/internal/demo/reset` | issuer admin session + `DEMO_MODE=true` (otherwise 404) | §9.20 |
 
 ### 8.1.8 Wallet mailbox (no session; CORS per §4.3; F-24)
@@ -1644,6 +2041,53 @@ Doc state derivation: offer `OPEN` → `UNCLAIMED`; offer `REDEEMED` → credent
 |---|---|---|---|
 | POST | `/api/v1/inbox/link` | `{ proof: string (JWT, max 4096 chars) }` | 204. The proof is an ES256 JWT with header `{ alg: "ES256", typ: "pp-inbox-link+jwt", jwk: <holder public JWK> }` and payload `{ aud: ISSUER_ORIGIN, iat, mbx: B64u43 }` where `mbx = base64url(sha256(mailboxSecret))`. Checks: header exact; `assertP256PublicJwk`; signature with `header.jwk`; `aud`; `iat` within ±60 s; `thumbprint(header.jwk)` equals `holder_thumbprint` of a credential in state `ISSUED` or `SUSPENDED`. Then `INSERT … ON CONFLICT (secret_hash) DO NOTHING` with that credential's `member_id`; if the member then has more than 5 links, delete the oldest by `coalesce(last_seen_at, created_at)`. Any failure → 401 `BAD_PROOF` (one message, so unknown keys cannot be told apart). Rate limit `inbox-link`. |
 | GET | `/api/v1/inbox` | header `x-mailbox-secret` | 200 `{ issuer: { name, origin }, items: [{ offerId, vct, vctDisplayName, claimNames: string[], createdAt, expiresAt }] }` with `Cache-Control: no-store`: the `OPEN`, unexpired `DIRECT` offers of the linked member, newest first, max 20. Updates `last_seen_at` (at most once per minute). 401 `BAD_MAILBOX` for an unknown secret. Rate limit `inbox-get`. |
+
+### 8.1.9 Document attestation (only when `ISSUER_KIND=BRIDGE`, otherwise 404; no session; CORS per §4.3; F-26, F-27)
+
+Schemas in `packages/core/src/api/bridge.ts`:
+
+```ts
+export const VerdictSchema = z.enum(["CRYPTO_VERIFIED", "TAMPERED_SIGNATURE", "UNTRUSTED_OR_UNSIGNED"]);
+export const EvidenceSchema = z.enum(["OFFICIAL", "TEST"]);
+export const AttestReasonSchema = z.enum([
+  "OK", "LAYOUT_NOT_SUPPORTED", "CLAIMS_INCOMPLETE",
+  "DIGEST_MISMATCH", "BYTES_OUTSIDE_SIGNATURE", "BAD_CONTENTS_GAP", "BAD_CMS",
+  "NOT_SECURE_QR", "QR_CORRUPT", "UNKNOWN_SIGNER", "NO_SIGNATURE", "UNSUPPORTED_SIGNATURE",
+  "CHAIN_NOT_TRUSTED", "SIGNER_NOT_ALLOWLISTED", "PDF_ENCRYPTED", "PDF_UNREADABLE",
+]);
+export const AttestNonceResponse = z.object({ cNonce: B64u43, expiresAt: Iso });
+export const AttestAadhaarRequest = z.object({
+  qr: z.string().regex(/^[0-9]{500,7089}$/),
+  proof: z.string().max(4096),
+  consent: z.literal(true),
+}).strict();
+export const AttestMarksheetFields = z.object({          // multipart text parts; the PDF is part "file"
+  proof: z.string().max(4096),
+  consent: z.literal("true"),
+}).strict();
+export const AttestResponse = z.discriminatedUnion("minted", [
+  z.object({
+    minted: z.literal(true), verdict: z.literal("CRYPTO_VERIFIED"), reason: z.literal("OK"),
+    evidence: EvidenceSchema, signerLabel: z.string().max(160),
+    vct: z.string(), credentialId: z.string().uuid(), credential: z.string(), expiresAt: Iso,
+  }),
+  z.object({
+    minted: z.literal(false), verdict: VerdictSchema, reason: AttestReasonSchema,
+    evidence: EvidenceSchema.nullable(), signerLabel: z.string().max(160).nullable(),
+  }),
+]);
+```
+
+| Method | Path | Request | Response |
+|---|---|---|---|
+| POST | `/api/v1/attest/nonce` | `{}` | 200 `AttestNonceResponse`. Nothing is stored (§9.26 "Stateless nonce"). Limit `attest-nonce`. |
+| POST | `/api/v1/attest/aadhaar-qr` | JSON `AttestAadhaarRequest` (≤ 64 KB) | 200 `AttestResponse`, `Cache-Control: no-store`. 400 `VALIDATION_FAILED`, 400 `BAD_PROOF` (PoP or nonce invalid or expired; checked **before** the document), 409 `NO_CURRENT_KEY`, 413, 429, 503 `STATUS_LIST_FULL`. |
+| POST | `/api/v1/attest/marksheet-pdf` | `multipart/form-data`: `AttestMarksheetFields` + `file` (`application/pdf`, ≤ 5,000,000 bytes) | As above, plus 415 `UNSUPPORTED_MEDIA_TYPE`. |
+| POST | `/api/v1/attest/signed-qr` (F-30, M5) | `{ payload: string (max 8192), proof, consent: true }` | As above. |
+| GET | `/api/v1/attestations` | session; query `cursor?` | `{ items: [{ credentialId, vct, statusIndex, state, anchorTx, createdAt, expiresAt }], nextCursor }`, page size 50 |
+| POST | `/api/v1/attestations/:credentialId/status` | session; same body as `/credentials/:id/status` | Same response, errors and algorithm (§9.12), applied to `attested_credentials` |
+
+A rejected document is a 200 with `minted: false`, not an HTTP error, so the wallet always shows a verdict and never a generic failure.
 
 ## 8.2 Platform app (`PLATFORM_ORIGIN`)
 
@@ -1655,7 +2099,7 @@ Same as §8.1.1 with paths `/api/v1/auth/login|logout|me`, cookie `pp_platform_s
 
 | Method | Path | Request | Response |
 |---|---|---|---|
-| GET | `/api/v1/issuers/resolve` | query `origin` (URL) | 200 `{ origin, name, kind: 'COLLEGE' \| 'EMPLOYER' \| 'COMMUNITY', state: 'ACTIVE' \| 'SUSPENDED' }`; 404 if not registered or `PENDING` |
+| GET | `/api/v1/issuers/resolve` | query `origin` (URL) | 200 `{ origin, name, kind: 'COLLEGE' \| 'EMPLOYER' \| 'COMMUNITY' \| 'BRIDGE', state: 'ACTIVE' \| 'SUSPENDED' }`; 404 if not registered or `PENDING` |
 
 ### 8.2.3 Admin (role ADMIN)
 
@@ -1663,7 +2107,7 @@ Same as §8.1.1 with paths `/api/v1/auth/login|logout|me`, cookie `pp_platform_s
 |---|---|---|---|
 | GET | `/api/v1/admin/issuers` | — | `{ items: [{ id, name, origin, kind, state, controllerAddress, initialKid, registerTx }] }` |
 | POST | `/api/v1/admin/issuers/preview` | `{ origin: string (https URL, origin only) }` | 200 `{ origin, metadataUri, issuerName: string \| null, keys: [{ kid, thumbprintBytes32 }] }` — fetched via safeFetch from `origin + '/.well-known/jwt-vc-issuer'`. 502 `ISSUER_METADATA_UNAVAILABLE`. 400 `BAD_METADATA` (issuer mismatch, no keys, invalid JWK). |
-| POST | `/api/v1/admin/issuers` | `{ name: 1–120, origin, kind: 'COLLEGE' \| 'EMPLOYER' \| 'COMMUNITY', controllerAddress: 0x40hex, initialKid: string }` | 201 `{ id, state: 'ACTIVE', registerTx }`. Steps: re-fetch metadata; `initialKid` must be present; insert row `PENDING`; call `registerIssuer`; on success set `ACTIVE`, store tx; on chain failure delete the row and return 502 `CHAIN_UNAVAILABLE`. 409 `ALREADY_EXISTS`. |
+| POST | `/api/v1/admin/issuers` | `{ name: 1–120, origin, kind: 'COLLEGE' \| 'EMPLOYER' \| 'COMMUNITY' \| 'BRIDGE', controllerAddress: 0x40hex, initialKid: string }` | 201 `{ id, state: 'ACTIVE', registerTx }`. Steps: re-fetch metadata; `initialKid` must be present; insert row `PENDING`; call `registerIssuer`; on success set `ACTIVE`, store tx; on chain failure delete the row and return 502 `CHAIN_UNAVAILABLE`. 409 `ALREADY_EXISTS`. |
 | POST | `/api/v1/admin/issuers/:id/state` | `{ active: boolean }` | 200 `{ state, tx }` via `setIssuerActive`; DB updated only after receipt. |
 | GET | `/api/v1/admin/verifiers` | query `state?` | `{ items: [{ id, name, domain, state, domainMethod, domainVerifiedAt, createdAt }] }` |
 | POST | `/api/v1/admin/verifiers/:id/approve` | — | 200 `{ state: 'ACTIVE' }`; 409 unless `PENDING_APPROVAL` |
@@ -1674,13 +2118,13 @@ Same as §8.1.1 with paths `/api/v1/auth/login|logout|me`, cookie `pp_platform_s
 
 | Method | Path | Auth | Request | Response |
 |---|---|---|---|---|
-| POST | `/api/v1/verifiers/signup` (F-07, P1) | none | `{ orgName: 2–120, domain: hostname, email, password: 12–128 }` | 201 `{ verifierId, state: 'PENDING_DOMAIN', challenge: { dnsName: '_proofpass-challenge.<domain>', dnsValue: 'proofpass-verify=<token>', httpUrl: 'https://<domain>/.well-known/proofpass-verification.txt', httpBody: 'proofpass-verify=<token>' } }` + session cookie. 409 `ALREADY_EXISTS` for domain or email. Domain normalisation: `new URL('https://' + input).hostname` (yields punycode), lower-case; reject IP addresses, `localhost`, single-label names, and hosts longer than 253 chars. |
-| POST | `/api/v1/verifiers/verify-domain` (F-07, P1) | VERIFIER | `{ method: 'DNS' \| 'HTTP' }` | 200 `{ state: 'PENDING_APPROVAL', domainVerifiedAt }`. 422 `DOMAIN_CHALLENGE_NOT_FOUND`. DNS: `dns.promises.resolveTxt('_proofpass-challenge.' + domain)`, flatten each record's chunks with `join('')`, require an exact match. HTTP: safeFetch with `allowedOrigin = 'https://' + domain`, `accept = text/plain`, `maxBytes = 1024`; trimmed body must equal `httpBody`. |
+| POST | `/api/v1/verifiers/signup` (F-07, T2) | none | `{ orgName: 2–120, domain: hostname, email, password: 12–128 }` | 201 `{ verifierId, state: 'PENDING_DOMAIN', challenge: { dnsName: '_proofpass-challenge.<domain>', dnsValue: 'proofpass-verify=<token>', httpUrl: 'https://<domain>/.well-known/proofpass-verification.txt', httpBody: 'proofpass-verify=<token>' } }` + session cookie. 409 `ALREADY_EXISTS` for domain or email. Domain normalisation: `new URL('https://' + input).hostname` (yields punycode), lower-case; reject IP addresses, `localhost`, single-label names, and hosts longer than 253 chars. |
+| POST | `/api/v1/verifiers/verify-domain` (F-07, T2) | VERIFIER | `{ method: 'DNS' \| 'HTTP' }` | 200 `{ state: 'PENDING_APPROVAL', domainVerifiedAt }`. 422 `DOMAIN_CHALLENGE_NOT_FOUND`. DNS: `dns.promises.resolveTxt('_proofpass-challenge.' + domain)`, flatten each record's chunks with `join('')`, require an exact match. HTTP: safeFetch with `allowedOrigin = 'https://' + domain`, `accept = text/plain`, `maxBytes = 1024`; trimmed body must equal `httpBody`. |
 | GET | `/api/v1/policies` | VERIFIER (ACTIVE) | — | `{ items: [{ id, version, purpose, description, vcts: string[], vctDisplayNames: string[], requiredClaims, optionalClaims, forbiddenClaims, policyHash }] }` (active only, latest version per id) |
 | GET | `/api/v1/policies/:id` | none | query `version` | single policy as above (used by the wallet) |
 | POST | `/api/v1/policies/validate` | VERIFIER | `{ policyId, requestedClaims: string[] }` | 200 `{ ok: boolean, required: string[], allowedOptional: string[], forbiddenRequested: string[], unknownRequested: string[], missingRequired: string[] }` |
-| POST | `/api/v1/verifier/requests` | VERIFIER (ACTIVE) session **or** API key (F-25) | `{ policyId: string, optionalClaims: string[] }` | 201 `{ requestId, walletUrl: PLATFORM_ORIGIN + '/wallet/r/' + requestId, expiresAt, vcts, requiredClaims, optionalClaims, purpose }`. 400 `POLICY_VIOLATION` if `optionalClaims` ⊄ policy optional (forbidden or unknown names). 403 `VERIFIER_NOT_ACTIVE`. 404 `POLICY_NOT_FOUND`. Lifetime 300 s. |
-| GET | `/api/v1/verifier/requests/:id` | VERIFIER (owner) session **or** owner's API key | — | `{ id, state: 'PENDING' \| 'VERIFYING' \| 'COMPLETED' \| 'DECLINED' \| 'CANCELLED' \| 'EXPIRED', outcome: 'VERIFIED' \| 'INCOMPLETE' \| 'REJECTED' \| null, outcomeCode, lastErrorCode: string \| null, attempts, disclosedClaims, issuerName, assurance: 'ISSUED_BY_INSTITUTION' \| null, checks: [{ id, label, passed }], purpose, requiredClaims, optionalClaims, expiresAt, completedAt }`. 403 if another verifier. Polling target. |
+| POST | `/api/v1/verifier/requests` | VERIFIER (ACTIVE) session **or** API key (F-25) | `{ policyId: string, optionalClaims: string[], returnUrl?: string (max 512), state?: B64u43 }` (`returnUrl` and `state` together or not at all; F-28) | 201 `{ requestId, walletUrl: PLATFORM_ORIGIN + '/wallet/r/' + requestId, expiresAt, vcts, requiredClaims, optionalClaims, purpose }`. 400 `POLICY_VIOLATION` if `optionalClaims` ⊄ policy optional (forbidden or unknown names). 400 `BAD_RETURN_URL` (§9.28 rule 1). 403 `VERIFIER_NOT_ACTIVE`. 404 `POLICY_NOT_FOUND`. Uses the latest active version of the policy. Lifetime 300 s. |
+| GET | `/api/v1/verifier/requests/:id` | VERIFIER (owner) session **or** owner's API key | — | `{ id, state: 'PENDING' \| 'VERIFYING' \| 'COMPLETED' \| 'DECLINED' \| 'CANCELLED' \| 'EXPIRED', outcome: 'VERIFIED' \| 'INCOMPLETE' \| 'REJECTED' \| null, outcomeCode, lastErrorCode: string \| null, attempts, disclosedClaims, issuerName, assurance: 'ISSUED_BY_INSTITUTION' \| 'DOCUMENT_ATTESTED' \| null, evidence: 'OFFICIAL' \| 'TEST' \| null, receipt: string \| null (§5.15, fresh on each call, only when COMPLETED or DECLINED), checks: [{ id, label, passed }], purpose, requiredClaims, optionalClaims, expiresAt, completedAt }`. 403 if another verifier. Polling target. |
 | POST | `/api/v1/verifier/requests/:id/cancel` | VERIFIER (owner) session **or** owner's API key | — | 204; 409 unless `PENDING` |
 | GET | `/api/v1/verifier/history` | VERIFIER | query `cursor?` | `{ items: [{ id, createdAt, purpose, state, outcome, outcomeCode, disclosedClaimNames }], nextCursor }` |
 | GET | `/api/v1/verifier/api-keys` (F-25) | VERIFIER (ACTIVE) session | — | `{ items: [{ id, label, prefix, createdAt, lastUsedAt, revokedAt }] }` |
@@ -1693,19 +2137,54 @@ Same as §8.1.1 with paths `/api/v1/auth/login|logout|me`, cookie `pp_platform_s
 
 | Method | Path | Request | Response |
 |---|---|---|---|
-| GET | `/api/v1/requests/:id` | — | 200 `{ requestId, state: 'PENDING' \| 'VERIFYING', verifier: { id, name, domain, domainVerified: boolean, state }, purpose, policy: { id, version, policyHash }, vcts, requiredClaims, optionalClaims, nonce, audience, responseUri, expiresAt }` with `Cache-Control: no-store`; first call records an `OPENED` event. 404 unknown. 410 `REQUEST_EXPIRED`. 409 `REQUEST_ALREADY_USED` for `COMPLETED`/`DECLINED`/`CANCELLED`. |
-| POST | `/api/v1/requests/:id/presentation` | `{ presentation: string (max 32768 chars) }` | 200 `{ outcome: 'VERIFIED' \| 'INCOMPLETE' \| 'REJECTED' \| 'UNABLE_TO_VERIFY', code: string, retryAllowed: boolean, verifierName, disclosedClaimNames: string[] }`. `retryAllowed` is true only for UNABLE_TO_VERIFY while the request is `PENDING` and `attempts < 3`. HTTP errors: 404; 409 `REQUEST_ALREADY_USED` (terminal state), 409 `REQUEST_BUSY` (another submission holds the `VERIFYING` lock), 409 `REQUEST_ATTEMPTS_EXHAUSTED`; 410; 413; 429. |
-| POST | `/api/v1/requests/:id/decline` | `{}` | 204; state `DECLINED`, outcome `INCOMPLETE`, code `HOLDER_DECLINED`; 409 unless `PENDING`. |
+| GET | `/api/v1/requests/:id` | — | 200 `{ requestId, state: 'PENDING' \| 'VERIFYING', channel: 'QR' \| 'REDIRECT' \| 'EXTENSION', siteOrigin: string \| null (EXTENSION only), verifier: { id, name, domain, domainVerified: boolean, state }, purpose, policy: { id, version, policyHash }, vcts, requiredClaims, optionalClaims, nonce, audience, responseUri, expiresAt }` with `Cache-Control: no-store`; first call records an `OPENED` event. 404 unknown. 410 `REQUEST_EXPIRED`. 409 `REQUEST_ALREADY_USED` for `COMPLETED`/`DECLINED`/`CANCELLED`. |
+| POST | `/api/v1/requests/:id/presentation` | `{ presentation: string (max 32768 chars) }` | 200 `{ outcome: 'VERIFIED' \| 'INCOMPLETE' \| 'REJECTED' \| 'UNABLE_TO_VERIFY', code: string, retryAllowed: boolean, verifierName, disclosedClaimNames: string[], returnTo: string \| null }`. `returnTo` is set only when the request is `COMPLETED`: for `REDIRECT` the stored `returnUrl` with `pp_request` and `pp_state` appended; for `EXTENSION` `PLATFORM_ORIGIN/wallet/ext-done?rid=<id>&state=<state>`; otherwise null. `retryAllowed` is true only for UNABLE_TO_VERIFY while the request is `PENDING` and `attempts < 3`. HTTP errors: 404; 409 `REQUEST_ALREADY_USED` (terminal state), 409 `REQUEST_BUSY` (another submission holds the `VERIFYING` lock), 409 `REQUEST_ATTEMPTS_EXHAUSTED`; 410; 413; 429. |
+| POST | `/api/v1/requests/:id/decline` | `{}` | 200 `{ returnTo: string \| null }` (v5.0; was 204); state `DECLINED`, outcome `INCOMPLETE`, code `HOLDER_DECLINED`; 409 unless `PENDING`. |
 
 `responseUri` is always `PLATFORM_ORIGIN + '/api/v1/requests/' + id + '/presentation'`; the wallet MUST post only to this computed URL, never to a URL supplied elsewhere.
 
+### 8.2.6 Extension endpoints (no session, no API key; F-29)
+
+Schemas in `packages/core/src/api/extension.ts`. The site list is `EXT_SITES` in `packages/core/src/ext/sites.ts`, shared by the platform and the extension:
+
+```ts
+export const EXT_SITES = [
+  { adapterId: "unsobered",   origin: "https://unsobered.com",       policyId: "age-over-21", claim: "ageOver21" },
+  { adapterId: "sula",        origin: "https://sulavineyards.com",   policyId: "age-over-21", claim: "ageOver21" },   // add only with F-30
+] as const;
+
+export const ExtCreateRequest = z.object({
+  adapterId: z.string().max(40),
+  siteOrigin: z.string().url().max(200),
+  state: B64u43,
+  nonceHash: z.string().regex(/^[0-9a-f]{64}$/),     // sha256 hex of the extension's nonce
+}).strict();
+export const ExtCreateResponse = z.object({ requestId: Id22, walletUrl: z.string().url(), expiresAt: Iso });
+export const ExtResultRequest = z.object({ nonce: B64u43 }).strict();
+export const ExtResultResponse = z.object({
+  state: z.enum(["PENDING", "VERIFYING", "COMPLETED", "DECLINED", "CANCELLED", "EXPIRED"]),
+  receipt: z.string().nullable(),                     // §5.15, only for COMPLETED and DECLINED
+});
+```
+
+| Method | Path | Rules | Response |
+|---|---|---|---|
+| POST | `/api/v1/ext/requests` | `Origin` must equal `chrome-extension://<EXTENSION_ID>` (403 `ORIGIN_NOT_ALLOWED`). `adapterId` and `siteOrigin` must match one `EXT_SITES` row (400 `EXT_SITE_NOT_ALLOWED`); the policy comes from that row, never from the caller. Limits `ext-create`, `ext-global`. | 201 `ExtCreateResponse`. Lifetime 300 s. Audit `EXTENSION_REQUEST_CREATED`. |
+| POST | `/api/v1/ext/requests/:id/result` | Same `Origin` rule. `sha256hex(nonce)` must equal the stored `nonce_hash` (constant time), else 404 `NOT_FOUND` (same answer as an unknown id). More than 120 s after completion → 410 `REQUEST_EXPIRED`. Limit `ext-result`. | 200 `ExtResultResponse`, `no-store`. The first receipt per request writes `EXTENSION_RECEIPT_ISSUED`; repeating the call within 120 s returns a fresh receipt with the same content. |
+
+No CORS headers are sent on these routes, so web pages cannot read them. The extension can, because `PLATFORM_ORIGIN` is in its `host_permissions`. The `Origin` check stops web pages, not custom scripts. That is acceptable: a script can only create a request that a holder still has to approve, for a site on the fixed list.
+
+### 8.2.7 Receipt keys
+
+`GET /.well-known/proofpass-receipt-jwks.json` → `{ "keys": [ <public JWK with kid, use "sig", alg "ES256"> ] }`, `Cache-Control: public, max-age=300`, `Access-Control-Allow-Origin: *` (public key only).
+
 ## 8.3 Error code catalogue (`packages/core/src/api/errors.ts`)
 
-`VALIDATION_FAILED, UNAUTHENTICATED, INVALID_CREDENTIALS, FORBIDDEN, ORIGIN_NOT_ALLOWED, NOT_FOUND, ALREADY_EXISTS, ALREADY_REDEEMED, REQUEST_ALREADY_USED, REQUEST_BUSY, REQUEST_ATTEMPTS_EXHAUSTED, REQUEST_EXPIRED, OFFER_EXPIRED, PAYLOAD_TOO_LARGE, UNSUPPORTED_MEDIA_TYPE, LOCKED, RATE_LIMITED, INTERNAL, UPSTREAM_UNAVAILABLE, CHAIN_UNAVAILABLE, CHAIN_TX_REVERTED, BAD_OFFER_CODE, BAD_CLAIM_CODE, BAD_PROOF, BAD_MAILBOX, NO_CURRENT_KEY, MEMBER_NOT_ACTIVE, NO_DEGREE, VCT_NOT_ALLOWED, WALLET_NOT_LINKED, API_KEY_LIMIT, INVALID_TRANSITION, ISSUER_METADATA_UNAVAILABLE, BAD_METADATA, DOMAIN_CHALLENGE_NOT_FOUND, POLICY_NOT_FOUND, POLICY_VIOLATION, VERIFIER_NOT_ACTIVE`.
+`VALIDATION_FAILED, UNAUTHENTICATED, INVALID_CREDENTIALS, FORBIDDEN, ORIGIN_NOT_ALLOWED, NOT_FOUND, ALREADY_EXISTS, ALREADY_REDEEMED, REQUEST_ALREADY_USED, REQUEST_BUSY, REQUEST_ATTEMPTS_EXHAUSTED, REQUEST_EXPIRED, OFFER_EXPIRED, PAYLOAD_TOO_LARGE, UNSUPPORTED_MEDIA_TYPE, LOCKED, RATE_LIMITED, INTERNAL, UPSTREAM_UNAVAILABLE, CHAIN_UNAVAILABLE, CHAIN_TX_REVERTED, BAD_OFFER_CODE, BAD_CLAIM_CODE, BAD_PROOF, BAD_MAILBOX, NO_CURRENT_KEY, MEMBER_NOT_ACTIVE, NO_DEGREE, VCT_NOT_ALLOWED, WALLET_NOT_LINKED, API_KEY_LIMIT, INVALID_TRANSITION, ISSUER_METADATA_UNAVAILABLE, BAD_METADATA, DOMAIN_CHALLENGE_NOT_FOUND, POLICY_NOT_FOUND, POLICY_VIOLATION, VERIFIER_NOT_ACTIVE, STATUS_LIST_FULL, EXT_SITE_NOT_ALLOWED, BAD_RETURN_URL, METHOD_NOT_ALLOWED`.
 
-Wallet-local error codes (`packages/core/src/api/errors.ts`, never sent over the network): `WRONG_PASSPHRASE, VAULT_LOCKED, DISCLOSURE_NOT_AVAILABLE, IDB_UNAVAILABLE, LINK_NOT_ALLOWED, NO_QR_IN_IMAGE, IMAGE_TOO_LARGE`. Server-internal safeFetch codes (§4.6) are mapped before leaving the server: `SAFE_FETCH_BLOCKED, SAFE_FETCH_REDIRECT, SAFE_FETCH_TOO_LARGE, SAFE_FETCH_BAD_TYPE, SAFE_FETCH_UNAVAILABLE`.
+Wallet-local error codes (`packages/core/src/api/errors.ts`, never sent over the network): `WRONG_PASSPHRASE, VAULT_LOCKED, DISCLOSURE_NOT_AVAILABLE, IDB_UNAVAILABLE, LINK_NOT_ALLOWED, NO_QR_IN_IMAGE, IMAGE_TOO_LARGE, PDF_TOO_LARGE`. Extension-local: `BAD_RECEIPT`. Document reason codes are in §5.14.1. Server-internal safeFetch codes (§4.6) are mapped before leaving the server: `SAFE_FETCH_BLOCKED, SAFE_FETCH_REDIRECT, SAFE_FETCH_TOO_LARGE, SAFE_FETCH_BAD_TYPE, SAFE_FETCH_UNAVAILABLE`.
 
-Verification codes (`outcome.ts`): `OK, PRESENTATION_TOO_LARGE, MALFORMED_PRESENTATION, BAD_ISSUER_HEADER, BAD_CREDENTIAL_PAYLOAD, ISSUER_NOT_REGISTERED, ISSUER_INACTIVE_ONCHAIN, CHAIN_UNAVAILABLE, ISSUER_METADATA_UNAVAILABLE, ISSUER_URL_NOT_REGISTERED, UNKNOWN_SIGNING_KEY, SIGNING_KEY_NOT_AUTHORISED, BAD_ISSUER_SIGNATURE, CREDENTIAL_NOT_YET_VALID, CREDENTIAL_EXPIRED, WRONG_CREDENTIAL_TYPE, BAD_DISCLOSURE, BAD_HOLDER_PROOF, AUDIENCE_MISMATCH, NONCE_MISMATCH, HOLDER_PROOF_STALE, SD_HASH_MISMATCH, REQUEST_ALREADY_USED, STATUS_URI_NOT_ALLOWED, STATUS_UNAVAILABLE, STATUS_STALE, BAD_STATUS_LIST, STATUS_ANCHOR_MISMATCH, CREDENTIAL_REVOKED, CREDENTIAL_SUSPENDED, UNREQUESTED_DISCLOSURE, REQUIRED_CLAIM_MISSING, HOLDER_DECLINED`.
+Verification codes (`outcome.ts`): `OK, PRESENTATION_TOO_LARGE, MALFORMED_PRESENTATION, BAD_ISSUER_HEADER, BAD_CREDENTIAL_PAYLOAD, ISSUER_NOT_REGISTERED, ISSUER_INACTIVE_ONCHAIN, CHAIN_UNAVAILABLE, ISSUER_METADATA_UNAVAILABLE, ISSUER_URL_NOT_REGISTERED, UNKNOWN_SIGNING_KEY, SIGNING_KEY_NOT_AUTHORISED, BAD_ISSUER_SIGNATURE, CREDENTIAL_NOT_YET_VALID, CREDENTIAL_EXPIRED, WRONG_CREDENTIAL_TYPE, BAD_DISCLOSURE, BAD_HOLDER_PROOF, AUDIENCE_MISMATCH, NONCE_MISMATCH, HOLDER_PROOF_STALE, SD_HASH_MISMATCH, REQUEST_ALREADY_USED, STATUS_URI_NOT_ALLOWED, STATUS_UNAVAILABLE, STATUS_STALE, BAD_STATUS_LIST, STATUS_ANCHOR_MISMATCH, CREDENTIAL_REVOKED, CREDENTIAL_SUSPENDED, UNREQUESTED_DISCLOSURE, REQUIRED_CLAIM_MISSING, HOLDER_DECLINED, VCT_NOT_ALLOWED_FOR_ISSUER, TEST_EVIDENCE_NOT_ACCEPTED`.
 
 User-facing messages for verification codes (verifier result screen):
 
@@ -1719,6 +2198,8 @@ User-facing messages for verification codes (verifier result screen):
 | `WRONG_CREDENTIAL_TYPE` | "This credential type is not accepted for this request." |
 | `REQUEST_ALREADY_USED`, `NONCE_MISMATCH`, `AUDIENCE_MISMATCH`, `HOLDER_PROOF_STALE` | "This proof was not created for this request." |
 | `ISSUER_NOT_REGISTERED`, `ISSUER_INACTIVE_ONCHAIN`, `SIGNING_KEY_NOT_AUTHORISED`, `UNKNOWN_SIGNING_KEY`, `ISSUER_URL_NOT_REGISTERED` | "The issuer is not trusted." |
+| `VCT_NOT_ALLOWED_FOR_ISSUER` | "This issuer is not allowed to issue this type of credential." |
+| `TEST_EVIDENCE_NOT_ACCEPTED` | "This credential comes from a test document and is not accepted here." |
 | `CHAIN_UNAVAILABLE`, `ISSUER_METADATA_UNAVAILABLE`, `STATUS_UNAVAILABLE`, `STATUS_STALE`, `STATUS_ANCHOR_MISMATCH` | "Could not complete the checks right now. Nothing was accepted. Try again." (grey, never red) |
 | every other REJECTED code | "The proof is invalid." |
 
@@ -1733,7 +2214,7 @@ Each feature lists: flow, frontend (routes, components, state), backend (endpoin
 **Flow**
 1. Admin opens `/admin/login`, signs in (seeded account, §9.20).
 2. `/admin` shows two tables: Issuers and Verifiers (pending first).
-3. Register issuer: `/admin/issuers/new` → enter origin → **Fetch metadata** (`POST /admin/issuers/preview`) → page shows issuer name field, list of keys (kid + bytes32) → admin selects initial key, enters controller address and name, and picks the issuer kind (College, Employer, Community) → **Register on Base Sepolia** (`POST /admin/issuers`) → spinner with text "Waiting for confirmation" → success shows tx link `https://sepolia.basescan.org/tx/<hash>`.
+3. Register issuer: `/admin/issuers/new` → enter origin → **Fetch metadata** (`POST /admin/issuers/preview`) → page shows issuer name field, list of keys (kid + bytes32) → admin selects initial key, enters controller address and name, and picks the issuer kind (College, Employer, Community, Document Bridge) → **Register on Base Sepolia** (`POST /admin/issuers`) → spinner with text "Waiting for confirmation" → success shows tx link `https://sepolia.basescan.org/tx/<hash>`.
 4. Suspend/reactivate issuer: row action → confirm dialog (in-page, not `window.confirm`) → `POST /admin/issuers/:id/state`.
 5. Approve verifier: row action on `PENDING_APPROVAL` → `POST /admin/verifiers/:id/approve`. Suspend: `POST /admin/verifiers/:id/suspend`.
 
@@ -1760,6 +2241,8 @@ Each feature lists: flow, frontend (routes, components, state), backend (endpoin
 **Edge cases**: no current key → offers endpoint returns 409 `NO_CURRENT_KEY`; metadata with zero keys is invalid and MUST NOT be served (return 503 with `INTERNAL`).
 
 ## 9.3 F-03 Credential issuance (digital offer)
+
+**Channels in v5.0:** "Invite link" is M1. "Send to wallet" (F-24) and "Printable certificate" (F-16) are T2: the options stay in the code and are hidden while `NEXT_PUBLIC_TIER2_ENABLED` is not `true`; "Invite link" is then the default for everyone.
 
 **Flow (issuer admin, issuer app)**
 1. `/issue`: search members (`GET /members?q=`), select one, choose a credential type allowed for `ISSUER_KIND` (COLLEGE: Student enrolment, Semester result + semester, Degree; EMPLOYER: Employment; COMMUNITY: Membership), and a channel: **"Send to wallet"** (default when `walletLinked`, channel `DIRECT`, F-24), **"Invite link"** (default when not linked, channel `DIGITAL`) or **"Printable certificate"** (`PAPER`, F-16).
@@ -1818,7 +2301,8 @@ type VaultPlain = {
     claims: Record<string, ClaimValue>; // decoded disclosures, for display
     expiresAt: string;          // ISO from exp
     addedAt: string;
-    source: "DIGITAL_OFFER" | "DIRECT_OFFER" | "PAPER";
+    source: "DIGITAL_OFFER" | "DIRECT_OFFER" | "PAPER" | "DOCUMENT_BRIDGE";   // last value v5.0
+    evidence?: "OFFICIAL" | "TEST";   // v5.0, bridge credentials only; for display
   }>;
 };
 ```
@@ -1839,7 +2323,7 @@ type VaultPlain = {
 
 **UI**: `/wallet/setup` — passphrase + repeat, strength hint (length ≥ 12 recommended), dashed warning card "No recovery. If you forget this passphrase or lose this device, ask your issuers to issue your credentials again." Button "Create wallet". `/wallet/unlock` — passphrase field, "Unlock" button, link "Reset wallet" (to settings reset flow).
 
-**Edge cases**: wrong passphrase → inline error, no lockout (the data never leaves the device); IndexedDB unavailable (private mode in some browsers, `IDB_UNAVAILABLE`) → full-page message "This browser blocks wallet storage. Use a normal browser window."; `persist()` false → settings shows "Your browser may clear wallet data. Install the app to keep it."
+**Edge cases**: wrong passphrase → inline error; after 5 consecutive failures the button is disabled for 30 s (see `unlock`), and the vault is never deleted or permanently locked; IndexedDB unavailable (private mode in some browsers, `IDB_UNAVAILABLE`) → full-page message "This browser blocks wallet storage. Use a normal browser window."; `persist()` false → settings shows "Your browser may clear wallet data. Install the app to keep it."
 
 ## 9.5 F-05 Receive credential (wallet)
 
@@ -1853,7 +2337,7 @@ type VaultPlain = {
 5. On Add: `generateP256()`; `POST /nonce`; build proof (§5.9); `POST /redeem`.
 6. Verify the returned credential locally before storing: parse; `iss` equals the resolved issuer; `cnf.jwk` thumbprint equals the generated key's thumbprint; `vct` equals the preview `vct`; every disclosure digest is in `_sd`. Failure → discard and show "The credential received was invalid."
 7. Decode claims, add to vault, save, navigate to `/wallet` with toast "Credential added".
-8. (F-24) If the vault has no mailbox for `iss`: generate a mailbox secret, `POST iss/api/v1/inbox/link` with a proof signed by the new credential's holder key (§8.1.8), and on 204 store it with `setMailbox`. Failure is silent and retried after the next unlock (once per unlock).
+8. (F-24, T2; skipped while `isTier2Enabled()` is false) If the vault has no mailbox for `iss`: generate a mailbox secret, `POST iss/api/v1/inbox/link` with a proof signed by the new credential's holder key (§8.1.8), and on 204 store it with `setMailbox`. Failure is silent and retried after the next unlock (once per unlock).
 
 **Direct offers (F-24)**: step 1 is skipped (there is no fragment); `iss` and `offerId` come from the query; steps 3 and 5 send `x-mailbox-secret` (from `vault.mailboxes[iss]`) instead of `x-offer-code`; the new credential's `source` is `DIRECT_OFFER`.
 
@@ -1863,8 +2347,8 @@ type VaultPlain = {
 
 ## 9.6 F-06 Credential list, detail, remove
 
-- `/wallet` (Home, S3): credential cards (`CredentialCard`: type, issuer name, local state pill, "Valid until"). Local state pill: `Expired` if `expiresAt < now`, else `Stored` (the wallet never claims "valid" offline; status is only known to verifiers). Primary buttons: "Scan a request" and "Paste request link". Empty state: "No credentials yet. Open the invite link from your college, employer or community."
-- `/wallet/credentials/[id]` (S5): rows Issuer, Type, Valid until, Source (Digital / Sent to wallet / Paper); card "Information it can prove" listing claim labels (values hidden behind a "Show values" toggle); "Always shared when you use it: issuer, credential type, validity dates, a technical key and status reference." Button "Remove from this device" with confirm; note "Removing it here does not cancel it with the issuer."
+- `/wallet` (Home, S3): credential cards (`CredentialCard`: type, issuer name, local state pill, "Valid until"). Local state pill: `Expired` if `expiresAt < now`, else `Stored` (the wallet never claims "valid" offline; status is only known to verifiers). Primary buttons: "Add a document" (F-26, M3), "Scan a request" and "Paste request link". Empty state: "No credentials yet. Open the invite link from your college, employer or community."
+- `/wallet/credentials/[id]` (S5): rows Issuer, Type, Valid until, Source (Digital / Sent to wallet / Paper / Checked document); for a checked document also the fixed label of D-28 and, for test evidence, a grey pill "Test document"; card "Information it can prove" listing claim labels (values hidden behind a "Show values" toggle); "Always shared when you use it: issuer, credential type, validity dates, a technical key and status reference." Button "Remove from this device" with confirm; note "Removing it here does not cancel it with the issuer."
 - Remove: delete from vault, save; receipts that reference it keep `credentialId` but show "(removed)".
 
 ## 9.7 F-07 Verifier onboarding
@@ -1875,7 +2359,7 @@ type VaultPlain = {
 3. Success → state `PENDING_APPROVAL`, page shows "Waiting for ProofPass approval".
 4. After admin approval, `/verify` becomes available (state `ACTIVE`).
 
-**Priority note**: F-07 is P1. The P0 path uses the seeded, already-approved verifier from F-20 (`domain_verified_at` set), so the wallet's verified-domain display (F-13) works in the MCD without the signup and challenge flow.
+**Priority note**: F-07 is T2. The core path uses the seeded, already-approved verifier from F-20 (`domain_verified_at` set), so the wallet's verified-domain display (F-13) works in the MCD without the signup and challenge flow.
 
 **Gate**: verifier pages require role VERIFIER; `PENDING_DOMAIN` → `/verify/domain`; `PENDING_APPROVAL` → `/verify/domain` (waiting view); `SUSPENDED` → message "Your organisation is suspended."
 
@@ -1883,7 +2367,7 @@ type VaultPlain = {
 
 ## 9.8 F-08 Purpose-to-Proof policies
 
-**Seeded policies** (`policy/seeds.ts`, inserted by seed with `version = 1`, `policy_hash` per §5.11 over `{ id, version, purpose, vcts, requiredClaims, optionalClaims, forbiddenClaims }`, with `vcts` sorted ascending before hashing):
+**Seeded policies** (`policy/seeds.ts`, inserted by seed with `version = 1` unless the table says v2, `policy_hash` per §5.11 over `{ id, version, purpose, vcts, requiredClaims, optionalClaims, forbiddenClaims }`, with `vcts` sorted ascending before hashing):
 
 | id | purpose | vcts | required | optional | forbidden |
 |---|---|---|---|---|---|
@@ -1891,11 +2375,17 @@ type VaultPlain = {
 | `internship-eligibility` | Internship eligibility | student-enrolment | `currentStudent` | `institutionName`, `programme` | `academicYear`, `ageOver18`, `ageOver21` |
 | `college-event` | College event entry | student-enrolment | `currentStudent` | `academicYear` | `institutionName`, `programme`, `ageOver18`, `ageOver21` |
 | `exam-pass-check` | Proof of passing a semester | semester-result | `result` | `semester`, `programme` | `sgpa`, `academicYear` |
-| `age-over-18` (v4.2) | Age check (18+) | student-enrolment, employment, membership | `ageOver18` | — | every other claim of the three types |
-| `age-over-21` (v4.2) | Age check (21+) | student-enrolment, employment, membership | `ageOver21` | — | every other claim of the three types |
+| `age-over-18` v1 | Age check (18+) | student-enrolment, employment, membership | `ageOver18` | — | every other claim of the three types |
+| `age-over-21` v1 | Age check (21+) | student-enrolment, employment, membership | `ageOver21` | — | every other claim of the three types |
 | `degree-check` (v4.2) | Degree verification | degree | `degreeAwarded` | `degreeName`, `institutionName`, `graduationYear` | — |
 | `employment-check` (v4.2) | Employment verification | employment | `currentEmployee` | `employerName`, `role` | `department`, `employedSince`, `ageOver18`, `ageOver21` |
 | `member-access` (v4.2) | Members-only access | membership | `activeMember` | `communityName`, `membershipTier` | `memberSince`, `ageOver18`, `ageOver21` |
+| `age-over-18` **v2** (v5.0) | Age check (18+) | student-enrolment, employment, membership, aadhaar-qr | `ageOver18` | — | every other claim of the four types |
+| `age-over-21` **v2** (v5.0) | Age check (21+) | student-enrolment, employment, membership, aadhaar-qr | `ageOver21` | — | every other claim of the four types |
+| `class12-pass` (v5.0) | Proof of passing class 12 | marksheet | `passedClass12` | `institutionOrBoard`, `passingYear` | `graduationVerified`, `studentName`, `examTitle`, `resultStatus`, `percentageOrCgpa` |
+| `graduation-check` (v5.0) | Proof of graduation | marksheet | `graduationVerified` | `institutionOrBoard`, `examTitle`, `passingYear` | `passedClass12`, `studentName`, `resultStatus`, `percentageOrCgpa` |
+
+**Versions (v5.0).** The v1 rows are not edited, because their hashes are in the test vectors and in stored requests. New requests always use the highest active version of an id; `GET /policies/:id?version=1` keeps working for old requests.
 
 Note: in v4.1 `college-event` left `institutionName` unclassified; v4.2 forbids it so that rule 3 holds.
 
@@ -1925,12 +2415,13 @@ Note: in v4.1 `college-event` left `institutionName` unclassified; v4.2 forbids 
 1. Origin rule (F-13) passed (the route is on `PLATFORM_ORIGIN` by construction).
 2. `GET /api/v1/requests/:id` → handle 404/409/410 with full-screen messages ("Request not found", "This request was already used", "This request has expired. Ask for a new QR."). If `state === 'VERIFYING'`, show "This request is being checked…" and poll the same endpoint every 2 s.
 3. Policy check (§9.8).
-4. Record the request in `openRequests` (F-14 Inbox) unless already there. Credential matching: credentials in the vault with `vct ∈ request.vcts`, `iss` resolvable as ACTIVE (`/issuers/resolve`), not locally expired, and containing every required claim. None → screen "You don't have a credential this request needs." with the accepted type names. More than one → radio list "Prove it with" showing type and issuer name for each (default: latest `addedAt`).
-5. Consent screen shows, in this order: a heading "Verification request"; `VerifierBadge` (F-13) with name and verified domain; the purpose; a summary line "You will share N item(s): <labels>" that updates as optional toggles change (N counts required plus selected optional claims); then "Required" rows (locked on), "Optional" rows (toggles, default **off**), "Always shared" note (issuer, credential type, validity dates, a technical key, a status reference), "Never shared" list (every claim of the credential that is neither required nor selected), expiry countdown, dashed note "Once shared, information cannot be taken back." Buttons "Approve and share" and "Decline".
+4. Record the request in `openRequests` (F-14 Inbox) unless already there. Credential matching: credentials in the vault with `vct ∈ request.vcts`, `iss` resolvable as ACTIVE (`/issuers/resolve`), not locally expired, and containing every required claim. None → screen "You don't have a credential this request needs." with the accepted type names. More than one → radio list "Prove it with" showing type and issuer name for each (default: latest `addedAt`). For bridge credentials the list also shows the holder's `name` or `studentName` claim, because two of them can have the same type and issuer. This label is local; it is not shared.
+5. Consent screen shows, in this order: a heading "Verification request"; `VerifierBadge` (F-13) with name and verified domain, or `ExtensionBadge` when `channel` is `EXTENSION` (§9.29.6); the purpose; a summary line "You will share N item(s): <labels>" that updates as optional toggles change (N counts required plus selected optional claims); then "Required" rows (locked on), "Optional" rows (toggles, default **off**), "Always shared" note (issuer, credential type, validity dates, a technical key, a status reference), "Never shared" list (every claim of the credential that is neither required nor selected), expiry countdown, dashed note "Once shared, information cannot be taken back." Buttons "Approve and share" and "Decline".
 6. Approve: `createPresentation` (§5.5) with `disclose = required ∪ selectedOptional`, `audience`, `nonce` from the request; POST to the computed `responseUri`.
 7. Show result screen S8 for `VERIFIED` ("Sent to <verifier>", list of shared items), `INCOMPLETE`, `REJECTED` ("The verifier could not accept this proof", with mapped message), or `UNABLE_TO_VERIFY` ("The checks could not be completed. Nothing was accepted."). For UNABLE_TO_VERIFY with `retryAllowed: true`, show "Try again", which creates a fresh presentation (new KB-JWT `iat`) and posts again; with `retryAllowed: false`, show "Ask the verifier for a new request." A 409 `REQUEST_BUSY` response shows "Already being checked…" and polls `GET /requests/:id` every 2 s until it is no longer `VERIFYING`.
 8. Decline: `POST /decline`, screen "Declined. Nothing was shared."
-9. Write a receipt (F-14) and remove the request from `openRequests` in every terminal case.
+9. Write a local receipt (F-14) and remove the request from `openRequests` in every terminal case.
+10. (v5.0) If the response has `returnTo`, check it (§9.28 rule 3), show the result for 1.5 s with a "Return now" button, then `location.assign(returnTo)`. The wallet never opens or closes windows itself.
 
 **Edge cases**: request expires while the consent screen is open → Approve disabled at zero and message shown; double tap on Approve → button disabled after first tap; vault locked during consent → after unlock return to the same request URL.
 
@@ -1954,7 +2445,7 @@ Note: in v4.1 `college-event` left `institutionName` unclassified; v4.2 forbids 
 5. Run steps 19–22.
 6. Finalise (step 23), guarded so only the lock holder writes:
    - UNABLE_TO_VERIFY → `UPDATE ... SET state='PENDING', verifying_until=NULL, last_error_code=$code WHERE id=$1 AND state='VERIFYING'`; insert `UNABLE` event; respond with `retryAllowed: attempts < 3`.
-   - Otherwise → `UPDATE ... SET state='COMPLETED', outcome=$o, outcome_code=$c, nonce=NULL, verifying_until=NULL, completed_at=now(), issuer_name=$n, checks=$k, disclosed_claims=$d WHERE id=$1 AND state='VERIFYING' RETURNING id`. Zero rows (lock expired and taken by another submission) → respond 409 `REQUEST_BUSY` and discard this result. `disclosed_claims` holds only names in `required ∪ optional` and only for VERIFIED or INCOMPLETE. Insert `COMPLETED` event.
+   - Otherwise → `UPDATE ... SET state='COMPLETED', outcome=$o, outcome_code=$c, nonce=NULL, verifying_until=NULL, completed_at=now(), issuer_name=$n, checks=$k, disclosed_claims=$d WHERE id=$1 AND state='VERIFYING' RETURNING id`. Zero rows (lock expired and taken by another submission) → respond 409 `REQUEST_BUSY` and discard this result. `disclosed_claims` holds only names in `required ∪ optional` and only for VERIFIED or INCOMPLETE. Also store `assurance` (from the issuer kind) and `evidence`. Insert `COMPLETED` event.
 7. Respond per §8.2.5.
 
 **Replay**: after `COMPLETED`, any presentation (including a byte-identical replay) gets `REQUEST_ALREADY_USED`. A presentation built for another request fails step 15 (`NONCE_MISMATCH`) or 14. While `PENDING`, resubmitting the same valid presentation is allowed (it is still bound to this request) and can succeed only once, because finalisation requires the `VERIFYING` lock.
@@ -1967,7 +2458,7 @@ Note: in v4.1 `college-event` left `institutionName` unclassified; v4.2 forbids 
 
 ## 9.12 F-12 Revocation and suspension
 
-P0 scope is the basic version: status list without onchain anchoring (F-22 is P1, built after the MCD).
+M1 scope is the basic version: status list without onchain anchoring (F-22 is T2). The same algorithm serves bridge credentials: `attested_credentials` replaces `credentials`, `status_index` replaces `status_idx`.
 
 **Setup**: seed creates one status list: id = uuid, `uri = ISSUER_ORIGIN + '/status/' + id`, `bytes = 4096 zero bytes`, version 1, token built and signed (§5.7.3).
 
@@ -1999,7 +2490,7 @@ Every status change writes `issuer.audit_log` (`CREDENTIAL_REVOKED`, `CREDENTIAL
 
 Comparison uses `new URL(input).origin === expected` (never `startsWith` or substring checks).
 
-**Display** (`VerifierBadge`): verifier name; domain displayed as ASCII from the API (punycode); pill "Verified domain" when `domainVerified && state === 'ACTIVE'`; if the domain starts with `xn--` or contains `xn--`, an extra amber line "This domain uses special characters. Check it carefully." If `state !== 'ACTIVE'` or `domainVerified === false`, a red card "Unverified organisation" is shown and the Approve button is disabled (cannot occur via the API in normal operation; defensive).
+**Display** (`VerifierBadge`): verifier name; domain displayed as ASCII from the API (punycode); pill "Verified domain" when `domainVerified && state === 'ACTIVE'`; if the domain starts with `xn--` or contains `xn--`, an extra amber line "This domain uses special characters. Check it carefully." If `state !== 'ACTIVE'` or `domainVerified === false`, a red card "Unverified organisation" is shown and the Approve button is disabled (cannot occur via the API in normal operation; defensive). This rule applies to channels `QR` and `REDIRECT`. For `EXTENSION` the wallet requires `verifier.id` to equal the seeded system verifier and `siteOrigin` to be in `EXT_SITES`; otherwise it shows the same red card (§9.29.6).
 
 No logo is shown (logos are easy to copy).
 
@@ -2038,14 +2529,14 @@ Receipts never contain claim values, credentials or presentations.
 
 ## 9.16 F-16 Paper channel
 
-P1 (v4.2; was P2). Build in the order of §13.2. Wording rule everywhere: the printed paper is a **printed copy linked to an issuance offer**, never "a digital credential". The check page, the PDF footer and the wallet claim screen each carry the line "Printed copy. The digital credential is issued by the institution when you add it to your wallet." The wallet shows claimed credentials with source "Claimed from printed copy" and the same verification behaviour as any other credential.
+Tier T2 in v5.0: keep the existing screens and code, hide the links (D-35). Wording rule everywhere: the printed paper is a **printed copy linked to an issuance offer**, never "a digital credential". The check page, the PDF footer and the wallet claim screen each carry the line "Printed copy. The digital credential is issued by the institution when you add it to your wallet." The wallet shows claimed credentials with source "Claimed from printed copy" and the same verification behaviour as any other credential.
 
 ### 9.16.1 Issuer flow
 1. `/issue` with channel "Printable certificate" → `POST /offers` (`channel: 'PAPER'`) → response includes `claimCode` (shown once) and `docId`.
 2. The page immediately calls `POST /credentials/:id/certificate` with the code and offers the PDF download ("Download certificate PDF"), plus a warning "The claim code is shown only now. Print or save the PDF before leaving this page."
 3. `/credentials/[id]` shows doc state; "Revoke and reissue" = revoke (if issued) or cancel offer (if open), then create a new PAPER offer.
 
-### 9.16.2 Public check page (`ISSUER_ORIGIN/d/[docId]`, P1 wireframe)
+### 9.16.2 Public check page (`ISSUER_ORIGIN/d/[docId]`)
 1. Server-rendered from `GET /api/v1/docs/:docId` data: heading "Document check"; for `UNCLAIMED`/`CLAIMED`: green "VERIFIED DOCUMENT — Issued by <issuer>"; `REVOKED`: red "REVOKED"; `SUSPENDED`: amber "SUSPENDED"; `EXPIRED`/`LOCKED`: grey with explanation; plus type and issued date.
 2. Field "Code printed on the paper" → "View signed details" → `POST /docs/:docId/details` → shows the member's display name, reference number and claims in large type, with the instruction "Compare these details with the printed text. If anything differs, do not trust the paper."
 3. Button "Add to my ProofPass wallet" links to `PLATFORM_ORIGIN/wallet/paper?iss=<ISSUER_ORIGIN>&doc=<docId>`.
@@ -2076,11 +2567,19 @@ P1 (v4.2; was P2). Build in the order of §13.2. Wording rule everywhere: the pr
 
 ## 9.17 F-17 Assurance label
 
-Verifier result shows a row "Assurance: Issued by the organisation from its own records" for every VERIFIED or INCOMPLETE result (`assurance: 'ISSUED_BY_INSTITUTION'`). No other levels exist in this build (§0.4).
+The verifier result shows one row for every VERIFIED or INCOMPLETE result:
+
+| `assurance` | `evidence` | Text |
+|---|---|---|
+| `ISSUED_BY_INSTITUTION` | null | "Assurance: Issued by the organisation from its own records" |
+| `DOCUMENT_ATTESTED` | `OFFICIAL` | "Assurance: Document cryptographically authentic; holder biometric/OTP binding on roadmap" |
+| `DOCUMENT_ATTESTED` | `TEST` | The same text, plus a grey pill "Test document" |
+
+`assurance` comes from the issuer's kind: `BRIDGE` → `DOCUMENT_ATTESTED`, all others → `ISSUED_BY_INSTITUTION`. A relying party that needs to know *who* is presenting, not only that a document is genuine, should accept only `ISSUED_BY_INSTITUTION`.
 
 ## 9.18 F-18 PWA
 
-P2 in v4.2 (was P1). Built only after Phase 8 passes.
+Tier T2.
 
 **Manifest** (`app/manifest.ts`): `name: "ProofPass Wallet"`, `short_name: "ProofPass"`, `start_url: "/wallet"`, `scope: "/wallet"`, `display: "standalone"`, `background_color: "#f6f6f4"`, `theme_color: "#2f5bea"`, icons 192, 512 and maskable 512 (`purpose: "maskable"`).
 
@@ -2139,13 +2638,14 @@ Note the scope: `/offline` and `/_next/static` lie outside `/wallet`; the worker
   - **COLLEGE** (`Demo College of Engineering`): admin `college-admin@demo.proofpass`; members `Demo Student 001`–`005`, refs `DEMO-001`–`DEMO-005`; attributes `programme` "B.E. Computer Engineering" (001–003) and "B.E. Information Technology" (004–005), `academicYear` `2025-26`; `active` true except 005; birth dates 001 `2004-03-14` (over 21), 002 `2007-06-01` (over 18, not 21), 003 `2009-02-10` (under 18), 004 `2006-11-20`, 005 `2002-08-05`; 005 has `degree: { name: "B.E. Computer Engineering", year: 2024 }`; semester results for 001–004 semester 1 (001–003 PASS with SGPA 8.42, 7.95, 9.10; 004 FAIL with 4.80).
   - **EMPLOYER** (`Demo Corp Technologies`): admin `hr-admin@demo.proofpass`; members `Demo Employee 001`–`003`, refs `EMP-001`–`EMP-003`; roles "Software Engineer", "Analyst", "Intern"; departments "Engineering", "Finance", "Engineering"; `employedSince` `2024-07`, `2025-01`, `2026-06`; all active; birth dates `2001-05-09`, `1998-10-30`, `2007-01-15`.
   - **COMMUNITY** (`Demo Builders Club`): admin `club-admin@demo.proofpass`; members `Demo Member 001`–`003`, refs `CLUB-001`–`CLUB-003`; tiers "Core", "Member", "Member"; `memberSince` `2023-09`, `2025-02`, `2026-10`; all active; birth dates `2003-12-01`, `2008-04-22`, `2005-07-19`.
+  - **BRIDGE** (`ProofPass Document Bridge`, v5.0): admin `bridge-admin@demo.proofpass`; no members; one status list.
   - Admin password from `SEED_ISSUER_ADMIN_PASSWORD` (each deployment sets its own value); one status list per issuer.
-- Platform: admin `admin@demo.proofpass` (password `SEED_PLATFORM_ADMIN_PASSWORD`); verifier `Acme Internships`, domain `acme-careers.example`, state `ACTIVE`, `domain_verified_at = now()`, user `recruiter@demo.proofpass` (password `SEED_VERIFIER_PASSWORD`); second verifier `Campus Club`, domain `campus-club.example`, state `PENDING_APPROVAL`; (v4.2) verifier `Demo Cinema`, domain `SEED_PARTNER_DOMAIN` (the partner site's host), state `ACTIVE`, `domain_verified_at = now()`, user `cinema@demo.proofpass` (password `SEED_VERIFIER_PASSWORD`), and one API key row whose `key_hash = sha256(SEED_PARTNER_API_KEY)`, label "Demo Cinema website" (the same value is set as `PARTNER_API_KEY` in the partner app; the seed never prints it); the nine policies; the demo issuer rows (origin, name, kind, state `ACTIVE`) only after each issuer's onchain registration has been done once, through F-01 or `apps/platform/scripts/register-demo-issuer.ts --origin <o> --name <n> --kind <k>` (which registers onchain and inserts the row).
+- Platform: admin `admin@demo.proofpass` (password `SEED_PLATFORM_ADMIN_PASSWORD`); verifier `Acme Internships`, domain `acme-careers.example`, state `ACTIVE`, `domain_verified_at = now()`, user `recruiter@demo.proofpass` (password `SEED_VERIFIER_PASSWORD`); (v5.0) system verifier `ProofPass Extension`, `kind = 'SYSTEM'`, domain `extension.proofpass.invalid`, state `ACTIVE`, `domain_verified_at` NULL, no user and no API key (suspending it in the admin portal switches the extension off at once); second verifier `Campus Club`, domain `campus-club.example`, state `PENDING_APPROVAL`; (v4.2) verifier `Demo Cinema`, domain `SEED_PARTNER_DOMAIN` (the partner site's host), state `ACTIVE`, `domain_verified_at = now()`, user `cinema@demo.proofpass` (password `SEED_VERIFIER_PASSWORD`), and one API key row whose `key_hash = sha256(SEED_PARTNER_API_KEY)`, label "Demo Cinema website" (the same value is set as `PARTNER_API_KEY` in the partner app; the seed never prints it); the thirteen policy rows of §9.8; the demo issuer rows (origin, name, kind, state `ACTIVE`) only after each issuer's onchain registration has been done once, through F-01 or `apps/platform/scripts/register-demo-issuer.ts --origin <o> --name <n> --kind <k>` (which registers onchain and inserts the row).
 
 **Reset** (guarded):
 - Available only when `DEMO_MODE=true`; otherwise both reset routes return 404 and are not listed anywhere in the UI.
 - Platform `POST /api/v1/admin/demo/reset`: role ADMIN session required; rate limit `demo-reset` (3 per hour per user); request body must be `{ "confirm": "RESET DEMO" }`; writes `platform.audit_log` `DEMO_RESET`. Deletes all `verification_events` and `verification_requests`; keeps users, verifiers, issuers, policies and audit log.
-- Issuer `POST /api/v1/internal/demo/reset`: issuer admin session required; same rate limit, confirm body and audit entry in `issuer.audit_log`. Deletes offers, credentials and wallet links; resets the status list bytes to zero with `version + 1` (and anchors if F-22 is enabled); keeps keys, members and audit log.
+- Issuer `POST /api/v1/internal/demo/reset`: issuer admin session required; same rate limit, confirm body and audit entry in `issuer.audit_log`. Deletes offers, credentials, attested credentials and wallet links; resets the status list bytes to zero with `version + 1` (and anchors if F-22 is enabled); keeps keys, members and audit log.
 - Neither reset is reachable from the cron secret, from unauthenticated requests, or from any GET.
 - Demo passwords (`SEED_*`) are unique to the demo, never reused elsewhere, and rotated (re-seed with new values) after the event; `DEMO_MODE` is set to `false` after the event.
 - Wallet reset: settings → "Reset wallet" (F-04).
@@ -2156,12 +2656,12 @@ Uses the same flows as F-03, F-05, F-10 with `vct = semester-result`, claims fro
 
 ## 9.22 F-22 Onchain status anchor
 
-Enabled by `STATUS_ANCHOR_REQUIRED=true` in both apps. Issuer anchors on every status change (§9.12 step 3) and on seed/reset. Platform requires anchor match (§5.7.4 step 6). When disabled, the issuer still MAY anchor, but the platform does not check. P1 in v4.2 (was P2). Default: disabled; set to `true` for the demo once TI-08 and TP-22 pass. The issuer credential page shows "Revocation anchored on Base Sepolia" with the tx link (`anchorTx`) after each status change. **P-2:** `POST /credentials/:id/status` writes the anchor tx hash to `issuer.credentials.anchor_tx` of that credential (and to `status_lists.anchor_tx` / `anchored_version` of the list) in the same DB transaction; `GET /credentials/:id` returns `credentials.anchor_tx`, never the list's value, so an unrelated `ISSUED` credential on the same list shows `null`.
+Enabled by `STATUS_ANCHOR_REQUIRED=true` in both apps. Issuer anchors on every status change (§9.12 step 3) and on seed/reset. Platform requires anchor match (§5.7.4 step 6). When disabled, the issuer still MAY anchor, but the platform does not check. Tier T2, first in the T2 order. Default: disabled; set to `true` only once TI-08 and TP-22 pass. The issuer credential page shows "Revocation anchored on Base Sepolia" with the tx link (`anchorTx`) after each status change. **P-2:** `POST /credentials/:id/status` writes the anchor tx hash to `issuer.credentials.anchor_tx` of that credential (and to `status_lists.anchor_tx` / `anchored_version` of the list) in the same DB transaction; `GET /credentials/:id` returns `credentials.anchor_tx`, never the list's value, so an unrelated `ISSUED` credential on the same list shows `null`.
 
 
-## 9.23 F-23 Multi-issuer, new credential types and age facts (v4.2)
+## 9.23 F-23 Multi-issuer, credential types and age facts
 
-**Scope:** P1 for the employer and community deployments and the degree, employment and membership types; **P0** for `ageOver18`/`ageOver21` on student enrolment (it changes the P0 credential, so it lands with Phase 1).
+**Scope:** M1 for `ageOver18`/`ageOver21` on student enrolment; T2 for the employer and community deployments. The degree, employment and membership types already exist in `packages/core` and stay.
 
 **Issuer kinds** (`server/kinds.ts`, issuer app):
 
@@ -2170,14 +2670,15 @@ Enabled by `STATUS_ANCHOR_REQUIRED=true` in both apps. Issuer anchors on every s
 | `COLLEGE` | student-enrolment, semester-result, degree | "ProofPass Issuer" + display name | Student / "Roll number" | `{ programme: 1–120, academicYear: ^\d{4}-\d{2}$, degree?: { name: 1–120, year: 1950–2100 } }` |
 | `EMPLOYER` | employment | same | Employee / "Employee ID" | `{ role: 1–80, department: 1–80, employedSince: YYYY-MM }` |
 | `COMMUNITY` | membership | same | Member / "Membership number" | `{ tier: 1–40, memberSince: YYYY-MM }` |
+| `BRIDGE` (v5.0) | aadhaar-qr, marksheet, through `/attest/*` only | "ProofPass Document Bridge" | — | none; `/members` and `/offers` return 404 |
 
 `env.ts` validates `ISSUER_KIND`; seed and `POST /offers` refuse anything outside the table. The platform stores the kind it was told at registration (`platform.issuers.kind`) and returns it from `/issuers/resolve`; the wallet uses it only for wording ("from your college / employer / community").
 
-**Deployments (D-19):** same build, three Vercel projects (§15), three databases (§7), three signing keys, three onchain registrations. Local development runs the College on `:3001`, Corp on `:3003`, Club on `:3004` with env files `.env.corp` and `.env.club` (`node --env-file=… ./node_modules/next/dist/bin/next dev -p 3003`; Node 22 supports `--env-file`). `ISSUER_ORIGINS` on the platform lists all three.
+**Deployments (D-19, D-26):** same build, one Vercel project, database, signing key and onchain registration per issuer. M1 needs the College, M3 adds the Bridge, T2 adds Corp and Club. Local development runs the College on `:3001`, Corp on `:3003`, Club on `:3004` and the Bridge on `:3005` with env files `.env.corp`, `.env.club` and `.env.bridge` (`node --env-file=… ./node_modules/next/dist/bin/next dev -p 3003`; Node 22 supports `--env-file`). `ISSUER_ORIGINS` on the platform lists every deployed one.
 
-**Edge cases:** an employer issuing a degree → 409 `VCT_NOT_ALLOWED`; a member under 18 receives `ageOver18: false` (the credential is still issued; an age check that discloses `ageOver18: false` ends `VERIFIED` with `disclosedClaims: { ageOver18: false }`, exactly as §5.6 step 22 and §9.25 say; the verifier or partner reads the boolean and denies access; v4.2 patch P-4); `ageOver*` facts are not recomputed later.
+**Edge cases:** an employer issuing a degree → 409 `VCT_NOT_ALLOWED`; a member under 18 receives `ageOver18: false` (the credential is still issued; an age check that discloses `ageOver18: false` ends `VERIFIED` with `disclosedClaims: { ageOver18: false }`, exactly as §5.6 step 22 and §9.25 say; the verifier, partner or extension reads the boolean and denies access; P-4); `ageOver*` facts are not recomputed later.
 
-## 9.24 F-24 Direct issuance and the wallet mailbox (v4.2)
+## 9.24 F-24 Direct issuance and the wallet mailbox (T2)
 
 **Why:** an HR team or registrar clicks "Issue & send"; nobody scans anything. **How:** the issuer holds a mailbox hash for members whose wallet has already received one credential from it (D-09a); the platform is not involved.
 
@@ -2189,7 +2690,7 @@ sequenceDiagram
   Note over W,I: once, after the first credential from this issuer (F-05 step 8)
   W->>W: mailboxSecret = random 32 bytes (vault)
   W->>I: POST /api/v1/inbox/link {proof: ES256 JWT by holder key, mbx = sha256(secret)}
-  I->>I: thumbprint(jwk) = holder_thumbprint of an ISSUED credential → member; store mbx
+  I->>I: thumbprint(jwk) = holder_thumbprint of an ISSUED credential → member, then store mbx
   A->>I: POST /api/v1/offers {memberId, vct, channel: DIRECT}
   W->>I: GET /api/v1/inbox (x-mailbox-secret)
   I-->>W: OPEN DIRECT offers of that member
@@ -2203,25 +2704,255 @@ sequenceDiagram
 
 **Edge cases:** the holder resets the wallet → the old mailbox is orphaned and expires after 180 days unused (§7.3); the issuer then gets `WALLET_NOT_LINKED` only if no other link exists, and uses an invite link. A DIRECT offer cancelled or expired disappears from the Inbox. A wallet linked to an issuer that is later suspended: `fetchInbox` skips issuers that do not resolve `ACTIVE`.
 
-**Cut line (§13.2):** if F-24 is not done by the cut time, the issuer portal offers only "Invite link" and "Printable certificate"; the Inbox shows only "Requests you opened". Nothing else depends on F-24.
+**Until F-24 is built (§13.2):** the issuer portal offers only "Invite link"; Activity opens on History and the Inbox tab is hidden. Nothing else depends on F-24.
 
-## 9.25 F-25 Verifier API keys and the demo partner website (v4.2)
+## 9.25 F-25 Verifier API keys and the partner fallback site
 
-**Goal:** a real website asks for "18+" and receives only `ageOver18`.
+**Role in v5.0:** `apps/partner` is a one-page **automated test harness and emergency fallback** for the live demo. The main demo is the extension (F-29). It is also the reference for a website that integrates ProofPass itself (F-28). It asks for "18+" and receives only `ageOver18`.
 
-**Platform (Dev B):** `server/api-keys.ts` (§8.2.4: create, list, revoke, Bearer authentication); `/verify/api-keys` page (Dev A; P1, the seed key is enough for the demo): table (label, prefix `pp_sk_ab12…`, created, last used, revoke), button "Create API key", one-time display "Copy this key now. You won't see it again." with Copy button.
+**Platform (Dev B):** `server/api-keys.ts` (§8.2.4: create, list, revoke, Bearer authentication); `/verify/api-keys` page (Dev A; optional, the seed key is enough for the demo): table (label, prefix `pp_sk_ab12…`, created, last used, revoke), button "Create API key", one-time display "Copy this key now. You won't see it again." with Copy button.
 
 **Partner app (`apps/partner`, Dev A, port 3002):** a single-page fictional cinema site, "Demo Cinema", deployed on its own Vercel project; its host is the seeded verifier's verified domain.
 
 1. `/`: film card "Midnight Signal" with an "A (18+)" badge and the line "This film is rated 18+. Verify your age to book." Button **"Verify age with ProofPass"**.
-2. Click → `POST /api/age-check` (partner server route) → platform `POST /api/v1/verifier/requests` with `Authorization: Bearer PARTNER_API_KEY`, body `{ policyId: PARTNER_POLICY_ID ('age-over-18'), optionalClaims: [] }` → returns `{ requestId, walletUrl, expiresAt }` to the browser.
-3. The page shows the QR of `walletUrl` (`qrcode` to canvas), "Scan with your ProofPass wallet", a link "Open ProofPass on this device" (same `walletUrl`, new tab), and a countdown.
-4. The page polls `GET /api/age-check/<requestId>` every 1.5 s; the partner route calls platform `GET /api/v1/verifier/requests/:id` with the key and returns only `{ state, outcome, outcomeCode, ageOver18: boolean | null }`.
+2. **Default path, same tab:** click → `POST /api/age-check` with `{ mode: "redirect" }` → the server makes `state`, stores it with the request id in an `HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=600` cookie, calls platform `POST /api/v1/verifier/requests` with `Authorization: Bearer PARTNER_API_KEY` and `{ policyId: PARTNER_POLICY_ID ('age-over-18'), optionalClaims: [], returnUrl, state }`, and returns `{ walletUrl }`; the page navigates the same tab to it (§9.28).
+3. **Return:** `GET /verify/callback?pp_request=…&pp_state=…` compares both values with the cookie (constant time; mismatch → "This response doesn't belong to your session."), clears the cookie, fetches the result with the API key, verifies the receipt, and redirects to `/?result=<short-lived signed result>` (HMAC with `PARTNER_RESULT_SECRET`, 60 s) so no outcome can be typed into the URL.
+4. **Phone path** ("Use my phone instead"): `{ mode: "qr" }` → QR of `walletUrl` and a countdown; the page polls `GET /api/age-check/<requestId>` every 1.5 s, which returns only `{ state, outcome, outcomeCode, ageOver18: boolean | null }`.
 5. VERIFIED with `ageOver18 === true` → "Age verified. Booking unlocked." and the note "Demo Cinema received only: Over 18 — Yes. Your name, birth date and documents were not shared." plus "Book seats" (non-functional demo button). `ageOver18 === false` → "You must be 18 or older to book this film." REJECTED/INCOMPLETE/EXPIRED → mapped message (§8.3) and "Try again".
 
-**Partner rules:** the API key is read only in server code (`src/env.ts`, no `NEXT_PUBLIC_` prefix) and never sent to the browser or logged; the partner keeps no database; `requestId` values are not secret. Security headers via `next.config.ts`: `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `Content-Security-Policy: frame-ancestors 'none'; object-src 'none'; base-uri 'self'` (the partner is a demo site outside the trust boundary; it is not held to D-15). Optional (if F-07 is built): `GET /.well-known/proofpass-verification.txt` returns `proofpass-verify=<PARTNER_DOMAIN_TOKEN>` so the real HTTP domain check can be shown.
+**Partner rules:** the API key is read only in server code (`src/env.ts`, no `NEXT_PUBLIC_` prefix) and never sent to the browser or logged; the partner keeps no database; `requestId` values are not secret. Security headers via `next.config.ts`: `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `Content-Security-Policy: frame-ancestors 'none'; object-src 'none'; base-uri 'self'` (the partner is a demo site outside the trust boundary; it is not held to D-15). Optional (T2, if F-07 is built): `GET /.well-known/proofpass-verification.txt` returns `proofpass-verify=<PARTNER_DOMAIN_TOKEN>` so the real HTTP domain check can be shown.
 
 **Wallet side:** unchanged flow (F-10); the consent screen shows "Demo Cinema", its verified domain, purpose "Age check (18+)", "You will share 1 item: Over 18", and, if the holder has several matching credentials, the "Prove it with" choice.
+
+## 9.26 F-26 Aadhaar Secure QR → credential (tier M3)
+
+**Issuer:** the deployment "ProofPass Document Bridge" (`ISSUER_KIND=BRIDGE`, D-26), registered onchain like any other issuer.
+
+```mermaid
+sequenceDiagram
+  participant H as Holder
+  participant W as Wallet (browser)
+  participant B as Bridge issuer
+  H->>W: upload QR image, scan, or pick a test document
+  W->>W: decode the QR image locally (image never leaves the browser)
+  W->>H: consent screen: what is read, kept and discarded
+  W->>B: POST /attest/nonce
+  B-->>W: cNonce (stateless)
+  W->>W: new holder key, sign PoP
+  W->>B: POST /attest/aadhaar-qr {qr digits, proof, consent}
+  B->>B: check PoP, then signature, then read 4 fields, derive age facts
+  B->>B: insert status row (no claims), sign SD-JWT, forget everything
+  B-->>W: verdict + credential
+  W->>W: local checks (§9.5 step 6), show verdict, store in vault
+```
+
+**Wallet screen** (`/wallet/document`, new page; entry button "Add a document" on wallet home):
+1. Tabs **Aadhaar QR** and **Marksheet**. Modes, in this order from 768 px: **Upload** (drag and drop or file picker), **Use a test document** (only when `NEXT_PUBLIC_DEMO_FIXTURES=true`; loads a fixture from `/public/demo/`), **Camera**. On phones Camera comes first.
+2. QR images: `image/png`, `image/jpeg` or `image/webp`, ≤ 5,000,000 bytes, decoded with `QrScanner.scanImage` in the browser (S-24). Not found → "We couldn't read a QR code. Crop the picture to the QR code and use an image at least 800 px wide." A password-protected e-Aadhaar PDF is not accepted: "Open the PDF and upload a screenshot of the QR code."
+3. Consent, shown before anything is sent, with a checkbox that starts empty: "ProofPass will check the digital signature and read your name, gender, state and birth date. The birth date is turned into 'over 18' and 'over 21' and dropped. The address, photo, reference number and QR code are not kept. Only use your own document." Links: "What happens to my data" (§11.2) and "Use another credential instead" (the alternative).
+4. Verdict card (`VerdictCard`): large word plus colour — `CRYPTO_VERIFIED` green "Signature verified", `TAMPERED_SIGNATURE` red "This document was changed. Nothing was issued.", `UNTRUSTED_OR_UNSIGNED` amber "We couldn't verify a trusted signature. Nothing was issued." — then the reason text, the signer label, and for `TEST` evidence a grey pill "Test document".
+5. On success the claims are listed with the fixed label of D-28, then "Add to my wallet" (stores it) or "Discard".
+
+**Server logic for `POST /attest/aadhaar-qr`** (`apps/issuer/src/server/attest.ts`)
+1. Rate limits; Zod validation; verify the PoP (§5.9) with `aud = ISSUER_ORIGIN` and the stateless nonce.
+2. `verdict = verifyAadhaarQr(qr, anchors)` (§5.14.2). Not verified → audit `DOCUMENT_REJECTED` with `{ kind: "AADHAAR_QR", verdict, reason }` and respond.
+3. One transaction: allocate a random free `status_index` (up to 50 tries, then 503 `STATUS_LIST_FULL`); insert the row with `state = 'ISSUED'`, `expires_at = now + 180 days`; issue the SD-JWT (§5.4) with `evidence`; audit `DOCUMENT_ATTESTED` with `{ vct, evidence }`; commit.
+4. Return the credential. Local variables go out of scope; the byte buffers are overwritten with `fill(0)` in a `finally` block. JavaScript strings cannot be erased and are left to the garbage collector; `docs/PRIVACY.md` says so.
+
+**Stateless nonce** (`server/attest-nonce.ts`): 32 bytes = `t` (4-byte seconds, big endian) ‖ `r` (12 random bytes) ‖ first 16 bytes of `HMAC-SHA256(BRIDGE_NONCE_SECRET, t ‖ r)`, base64url (43 characters, so the existing `B64u43` and `proof/pop.ts` work unchanged). Valid for 300 s. Repeating a request inside that time only mints another credential to the same holder key, which the rate limits bound.
+
+**Privacy rules (hard):** no request body logging; error handlers log only the reason code; the logger's redaction pattern is extended (§4.4); no analytics or error-tracking service on the bridge deployment; `qr`, `name`, `gender`, `state`, `dob` never appear in a URL, header, database row or audit detail. TI-24 and TI-25 enforce this.
+
+**Before using a real card:** UIDAI runs a registration scheme for organisations that verify Aadhaar offline (OVSE). Whether a student prototype needs it is a legal question this spec does not answer. The demo and all automated tests use the test key only. A team member may check their own card locally in TA-05; that result is never recorded beyond pass or fail.
+
+## 9.27 F-27 Signed marksheet → credential (tier M4)
+
+**Flow:** the Marksheet tab of `/wallet/document`: upload a PDF (≤ 5,000,000 bytes, `application/pdf`) or pick a test document → consent ("ProofPass will check the PDF's digital signature and read your name, board, exam, year, result and percentage. The file and your subject marks are not kept.") → `POST /attest/marksheet-pdf` → verdict card → "Add to my wallet".
+
+**Server logic**
+1. Stream the multipart body and stop at 5,000,000 file bytes (413). The PDF stays in memory; it is never written to disk or object storage.
+2. PoP and nonce as in §9.26, then `verifyMarksheetPdf(bytes)` (§5.14.3), then the profile (§5.14.4).
+3. `CRYPTO_VERIFIED` without a supported layout → `minted: false`, `LAYOUT_NOT_SUPPORTED`; wallet text: "The signature is genuine, but we can't read this layout yet. Nothing was issued."
+4. Mint as in §9.26 step 3 with `expires_at = now + 365 days` and audit kind `MARKSHEET_PDF`.
+
+**What a verifier sees:** policy `class12-pass` discloses `passedClass12` only; `graduation-check` discloses `graduationVerified` only. Marks, name and percentage are never requested by a seeded policy.
+
+**Edge cases:** several signatures in one file → the last one must cover the whole file, otherwise `BYTES_OUTSIDE_SIGNATURE`; some portals add a visible "green tick" or validation data after signing, and those files are rejected with "Upload the original file exactly as you downloaded it."; printing to PDF removes the signature → `NO_SIGNATURE`.
+
+### 9.27.1 F-30 Signed QR on marksheets (tier M5)
+Accept only a compact JWS (`ES256` or `RS256`) whose `kid` is in a pinned key set `trust/qr-issuers.json` (ships with the demo board only). A QR with a plain URL, plain XML or an unsigned code returns `UNTRUSTED_OR_UNSIGNED` / `NO_SIGNATURE`. The server never opens a URL found in a QR code.
+
+## 9.28 F-28 Web redirect flow and receipts (tier M2)
+
+For websites that integrate ProofPass on their own server (they hold an API key, F-25). Same shape as an OAuth redirect; not OpenID4VP (D-25).
+
+```mermaid
+sequenceDiagram
+  participant S as Website (browser)
+  participant SS as Website server
+  participant P as Platform
+  participant W as Wallet (same tab)
+  S->>SS: click "Verify with ProofPass"
+  SS->>SS: state = 32 random bytes, HttpOnly cookie
+  SS->>P: POST /verifier/requests {policyId, returnUrl, state} (API key)
+  P-->>SS: requestId, walletUrl
+  SS-->>S: navigate same tab to walletUrl
+  W->>P: present proof (F-10, F-11)
+  P-->>W: outcome + returnTo
+  W-->>SS: navigate to returnUrl?pp_request=…&pp_state=…
+  SS->>SS: pp_state equals cookie
+  SS->>P: GET /verifier/requests/:id (API key)
+  P-->>SS: outcome, disclosed claims, receipt
+```
+
+**Rules**
+1. `returnUrl`: `https:`, host exactly the verifier's verified `domain`, no user info, no fragment, ≤ 512 characters (`http://localhost:<port>` only with `ALLOW_INSECURE_LOCALHOST=true`). Otherwise 400 `BAD_RETURN_URL`. `state` (`B64u43`) is required with `returnUrl`.
+2. The browser return carries only the request id and `state`. The outcome is **never** in the URL; the server always fetches it.
+3. The wallet navigates to `returnTo` from the server response only after checking that it is either a same-origin `/wallet/ext-done` path or an `https:` URL whose host equals `verifier.domain` shown on the consent screen. Decline also returns.
+4. The website should verify the receipt (§5.15) if it stores or forwards the result.
+
+**Client code:** `apps/partner/src/lib/proofpass.ts` (create, verify the return, fetch the result; about 60 lines). It is the reference integration. Publishing it as `@proofpass/sdk` is T2.
+
+## 9.29 F-29 Chrome extension (tier M2)
+
+### 9.29.1 Target sites (checked on 22 December 2026 in a clean, signed-out Chromium outside India)
+
+| Site | Gate | Result | Use |
+|---|---|---|---|
+| `https://unsobered.com` (Indian drinks magazine) | Full-page "Are you of legal drinking age?" with real `<button>` **Yes** / **No** | No CAPTCHA. Clicking Yes removes the gate in place, without a reload, and it stays cleared on other pages. | **Primary (M2)** |
+| `https://sulavineyards.com` (Indian winery) | "Are you old enough to drink?" with Yes / No tick options, combined with a cookie choice in the same box | No CAPTCHA. Yes gets ticked; the box stays open until the visitor makes a cookie choice. | Second (M5). The extension ticks Yes and leaves the cookie choice to the user. |
+| `store.steampowered.com` | Some pages are indexed with a "View Page" gate that states 18 years | Three titles tested opened with **no gate at all**; other titles ask for a birth date | Rejected: unreliable, and D-34 |
+| `boldsky.com/liquor-price/…` | "Are You Over 18?" in search results | Both pages now return 404 | Rejected |
+
+**Why "over 21" and not "over 18":** both usable gates ask about *legal drinking age*. In India that is set by each state and is commonly 21, and 25 for some drinks or states (Maharashtra is usually reported as 21 for beer and wine, 25 for spirits). An "over 18" proof would not support a Yes. The adapters therefore ask for `ageOver21`, and the badge says exactly what was checked. The "over 18" case is shown on the Demo Cinema fallback. If the team later finds a reliable gate that asks about 18, only the `EXT_SITES` row and one adapter file change.
+
+**Still to confirm by the team:** open both sites from the demo laptop and network in India on 24 and 25 December (task V-15). They are third-party sites and can change at any time.
+
+### 9.29.2 Structure
+
+```
+apps/extension/
+├── package.json              # @proofpass/extension
+├── build.mjs                 # esbuild: 2 bundles, copies manifest with origins filled in
+├── manifest.template.json
+├── src/
+│   ├── background/index.ts   # listeners only
+│   ├── background/flow.ts    # start, finish, cancel (pure logic, chrome API injected)
+│   ├── background/receipt.ts # verifyReceipt with the pinned public key
+│   ├── content/index.ts      # detect gate, inject button, clear, badge
+│   ├── content/ui.ts         # shadow-DOM button, badge, denied panel
+│   ├── adapters/types.ts
+│   ├── adapters/unsobered.ts
+│   ├── adapters/sula.ts      # M5
+│   └── shared/messages.ts    # Zod message schemas
+├── test/                     # TX-01 to TX-10 (vitest + jsdom)
+└── README.md                 # load unpacked, reset between rehearsals
+```
+
+### 9.29.3 Manifest (production build)
+
+```json
+{
+  "manifest_version": 3,
+  "name": "ProofPass",
+  "version": "1.0.0",
+  "description": "Answer Yes/No age gates with a private ProofPass proof.",
+  "key": "<base64 public key: fixes the extension ID>",
+  "minimum_chrome_version": "120",
+  "permissions": ["storage"],
+  "host_permissions": ["https://proofpass-platform.vercel.app/*", "https://unsobered.com/*"],
+  "background": { "service_worker": "background.js", "type": "module" },
+  "content_scripts": [
+    { "matches": ["https://unsobered.com/*"], "js": ["content.js"], "run_at": "document_idle", "all_frames": false }
+  ],
+  "action": { "default_title": "ProofPass" },
+  "icons": { "128": "icon-128.png" }
+}
+```
+
+`permissions` is exactly `["storage"]`. `tabs`, `scripting`, `cookies`, `webRequest`, `activeTab`, `<all_urls>` and `externally_connectable` MUST NOT appear (TX-10 asserts the built file). `chrome.tabs.create`, `update` and `remove` need no permission, and the host permission for `PLATFORM_ORIGIN` is what lets the worker read that tab's URL. The Sula host is added only when F-30 is built.
+
+### 9.29.4 Flow and message security
+
+```mermaid
+sequenceDiagram
+  participant C as Content script (live site)
+  participant B as Extension worker
+  participant P as Platform
+  participant W as Wallet tab (same window)
+  C->>B: START (after a trusted click)
+  B->>B: check sender, make state and nonce, keep in storage.session
+  B->>P: POST /ext/requests {adapterId, siteOrigin, state, nonceHash}
+  P-->>B: requestId, walletUrl
+  B->>W: tabs.create next to the site tab
+  W->>P: consent, presentation, full verification
+  P-->>W: returnTo = /wallet/ext-done?rid&state
+  W->>W: navigate to returnTo
+  B->>B: tabs.onUpdated: right tab, origin, path, rid, state
+  B->>P: POST /ext/requests/:id/result {nonce}
+  P-->>B: signed receipt
+  B->>B: verify receipt (§5.15), decide
+  B->>C: CLEAR or DENIED
+  B->>B: focus the site tab, close the wallet tab
+  C->>C: re-check gate, click Yes, show badge
+```
+
+1. **Click:** the injected button handler ignores events with `isTrusted === false`, so page scripts cannot start a flow.
+2. **START** (`{ t: "PP_START", adapterId }`): accepted only when `sender.id === chrome.runtime.id`, `sender.frameId === 0`, `sender.tab` exists and `new URL(sender.url).origin` equals the adapter's origin in `EXT_SITES`. The origin comes from the browser, never from the message.
+3. The worker creates `state` and `nonce` (32 random bytes each, base64url) and stores `{ requestId, state, nonce, adapterId, siteOrigin, siteTabId, createdAt }` in `chrome.storage.session` under the wallet tab's id. `nonce` appears in no URL, page or log. One pending flow per site tab; a new click replaces the old one.
+4. The wallet opens with `chrome.tabs.create({ url, windowId: sender.tab.windowId, index: sender.tab.index + 1, openerTabId: sender.tab.id, active: true })` (D-31).
+5. **Finish:** the worker acts only when `tabs.onUpdated` reports, for that exact tab id, a URL with origin `PLATFORM_ORIGIN`, path `/wallet/ext-done`, and `rid` and `state` equal to the stored values. It then deletes the pending record first, so one flow can finish once. The page sends no messages; its URL is only a signal to go and fetch the result.
+6. **Decide:** `verifyReceipt` with the public key pinned at build time, `aud = siteOrigin`, `jti = requestId`, `nonceHash = sha256hex(nonce)`. Clear only if `outcome === "VERIFIED"` **and** `disclosedClaims[claim] === true`. Every other case, including `false` (P-4), an error or a timeout, is DENIED. There is no default-allow path.
+7. Before CLEAR the worker checks that the site tab still exists and is still on `siteOrigin`. The content script accepts messages only from `sender.id === chrome.runtime.id`, runs `adapter.detect()` again, and clicks only if the gate is still there.
+8. The wallet tab closed without finishing (`tabs.onRemoved`), or 5 minutes passed → the panel shows "Verification cancelled" and the gate is untouched.
+9. State lives in `storage.session`, so the flow survives the worker being stopped. No timer is needed.
+
+### 9.29.5 Adapters
+
+```ts
+export interface GateAdapter {
+  id: string;                                   // matches EXT_SITES
+  detect(doc: Document): Gate | null;           // null unless exactly one gate is found
+}
+export interface Gate {
+  root: HTMLElement;
+  mountPoint: HTMLElement;                      // where the ProofPass button goes
+  confirm(): void;                              // the site's own Yes control
+  afterConfirmHint: string | null;
+}
+```
+
+Rules: find the gate by its visible question text and the exact label of the Yes control, not by class names; require exactly one match; return `null` when any `<select>` or date input is inside the gate (D-34); click only the site's own control, never set its cookies or storage and never remove its elements. The content script calls `detect` at `document_idle`, then watches with a `MutationObserver` for up to 10 seconds.
+
+`unsobered.ts` (matches the page as seen on 22 December; confirm in DevTools during V-15):
+
+```ts
+const Q = /^are you of legal drinking age\?$/i;
+const norm = (s: string | null) => (s ?? "").replace(/\s+/g, " ").trim();
+export const unsobered: GateAdapter = {
+  id: "unsobered",
+  detect(doc) {
+    const heads = [...doc.querySelectorAll<HTMLElement>("h1,h2,h3")].filter((h) => Q.test(norm(h.textContent)));
+    if (heads.length !== 1) return null;
+    const root = heads[0]!.parentElement;
+    if (!root || root.querySelector("select,input[type=date]")) return null;
+    const yes = [...root.querySelectorAll<HTMLButtonElement>("button")].filter((b) => norm(b.textContent) === "Yes");
+    if (yes.length !== 1) return null;
+    return { root, mountPoint: root, confirm: () => yes[0]!.click(), afterConfirmHint: null };
+  },
+};
+```
+
+### 9.29.6 User interface, denial, fallback
+
+- **Button** (shadow DOM, ProofPass blue): "Verify with ProofPass (21+)". The number comes from the adapter's claim.
+- **Consent screen in the wallet:** `ExtensionBadge` replaces `VerifierBadge`: "**ProofPass Extension, for use on unsobered.com**" and the line "unsobered.com did not ask for this proof and does not receive it." The words "Verified domain" never appear for this channel.
+- **Badge after clearing** (bottom right, 8 s, also on later pages of that tab): "ProofPass checked: Over 21 ✓. The extension answered this site's question for you."
+- **Denied panel** next to the gate, by case: claim `false` → "Your credential says Over 21: No. The gate was left closed."; revoked → "The issuer has revoked this credential."; other rejection → message from §8.3; declined → "You declined. Nothing was shared."; error or timeout → "Couldn't complete the check. Nothing was changed."
+- The user can always use the site's own buttons. The extension adds a check; it does not lock the site.
+- **Fallback:** if `detect` returns `null` for 10 s, nothing is injected and the toolbar icon tooltip says "No supported age gate on this page". In the demo, move to Demo Cinema (§1.3).
+- **F-30 second site:** `sula.ts` finds the question "Are you old enough to drink?" and the single element whose text is "Yes"; `afterConfirmHint` = "Now choose a cookie option to continue." The extension never chooses a cookie option.
+- **Distribution:** "Load unpacked" on the demo laptop. Publishing to the Chrome Web Store, and asking the target sites for permission, are out of scope and would be needed before any real use.
 
 ---
 
@@ -2243,7 +2974,7 @@ sequenceDiagram
 
 Font stack: `Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif`. Radius 8 px (cards). Touch targets ≥ 44 px. Body 15 px / line-height 1.4.
 
-**v4.2:** the visual system (light mode only, so the Dark column is unused; backdrop images; glass surfaces; fonts; layout shells) is defined in `docs/FRONTEND_PLAN.md` §3 and recorded in `docs/DEVIATIONS.md`. The light tokens above are unchanged.
+The visual system (light mode only, so the Dark column is unused; backdrop images; glass surfaces; fonts; layout shells) is defined in `docs/FRONTEND_PLAN.md` §3 and recorded in `docs/DEVIATIONS.md`. The light tokens above are unchanged.
 
 ## 10.2 Shared UI components (`components/ui`)
 
@@ -2251,13 +2982,15 @@ Font stack: `Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
 
 ## 10.3 Route map
 
-Platform: `/` (role picker: "My wallet" → `/wallet`, "Verify a proof" → `/verify`, "Admin" → `/admin`; exact copy in `docs/FRONTEND_PLAN.md`), wallet routes §9.4–9.16 and §9.24, verifier routes §9.7–9.15 and `/verify/api-keys` (§9.25), admin routes §9.1, `/offline`.
+Platform: `/` (role picker: "My wallet" → `/wallet`, "Verify a proof" → `/verify`, "Admin" → `/admin`; exact copy in `docs/FRONTEND_PLAN.md`), wallet routes §9.4–9.16 and §9.24, verifier routes §9.7–9.15 and `/verify/api-keys` (§9.25), admin routes §9.1, `/offline`; v5.0: `/wallet/document` (§9.26) and `/wallet/ext-done` (§9.29).
 
-Issuer (each deployment): `/login`, `/` (credentials dashboard with filters by state and "Issue new"), `/issue`, `/credentials/[id]`, `/keys`, `/d/[docId]`.
+**Below-the-line routes (D-35):** `/wallet/paper`, `/verify/signup`, `/verify/domain`, `/verify/history`, issuer `/keys` and `/d/[docId]`, and the Inbox tab stay in the build. Their links render only when `isTier2Enabled()` (`lib/features.ts`) is true. Without the flag, opening one directly shows the existing page if its API exists and otherwise "This feature is not part of the demo yet."
 
-Partner (`apps/partner`): `/` only (§9.25).
+Issuer (each deployment): `/login`, `/` (credentials dashboard with filters by state and "Issue new"), `/issue`, `/credentials/[id]`, `/keys`, `/d/[docId]`. The Bridge deployment shows only `/login`, `/` (attestations: id, type, status, dates) and `/credentials/[id]` (status actions, no claims).
 
-**Portal navigation (v4.2):** the issuer, verifier and admin portals use a single top navigation bar (wordmark left, links centre, signed-in email and "Sign out" right; links collapse into a "Menu" below 768 px). There is no sidebar.
+Partner (`apps/partner`): `/` and `/verify/callback` (§9.25).
+
+**Portal navigation:** the issuer, verifier and admin portals use a single top navigation bar (wordmark left, links centre, signed-in email and "Sign out" right; links collapse into a "Menu" below 768 px). There is no sidebar.
 
 ## 10.4 State management
 
@@ -2275,7 +3008,7 @@ Real `<button>`, `<a href>`, `<input>` + `<label>`; visible focus rings; text co
 
 ## 10.7 QR scanner (`components/wallet/Scanner.tsx`)
 
-Three modes (v4.2): **Camera** — `qr-scanner` with `preferredCamera: 'environment'`, `maxScansPerSecond: 5`, `highlightScanRegion: true`; on result → stop scanner → pass to `links.ts`; permission denied → message "Camera blocked. Upload a photo or paste the link instead."; requires HTTPS (or localhost in development). **Upload photo** — §9.16.6. **Paste link** — text field, then `links.ts`. Phone default: Camera; from 768 px: Upload photo, and the camera never starts without a click.
+Three modes: **Camera** — `qr-scanner` with `preferredCamera: 'environment'`, `maxScansPerSecond: 5`, `highlightScanRegion: true`; on result → stop scanner → pass to `links.ts`; permission denied → message "Camera blocked. Upload a photo or paste the link instead."; requires HTTPS (or localhost in development). **Upload photo** — §9.16.6. **Paste link** — text field, then `links.ts`. Phone default: Camera; from 768 px: Upload photo, and the camera never starts without a click. If the camera is busy (`NotReadableError`, typical while Google Meet is using it): "Another app is using the camera. Upload a picture instead."
 
 ---
 
@@ -2302,7 +3035,7 @@ Each item maps to tests in §12 (traceability in §12.3).
 | S-13 | CSRF: Origin checks; SameSite=Lax cookies; CORS exact origins only. |
 | S-14 | Rate limits per §4.5; body size limits; account lockout. |
 | S-15 | Wallet accepts links only per §9.13 origin rules. |
-| S-16 | Testnet-only private keys; separate secrets for deployer, platform admin, issuer controller, issuer key encryption, rate-limit HMAC, cron. |
+| S-16 | Testnet-only private keys; separate secrets for deployer, platform admin, issuer controller, issuer key encryption, rate-limit HMAC, cron, bridge nonce HMAC, receipt signing. |
 | S-17 | Mock mode impossible in production. |
 | S-18 | Nonce-based CSP enforced (D-15). |
 | S-19 | Runtime database roles cannot run DDL or touch the other schema (D-17). |
@@ -2310,7 +3043,17 @@ Each item maps to tests in §12 (traceability in §12.3).
 | S-21 | Sessions: new token per login, 30-min idle and 12-h absolute expiry. |
 | S-22 | Verifier API keys: hashed at rest, shown once, Bearer accepted only on the three request endpoints, revocable, never logged; Bearer + cookie together rejected. |
 | S-23 | Mailbox: secret only in the vault; issuer stores its hash; linking requires a proof from a holder key the issuer issued to; DIRECT offers redeemable only with the member's mailbox secret and holder PoP. |
-| S-24 | Photo QR decoding is local only; images are never uploaded or stored. |
+| S-24 | QR images (paper, request and Aadhaar) are decoded in the browser only; images are never uploaded or stored. |
+| S-25 | Bridge stores and logs no claim value, document content or document hash; `attested_credentials` has exactly the columns of §7.1. |
+| S-26 | Document signature is verified before any field is parsed; nothing is minted unless the verdict is `CRYPTO_VERIFIED`. |
+| S-27 | PDF trust = pinned root **and** allow-listed signer; the signature covers the whole file. |
+| S-28 | Test anchors load only with `DEMO_MODE=true`; `TEST` evidence is signed into the credential, shown everywhere, and rejected outside demo mode. |
+| S-29 | An issuer can only use the credential types of its kind (step 11b). |
+| S-30 | Attestation requires explicit consent, a fresh authenticated nonce and holder proof-of-possession. |
+| S-31 | Extension: no secret in the bundle, `storage` permission only, named hosts only, no page-to-extension messaging. |
+| S-32 | Extension flow bound by tab id, origin, path, `rid`, `state` and secret `nonce`; single finish; signed receipt checked; default deny. |
+| S-33 | Consent and badges never present the target site as a requester, partner or verifier. |
+| S-34 | Redirect return: `returnUrl` on the verified domain only, `state` bound to the browser, outcome fetched server-side and never read from the URL. |
 
 ## 11.2 Privacy: data inventory and retention (copy to `docs/PRIVACY.md`)
 
@@ -2319,6 +3062,11 @@ Each item maps to tests in §12 (traceability in §12.3).
 | Member records (fake demo names, reference numbers, birth dates, kind attributes, results) | `issuer.members`, `issuer.semester_results` | That issuer's admins | Demo data only; deleted with the demo database |
 | Wallet mailbox hashes | `issuer.wallet_links` | That issuer (server only) | Deleted after 180 days unused, on demo reset, or when the member is deleted |
 | Verifier API key hashes | `platform.verifier_api_keys` | Platform (server only) | Until the verifier is deleted |
+| Uploaded document (Aadhaar QR digits, marksheet PDF) and everything read from it | Memory of one bridge request | Nobody | Discarded when the response is sent; JavaScript strings are freed by the garbage collector, not actively erased |
+| Bridge credential status row (id, type, status index, state, tx, times) | `issuer.attested_credentials` | Bridge admins | Demo duration; contains no personal data |
+| Name, gender, state, age facts, marksheet claims | Holder's encrypted vault; disclosed values as below | Holder; a verifier only for claims the holder approves | Until removed |
+| Extension request: site origin and time | `platform.verification_requests` | Platform (server only) | Site origin nulled after 24 h (at the next daily run, so at most 48 h); row deleted after 30 days |
+| Extension flow data (`state`, `nonce`, tab id) | `chrome.storage.session` | The extension | Deleted when the flow ends or Chrome closes |
 | Issued credential snapshot and status index | `issuer.credentials` | Issuer admins | While the issuer keeps the record; this build has no deletion UI (demo database is discarded after the event) |
 | Credential, holder keys, mailbox secrets, opened requests | Holder's browser (encrypted vault) | Holder only | Until the holder removes them or clears storage |
 | Disclosed claims and outcome | `platform.verification_requests` | The requesting verifier | 30 days, then deleted (§7.3) |
@@ -2328,7 +3076,7 @@ Each item maps to tests in §12 (traceability in §12.3).
 | Proof receipts | Holder's browser | Holder only | Until deleted by the holder |
 | Issuer registry entries | Base Sepolia | Public | Permanent; contain no personal data |
 
-What remains observable despite these rules: the platform sees request timing and network metadata at the moment a wallet fetches a request or submits a presentation; the verifier learns the always-visible credential members (issuer, type, validity dates, holder public key, status index), which are identical across presentations of the same credential, so two verifiers can link them (no unlinkability claim is made). Holders report a wrong credential to their issuer, which can revoke and re-issue; each issuer sees when a linked wallet checks its mailbox (timing and network metadata), which is why the wallet polls only while the Activity page is open; consent is per request and cannot be withdrawn for information already received by a verifier. Before handling real student data in India, review the requirements of the Digital Personal Data Protection Act, 2023 and its rules; this build uses fake data only.
+What remains observable despite these rules: the platform sees request timing and network metadata at the moment a wallet fetches a request or submits a presentation; the verifier learns the always-visible credential members (issuer, type, validity dates, holder public key, status index), which are identical across presentations of the same credential, so two verifiers can link them (no unlinkability claim is made). Holders report a wrong credential to their issuer, which can revoke and re-issue; each issuer sees when a linked wallet checks its mailbox (timing and network metadata), which is why the wallet polls only while the Activity page is open; consent is per request and cannot be withdrawn for information already received by a verifier. Before handling real student data in India, review the requirements of the Digital Personal Data Protection Act, 2023 and its rules; the demo uses fake data and test documents only. Aadhaar data also falls under the Aadhaar Act and UIDAI's offline verification rules, including its registration scheme for verifying organisations. Get legal advice before accepting any real person's document.
 
 ## 11.3 Threat model (copy to `docs/THREAT-MODEL.md`)
 
@@ -2350,6 +3098,16 @@ What remains observable despite these rules: the platform sees request timing an
 | Chain RPC unavailable or lying | Two providers with fallback; fail closed as UNABLE_TO_VERIFY | A single malicious RPC could return wrong data; mitigated only by provider choice |
 | Stolen verifier API key | Hashed storage, revocation, rate limits, key works only for that verifier's requests, holder consent still required | A thief can create requests in the verifier's name until the key is revoked |
 | Someone links a mailbox to another person | Linking needs a signature from a holder key the issuer issued to | A stolen unlocked wallet can link and receive future offers (same as stealing the wallet) |
+| Someone uploads another person's Aadhaar QR or marksheet | Clear label (D-28); assurance level visible to verifiers; consent text; rate limits | **Not prevented.** Needs face match or OTP (roadmap). The main limitation of F-26 and F-27 |
+| Forged marksheet signed with a personal certificate from a licensed CA | Signer allow-list on top of the chain (D-29) | A mistake in the allow-list |
+| Altered QR or PDF | Signature check before parsing; whole-file rule | — |
+| Signer certificate revoked, or a stolen signer key | — | Not detected: no CRL/OCSP check in this build |
+| Decompression bomb, hostile PDF | 16 KB output cap; size, page and text limits; `isEvalSupported: false`; server-only parsing | A parser bug in `pdfjs-dist` or `pkijs`; the bridge holds no documents and its database has no personal data |
+| Test key misused | Loaded only in demo mode; `TEST` evidence signed in and rejected elsewhere | Anyone with the repo can mint clearly marked test credentials on the demo deployment |
+| Hostile web page attacks the extension | Trusted-click check, origin from the browser, no page messaging, shadow DOM, strict finish check | A page can imitate the button's look; the wallet's consent screen still shows the true requester |
+| Fake "ext-done" page or stolen `state` | Tab id, origin, path and `rid` must match; the result needs the secret `nonce` | — |
+| Script calls the extension endpoints directly | Fixed site list, rate limits, holder approval still required | Wasted requests |
+| User removes or bypasses the extension | None intended | The extension helps a user answer a gate; it is not an access control for the site |
 | Photocopied or photographed paper certificate | Claim is first-come and one-time; check page shows no personal data; details need the claim code | Whoever holds a copy with the code first can claim it (§11.5) |
 
 ## 11.4 Trust boundaries and authority
@@ -2368,7 +3126,7 @@ What remains observable despite these rules: the platform sees request timing an
 
 ## 11.5 Known limitations (copy to `docs/KNOWN-LIMITATIONS.md`)
 
-Not hardware-backed; not XSS-proof while unlocked; no wallet recovery; offline passphrase guessing possible with stolen storage; always-visible members make presentations linkable; no admin two-factor login; no password change or reset; platform admin key not recoverable; DigiLocker, Aadhaar, OCR and attestation levels not built; age facts are fixed at issuance (a person who turns 18 later needs a new credential); a photocopy of a paper certificate checks as issued and whoever claims it first gets the credential; verifiers cannot send requests to a person (by design); adding an issuer origin requires a platform redeploy (CSP `connect-src`); the request protocol is not OpenID4VP (§2.3.1); demo data only; P2 features listed in §1 may be absent; any entry in `docs/DEVIATIONS.md`.
+Not hardware-backed; not XSS-proof while unlocked; no wallet recovery; offline passphrase guessing possible with stolen storage; always-visible members make presentations linkable; no admin two-factor login; no password change or reset; platform admin key not recoverable. **Documents:** a checked document is proven authentic, not proven to belong to the uploader; one document can be used to mint several credentials; UIDAI's QR layout is not fully published and support for real cards is unconfirmed until TA-05; real marksheet signers and layouts are enabled only after TA-13; certificate revocation and timestamps are not checked; no DigiLocker API, OCR or e-Aadhaar PDF. **Extension:** works only on listed sites whose gate has not changed; the sites have not approved it and receive no proof; a user can always click Yes without it; legal drinking age differs by state and can be higher than 21. **General:** age facts are fixed at issuance (a person who turns 18 later needs a new credential); a photocopy of a paper certificate checks as issued and whoever claims it first gets the credential; verifiers cannot send requests to a person (by design); adding an issuer origin requires a platform redeploy (CSP `connect-src`); the request protocol is not OpenID4VP (§2.3.1); demo data only; T2 features listed in §1 may be absent; any entry in `docs/DEVIATIONS.md`.
 
 ---
 
@@ -2381,7 +3139,9 @@ Not hardware-backed; not XSS-proof while unlocked; no wallet recovery; offline p
 | Core unit | vitest | `packages/core/test` | `pnpm --filter @proofpass/core test` |
 | Contract | Hardhat 3 (`node:test` + viem) | `packages/contracts/test` | `pnpm --filter @proofpass/contracts test` |
 | API integration | vitest against local Postgres and a local Hardhat node | `apps/*/test/integration` (create these folders in Phase 4/5) | `pnpm --filter @proofpass/issuer test:int`, `pnpm --filter @proofpass/platform test:int` |
-| E2E | Playwright (Chromium, WebKit, mobile viewport `iPhone 13` and `Pixel 7`) | `apps/platform/e2e` | `pnpm --filter @proofpass/platform e2e` |
+| Attestation unit | vitest | `packages/attest/test` | `pnpm --filter @proofpass/attest test` |
+| Extension unit | vitest + jsdom | `apps/extension/test` | `pnpm --filter @proofpass/extension test` |
+| E2E | Playwright (Chromium desktop first; WebKit and mobile viewports for wallet pages; extension tests use a persistent Chromium context with `--load-extension`) | `apps/platform/e2e` | `pnpm --filter @proofpass/platform e2e` |
 
 Integration tests run both apps against `docker compose` Postgres and `npx hardhat node` (local chain, contract deployed by a setup script, `ALLOW_INSECURE_LOCALHOST=true`).
 
@@ -2417,7 +3177,53 @@ Integration tests run both apps against `docker compose` Postgres and `npx hardh
 | TC-24 | Status token tampered (bad signature) → `BAD_STATUS_LIST`; expired `exp` → `STATUS_STALE`; `sub` ≠ requested uri → `BAD_STATUS_LIST`; decompressed length ≠ 4096 → `BAD_STATUS_LIST` |
 | TC-25 | Passphrase policy accepts and rejects the documented cases; common-password list hit rejected |
 | TC-26 | Claim validation for degree, employment and membership (regexes, ranges, required booleans `true`); `VCTS_BY_KIND` matches §9.23 |
-| TC-27 | Multi-type policy validation (rule 3): every seeded policy valid; a policy whose required claim is missing from one listed `vct` is rejected; policy hash identical for any order of `vcts` |
+| TC-27 | Multi-type policy validation (rule 3): every one of the 13 seeded rows valid; a policy whose required claim is missing from one listed `vct` is rejected; policy hash identical for any order of `vcts` |
+| TC-28 | Bridge claim schemas: valid and invalid examples; `percentageOrCgpa` may be absent, every other claim may not; `isVctAllowedForKind` for all kinds and types; aadhaar-qr has 5 disclosures, marksheet 8 or 9 |
+| TC-29 | The nine v1 policies keep their v4.2 hashes; v2 age policies accept aadhaar-qr; latest-version lookup |
+| TC-30 | `evidence` round trip: present and signed when given, absent otherwise; all v4.2 vectors still give their recorded results |
+| TC-31 | Receipt: sign and verify; each wrong field of §5.15 → `BAD_RECEIPT`; disclosed claims empty unless `VERIFIED` |
+
+**Document attestation (`packages/attest`, `pnpm --filter @proofpass/attest test`)**
+
+| ID | Test |
+|---|---|
+| TA-01 | V1, V2 and V5 synthetic payloads signed with the test key → verified; `name`, `gender`, `state` correct; result object has no other document field |
+| TA-02 | `aadhaar-tampered` (one byte of the birth year changed, recompressed) → `TAMPERED_SIGNATURE` / `DIGEST_MISMATCH` |
+| TA-03 | Signed by an unknown key → `UNKNOWN_SIGNER`; one bit of the signature flipped → `UNKNOWN_SIGNER`; one digit of the decimal text changed → `QR_CORRUPT` |
+| TA-04 | Not digits, too short, URL, XML → `NOT_SECURE_QR`; a compressed payload that expands beyond 16,384 bytes → `QR_CORRUPT` without exhausting memory |
+| TA-05 | Manual, private, optional: a team member's own Aadhaar QR against the pinned UIDAI certificates on their own machine. Record only pass or fail and the marker version. Never commit or share the QR |
+| TA-06 | Every file in `certs/uidai` and `certs/cca` loads and matches its pinned SHA-256; a changed file stops startup |
+| TA-07 | Age facts: 18th birthday today → true; tomorrow → false; 29 February; year-only date uses 31 December; malformed date → `CLAIMS_INCOMPLETE` |
+| TA-08 | Test anchors are not loaded unless `DEMO_MODE=true` and the matching trust flag is true; a test QR then gives `UNKNOWN_SIGNER` |
+| TA-09 | `marksheet-good.pdf` → `CRYPTO_VERIFIED`, `evidence: TEST`, all claims correct, `passedClass12: true` |
+| TA-10 | `marksheet-tampered.pdf` → `DIGEST_MISMATCH`; `marksheet-appended.pdf` → `BYTES_OUTSIDE_SIGNATURE`; non-hex bytes in the gap → `BAD_CONTENTS_GAP` |
+| TA-11 | `marksheet-unsigned.pdf` → `NO_SIGNATURE`; encrypted PDF → `PDF_ENCRYPTED`; random bytes → `PDF_UNREADABLE`; SHA-1 signature → `UNSUPPORTED_SIGNATURE` |
+| TA-12 | `marksheet-personal-cert.pdf` → `SIGNER_NOT_ALLOWLISTED`; `marksheet-lookalike.pdf` → `CHAIN_NOT_TRUSTED` |
+| TA-13 | Manual, private: a real DigiLocker or board PDF belonging to a team member. Record the signer organisation and common name, `/SubFilter`, number of signatures and verdict. Needed before `cbse-xii` or any real signer is enabled |
+| TA-14 | Authentic PDF with an unknown layout → `CRYPTO_VERIFIED`, `LAYOUT_NOT_SUPPORTED`, no claims |
+| TA-15 | `FAIL` result → `passedClass12: false`; class X → false; degree with PASS → `graduationVerified: true` |
+| TA-16 | Two `/ByteRange` entries: the last must cover the whole file, otherwise `BYTES_OUTSIDE_SIGNATURE` |
+| TA-17 | Fixtures are byte-identical when generated twice |
+| TA-18 | (F-30) Signed-QR JWS: valid → verified; wrong key, `alg: none`, plain URL → rejected; no outbound request is made |
+| TA-19 | No function in the package writes to the console, disk or network (spies) |
+| TA-20 | A PDF with more than 10 pages or 200,000 text characters → `LAYOUT_NOT_SUPPORTED` within 5 s |
+
+**Extension (`apps/extension`, `pnpm --filter @proofpass/extension test`)**
+
+| ID | Test |
+|---|---|
+| TX-01 | START from the wrong origin, from a sub-frame, or from another extension id is ignored; no request is sent |
+| TX-02 | An untrusted (script-made) click does not send START |
+| TX-03 | Finish with a wrong `state`, `rid`, path, origin or tab id does nothing and keeps the pending record |
+| TX-04 | Finish runs once: a second navigation to the same URL sends no second CLEAR |
+| TX-05 | Receipt with a bad signature, wrong `aud`, `jti`, `nonceHash`, `typ`, `alg` or past `exp` → DENIED |
+| TX-06 | `VERIFIED` with claim `false` → DENIED; `INCOMPLETE`, `REJECTED`, network error, HTTP 429 → DENIED; the gate's Yes control is never clicked |
+| TX-07 | Site tab closed or moved to another origin before CLEAR → no message is sent |
+| TX-08 | Adapters against saved minimal gate markup: exactly one gate found; zero or two matches → `null`; gate with `<select>` or date input → `null` |
+| TX-09 | Wallet tab closed early → "Verification cancelled"; pending record removed |
+| TX-10 | Built manifest: `permissions` equals `["storage"]`, hosts equal the expected list, no `externally_connectable`; the bundle contains no string matching `pp_sk_` or `PRIVATE` |
+| TX-11 | `tabs.create` receives the site tab's `windowId`; the source contains no `windows.create` and no `window.open` |
+| TX-12 | Service worker stopped between START and finish → the flow still completes (state read from `storage.session`) |
 
 **Contract**: C-01 to C-16 (§6.3).
 
@@ -2447,6 +3253,13 @@ Integration tests run both apps against `docker compose` Postgres and `npx hardh
 | TI-20 | DIRECT: offer without link → 409 `WALLET_NOT_LINKED`; with link → `GET /inbox` lists it; preview, nonce, redeem with `x-mailbox-secret` → credential; another member's secret → 401 and counts toward the lock; `x-offer-code` on a DIRECT offer → 401 |
 | TI-21 | Offer lifetimes: DIGITAL `expires_at` = now + 7 days, DIRECT + 30 days, PAPER + 180 days (±1 min) |
 | TI-22 | CORS: `/api/v1/inbox` and `/api/v1/inbox/link` allow only `PLATFORM_ORIGIN` and the `x-mailbox-secret` header |
+| TI-23 | `issuer.audit_log`: every action in `ISSUER_AUDIT_ACTIONS` inserts, an unknown one fails; the constant equals the `CHECK` list read from the catalogue; a login writes `LOGIN` |
+| TI-24 | After successful and rejected attestations with unique marker values, a text dump of the whole bridge database contains no name, state, birth date, reference digits, QR substring or marksheet value; `attested_credentials` has exactly the specified columns |
+| TI-25 | Captured log output of TI-24 contains none of the marker values |
+| TI-26 | Attest routes: expired or altered nonce, wrong `aud`, missing proof → 400 `BAD_PROOF` and the document verifier is not called (spy); `consent` false → 400; PDF over 5,000,000 bytes → 413; JSON over 64 KB → 413; wrong type or no `%PDF-` → 415 |
+| TI-27 | Kind gating: `/attest/*` → 404 unless `BRIDGE`; `/offers` and `/members` → 404 on `BRIDGE` |
+| TI-28 | Housekeeping: `GET` with the Bearer secret works and writes one audit row; `POST` → 405; no secret → 401; an expired offer answers 410 and becomes `EXPIRED` on read when housekeeping never ran |
+| TI-29 | Bridge credential: mint → metadata and status list verify with core → revoke sets the bit and `state`; the row is found by id only |
 
 **Platform integration**
 
@@ -2488,6 +3301,16 @@ Integration tests run both apps against `docker compose` Postgres and `npx hardh
 | TP-34 | API keys: created key returned once and stored hashed; Bearer create, poll and cancel work; revoked key → 401; suspended verifier → 403; Bearer + cookie → 400; Bearer on `/verifier/history` → 401; logs contain no key; 21 failed keys in a minute → 429 |
 | TP-35 | `age-over-18` request: VERIFIED with an employment credential and with an enrolment credential (only `ageOver18` disclosed and stored); degree credential → `WRONG_CREDENTIAL_TYPE`; disclosing `employerName` → `UNREQUESTED_DISCLOSURE` |
 | TP-36 | Register issuer with `kind`; `/issuers/resolve` returns it; invalid kind → 400 |
+| TP-37 | `platform.audit_log`: same checks as TI-23 with `PLATFORM_AUDIT_ACTIONS` |
+| TP-38 | A registered, active `COMMUNITY` issuer signs a degree → `VCT_NOT_ALLOWED_FOR_ISSUER`; a college signs an aadhaar-qr → the same |
+| TP-39 | Bridge credential with `TEST` evidence: accepted with `DEMO_MODE=true`, else `TEST_EVIDENCE_NOT_ACCEPTED`; bridge credential without `pp_evidence`, or college credential with it → `BAD_CREDENTIAL_PAYLOAD` |
+| TP-40 | `POST /ext/requests`: wrong or missing `Origin` → 403; unknown adapter or mismatched `siteOrigin` → 400; valid → policy taken from `EXT_SITES`; no CORS headers on any `/ext/*` response |
+| TP-41 | `/ext/requests/:id/result`: wrong nonce → 404, same body as an unknown id; pending → `receipt: null`; completed → receipt; 121 s after completion → 410 |
+| TP-42 | Receipt from TP-41 verifies with the published JWKS and contains no issuer name, holder key, status index or undisclosed claim |
+| TP-43 | Holder with `ageOver21: false` → outcome `VERIFIED`, claim `false` in the receipt (P-4) |
+| TP-44 | `returnUrl`: other host, subdomain, `http:`, user info, fragment, over 512 characters, or missing `state` → 400; valid → `returnTo` has the id and `state` and no outcome; decline also returns |
+| TP-45 | The system verifier has no user and no API key; suspending it makes `/ext/requests` answer 403 `VERIFIER_NOT_ACTIVE`; `site_origin` is nulled by housekeeping after 24 h |
+| TP-46 | Housekeeping `GET`, `POST` → 405, no secret → 401; an expired request answers 410 and becomes `EXPIRED` on read when housekeeping never ran |
 
 **E2E (Playwright)**
 
@@ -2512,8 +3335,14 @@ Integration tests run both apps against `docker compose` Postgres and `npx hardh
 | TE-17 | First-time flow: opening an offer link with no wallet shows the institution card on setup, then returns to the offer and adds the credential |
 | TE-18 | Direct issuance: after TE-02 the wallet is linked; the issuer uses "Issue & send"; the Inbox shows the offer with a badge; "Add to my wallet" adds it; the issuer page shows "Added to wallet" |
 | TE-19 | Photo upload: a PNG fixture containing the QR of a `/d/<docId>` URL routes to `/wallet/paper`; a PNG without a QR shows the `NO_QR_IN_IMAGE` message; no network request carries the image |
-| TE-20 | Partner site: Demo Cinema creates an `age-over-18` request with its API key; the wallet approves using the employment credential; the partner page shows "Age verified. Booking unlocked."; the stored disclosed claims are only `ageOver18` |
+| TE-20 | Partner fallback: "Verify age with ProofPass" goes to the wallet in the same tab; approve with the college credential; the tab returns and shows "Age verified. Booking unlocked."; stored disclosed claims are only `ageOver18`; a changed `pp_state` is refused; the phone QR path also works |
 | TE-21 | Inbox requests: opening a request and leaving it shows it under "Requests you opened" with "Review"; after approval it disappears and a History receipt exists |
+| TE-22 | Extension, happy path, on a local page with the same gate markup: button appears → wallet opens as a tab in the **same window** → approve → gate cleared by the page's own Yes handler → wallet tab closed, site tab focused → badge shown; window count stays 1 |
+| TE-23 | Extension, denials: holder aged 19 → denied panel, gate still present; revoked credential → revoked text; decline; wallet tab closed early |
+| TE-24 | Upload `aadhaar-holder-one.png` → verified → credential in the vault with "Test document" and the D-28 label → `age-over-21` verifies and shares only `ageOver21`; no network request contains image bytes |
+| TE-25 | Upload `aadhaar-tampered.png` → red verdict, vault unchanged; `aadhaar-stranger.png` → amber verdict |
+| TE-26 | Upload `marksheet-good.pdf` → verified → `class12-pass` shares only `passedClass12`; tampered, unsigned and personal-certificate files are refused with the right text |
+| TE-27 | (F-30) Second site markup: Yes is ticked, the cookie choice is left alone, hint shown |
 
 ## 12.3 Traceability matrix (maintain as `docs/TRACEABILITY.md`)
 
@@ -2521,7 +3350,7 @@ Claude Code MUST keep this table current, adding a **Status** column (`not start
 
 | Feature | Spec | Main files | Endpoints | Tests |
 |---|---|---|---|---|
-| F-01 | §9.1 | `platform/src/server/issuers.ts`, `verifiers.ts`, `app/admin/*` | §8.2.3 | TP-01, TP-28, C-01, C-02 |
+| F-01 | §9.1 | `platform/src/server/issuers.ts`, `verifiers.ts`, `app/admin/*` | §8.2.3 | TP-01, TP-28, TP-37, C-01, C-02 |
 | F-02 | §9.2 | `issuer/scripts/generate-key.ts`, `issuer/src/server/keys.ts` | §8.1.6 | TI-09, TC-02 |
 | F-03 | §9.3 | `issuer/src/server/offers.ts`, `issue.ts`, `core/src/sdjwt/issue.ts`, `core/src/proof/pop.ts` | §8.1.2, §8.1.4 | TI-02 to TI-06, TC-03, TC-04, TC-21 |
 | F-04 | §9.4 | `platform/src/lib/wallet/vault.ts`, `store.ts` | — | TE-01, TE-13, TE-14, TE-15, TC-25 |
@@ -2531,13 +3360,13 @@ Claude Code MUST keep this table current, adding a **Status** column (`not start
 | F-08 | §9.8 | `core/src/policy/*`, `platform/src/server/policies.ts`, `PolicyPicker` | §8.2.4 | TC-19, TC-20, TP-03, TE-08 |
 | F-09 | §9.9 | `platform/src/server/requests.ts`, `app/verify/page.tsx`, `app/verify/requests/[id]` | §8.2.4 | TE-03, TP-17, TP-18 |
 | F-10 | §9.10 | `platform/src/lib/wallet/present.ts`, `app/wallet/r/[requestId]` | §8.2.5 | TE-03, TE-06 |
-| F-11 | §9.11 | `platform/src/server/verify-presentation.ts`, `core/src/sdjwt/verify.ts`, `ResultPanel` | §8.2.4, §8.2.5 | TC-05 to TC-16, TP-04 to TP-16, TP-19, TP-23 to TP-25, TP-31, TP-32, TE-04 |
+| F-11 | §9.11 | `platform/src/server/verify-presentation.ts`, `core/src/sdjwt/verify.ts`, `ResultPanel` | §8.2.4, §8.2.5 | TC-05 to TC-16, TP-04 to TP-16, TP-19, TP-23 to TP-25, TP-31, TP-32, TP-38, TP-46, TE-04 |
 | F-12 | §9.12 | `issuer/src/server/status-lists.ts`, `core/src/status/*` | §8.1.2, §8.1.6 | TC-17, TC-18, TC-23, TC-24, TI-07, TP-07, TE-05 |
 | F-13 | §9.13 | `platform/src/lib/wallet/links.ts`, `VerifierBadge` | §8.2.2 | TE-07 |
 | F-14 | §9.14 | `platform/src/lib/wallet/receipts.ts`, `inbox.ts`, `app/wallet/activity` | — | TE-12, TE-21 |
 | F-15 | §9.15 | `app/verify/history`, `HistoryTable` | §8.2.4 | TP-33 |
 | F-16 | §9.16 | `issuer/src/server/docs.ts`, `pdf.ts`, `issuer/src/app/d/[docId]`, `app/wallet/paper`, `Scanner` | §8.1.5 | TI-11, TI-12, TI-14, TE-09, TE-19 |
-| F-17 | §9.17 | `ResultPanel` | §8.2.4 | TE-03 |
+| F-17 | §9.17 | `ResultPanel` | §8.2.4 | TE-03, TE-24 |
 | F-18 | §9.18 | `app/manifest.ts`, `public/sw.js`, `InstallGuide` | — | TE-11 |
 | F-19 | §9.19 | `issuer/src/server/keys.ts`, `issuer/src/app/keys` | §8.1.3 | TI-10, TP-10, C-05 to C-08, C-14 |
 | F-20 | §9.20 | `*/src/db/seed.ts`, `*/src/server/demo.ts` | §8.1.7, §8.2.3 | TI-15, TP-29 |
@@ -2546,195 +3375,194 @@ Claude Code MUST keep this table current, adding a **Status** column (`not start
 | F-23 | §9.23 | `core/src/vct.ts`, `core/src/policy/seeds.ts`, `issuer/src/server/kinds.ts`, `members.ts`, seeds | §8.1.2, §8.2.2, §8.2.3 | TC-03, TC-26, TC-27, TI-17, TI-18, TP-35, TP-36 |
 | F-24 | §9.24 | `issuer/src/server/inbox.ts`, `offers.ts`, `platform/src/lib/wallet/inbox.ts`, `app/wallet/activity`, issuer `app/issue` | §8.1.4, §8.1.8 | TI-19 to TI-22, TE-18 |
 | F-25 | §9.25 | `platform/src/server/api-keys.ts`, `app/verify/api-keys`, `apps/partner/*` | §8.2.4 | TP-34, TE-20 |
-| Security S-01 to S-21 | §11.1 | as listed per item | — | `docs/SECURITY-CHECKS.md` maps each S-ID to its tests |
+| F-26 | §9.26, §5.14.2 | `attest/src/aadhaar/*`, `issuer/src/server/attest.ts`, `app/wallet/document` | §8.1.9 | TA-01 to TA-08, TA-17, TA-19, TI-24 to TI-27, TI-29, TP-39, TE-24, TE-25 |
+| F-27 | §9.27, §5.14.3 | `attest/src/marksheet/*`, `issuer/src/server/attest.ts` | §8.1.9 | TA-09 to TA-16, TA-20, TI-26, TE-26 |
+| F-28 | §9.28, §5.15 | `core/src/receipt.ts`, `platform/src/server/receipts.ts`, `apps/partner/src/lib/proofpass.ts` | §8.2.4, §8.2.5, §8.2.7 | TC-31, TP-42, TP-44, TE-20 |
+| F-29 | §9.29 | `apps/extension/*`, `platform/src/server/extension.ts`, `core/src/ext/sites.ts` | §8.2.6 | TX-01 to TX-12, TP-40 to TP-43, TP-45, TE-22, TE-23 |
+| F-30 | §9.27.1, §9.29.6 | `apps/extension/src/adapters/sula.ts`, `attest/src/signed-qr.ts` | §8.1.9 | TA-18, TE-27 |
+
+**Security requirements** (copy to `docs/SECURITY-CHECKS.md`):
+
+| ID | Tests | ID | Tests |
+|---|---|---|---|
+| S-01 | TC-10 to TC-12, TC-21, TC-31 | S-18 | TE-16 |
+| S-02 | TP-12, TP-13 | S-19 | TI-16, TP-27 |
+| S-03 | TP-08 to TP-10 | S-20 | TI-15, TI-23, TP-28, TP-29, TP-37 |
+| S-04 | TC-13, TC-15 | S-21 | TP-30 |
+| S-05 | TP-05, TP-06, TP-14, TP-24, TP-25 | S-22 | TP-34 |
+| S-06 | TC-24, TP-07, TP-23 | S-23 | TI-19, TI-20 (T2) |
+| S-07 | TP-03, TE-08 | S-24 | TE-19 (T2), TE-24 |
+| S-08 | TI-18, TP-20, TP-26 | S-25 | TI-24, TI-25, TA-19 |
+| S-09 | TP-21, TI-25, logger unit test | S-26 | TA-02, TA-03, TA-10, TE-25 |
+| S-10 | TI-04, TI-12 (T2) | S-27 | TA-10, TA-12, TA-16 |
+| S-11 | TE-01, TE-13, TE-14 | S-28 | TA-08, TP-39, TE-24 |
+| S-12 | TE-11 (T2) | S-29 | TP-38 |
+| S-13 | TI-13, TP-40, origin-check unit test | S-30 | TI-26 |
+| S-14 | TP-19, TP-30, TI-26 | S-31 | TX-01, TX-02, TX-10 |
+| S-15 | TE-07 | S-32 | TX-03 to TX-07, TX-12, TP-41 |
+| S-16 | Phase 8 secret scan, `env.ts` unit test | S-33 | TE-22 (asserts the consent and badge texts) |
+| S-17 | `env.ts` unit test | S-34 | TP-44, TE-20 |
+
+A test marked (T2) covers a feature below the cut line; until that feature is built its requirement is met by the feature being absent.
 
 ---
 
 # 13. Build plan for Claude Code
 
-Each phase lists owner, goals, files, environment variables and exit checks. A phase is complete only when every exit check passes. Commit after each phase with message `phase-N: <summary>` and update `docs/TRACEABILITY.md`.
+Each phase lists owner, files, environment variables and exit checks. A phase is complete only when every exit check passes. Commit after each phase with message `phase-N: <summary>` and update `docs/TRACEABILITY.md`.
 
-## 13.1 Team split and integration gates
+## 13.1 Status at baseline `ab35bf4`, owners and gates
 
-| Owner | Phases | Folders owned (nobody else edits them without telling the owner) |
+| Phase | Content | Status |
 |---|---|---|
-| **Dev A** (frontend lead) | 2, 3 (issuer side), 4, 6, 7a UI | `packages/contracts`, `packages/chain`, `apps/issuer`, `apps/partner` (v4.2), and in `apps/platform`: `src/app` (pages only, not `src/app/api`), `src/components`, `src/lib` |
-| **Dev B** (backend lead) | 0, 0b, schemas (+ v4.2 delta), 1, 3 (platform side), 5, 7a backend | root config (including `scripts/db-init-issuers.sql`, `docker-compose.yml`, `.env*.example`), `packages/core`, and in `apps/platform`: `src/server`, `src/db`, `src/app/api`, `src/proxy.ts`, `src/env.ts` |
-| Both | 8, 9 | — |
+| 0, 0b | Monorepo, Docker PostgreSQL with `proofpass`, `proofpass_corp`, `proofpass_club` | **Built.** Delta: V-01, V-02 |
+| 1 | `packages/core` | **Built, tests green.** Delta: V-03 to V-06 (additive) |
+| 2 | `IssuerRegistry.sol`, `packages/chain` | **Built, C-01 to C-16 pass.** No code change. Check V-07 only |
+| 3 | Databases, auth, shared server code | To build |
+| 4 | Issuer backend | To build |
+| 5 | Platform backend | To build |
+| 6 | Frontends | About 90% built on mocks. Integration and new screens to build |
+| 7–9 | Addons, full verification, deploy | To build |
 
-Git: private GitHub repo created by Dev B; branch protection on `main` (pull request + 1 approval); branches `dev-frontend` (Dev A) and `dev-backend` (Dev B); merges into `main` at 14:00 and 21:00 IST daily after `pnpm typecheck && pnpm lint && pnpm test` pass.
+**Rule for built code:** the 156 tests that pass at `ab35bf4` must pass after every delta task. V-04 changes the expected number of policies in TC-19 and TC-27. If another test compares against a complete list (issuer kinds, types, error or outcome codes), the new values may be added to its expected list. No assertion may be removed or loosened.
 
-| Gate | When | Condition | Unblocks |
+| Owner | Work | Folders owned |
+|---|---|---|
+| **Dev A** (frontend lead) | Phase 3 and 4 issuer side, 6, bridge routes, extension, partner | `packages/contracts`, `packages/chain`, `apps/issuer`, `apps/partner`, `apps/extension`, and in `apps/platform`: `src/app` (pages only, not `src/app/api`), `src/components`, `src/lib` |
+| **Dev B** (backend lead) | Core delta, Phase 3 and 5 platform side, `packages/attest`, extension endpoints, receipts | root config, `packages/core`, `packages/attest`, and in `apps/platform`: `src/server`, `src/db`, `src/app/api`, `src/proxy.ts`, `src/env.ts` |
+
+Git: branch protection on `main` (pull request + 1 approval); branches `dev-frontend` and `dev-backend`; merge after `pnpm typecheck && pnpm lint && pnpm test` pass.
+
+| Gate | When (IST) | Condition | Unblocks |
 |---|---|---|---|
-| IG-1 | 20 Dec, ~2 h after start | Phase 0 pushed and tagged `phase-0-done`; fresh clone installs and passes exit checks | Dev A moves scratch work into the repo |
-| IG-2 | 20 Dec evening | `packages/core/src/vct.ts` and `src/api/*` (all Zod schemas of §8, `errors.ts`, `outcome.ts`) merged, tagged `schemas-done` | Frontend mock mode on real types; backend route handlers |
-| IG-2b (v4.2) | 22 Dec 12:00 | v4.2 schema delta (§13.3 B-1) merged, tagged `schemas-v42` | Issuer and platform backends on v4.2 types; frontend mocks for inbox, kinds and API keys |
-| IG-3 | 21 Dec evening | Phase 1 merged (gate decided, core tests green) | Issuer backend (Phase 4), platform verification (Phase 5) |
-| IG-4 | 23 Dec 14:00 | Phases 4 and 5 merged; `scripts/smoke.ts --local` prints VERIFIED and REQUEST_ALREADY_USED | Frontend switches mocks off |
-| IG-5 | 24 Dec 12:00 | MCD E2E tests TE-02 to TE-05 pass | Phase 7a P1 features in the order of §13.2 |
+| IG-2c | 22 Dec 21:00 | Core delta merged, tag `schemas-v50` | Both backends, `packages/attest`, mocks for new screens |
+| IG-4 | 23 Dec 18:00 | Phases 4 and 5 merged; `scripts/smoke.ts --local` prints `VERIFIED` and `REQUEST_ALREADY_USED` | Mocks off |
+| IG-5 | 23 Dec 23:00 | **M1:** TE-02 to TE-05 pass | M2 |
+| IG-6 | 24 Dec 14:00 | **M2:** TE-20, TE-22, TE-23 pass; manual run on the live site | M3 |
+| IG-7 | 24 Dec 19:00 | **M3:** TE-24, TE-25 pass | M4 |
+| IG-8 | 24 Dec 23:00 | **M4:** TE-26 passes. **Feature cut line**, whatever the state | Phase 8 |
 
-If IG-1 is not met within 2 hours, Dev A performs Phase 0 and Dev B writes the schemas.
-
-## 13.2 Schedule (revised for v4.2 on 21 Dec)
+## 13.2 Schedule and cut rules
 
 | Date | Dev A | Dev B |
 |---|---|---|
-| 20–21 Dec (done or in progress) | Scratch frontend (Stage 0); Phase 2 contract | Phase 0, schemas, Phase 1 |
-| 21 Dec evening | Read v4.2; Phase 2 finish (deploy, verify) | Read v4.2; B-1 schema delta started |
-| 22 Dec | Phase 3 issuer side with `members`, kinds, age facts; Phase 4 issuer backend (incl. A-2 DIRECT/inbox if time) | B-1 → IG-2b by 12:00; Phase 0b; Phase 3 platform side; Phase 5 (incl. B-2 policies `vcts`, B-3 kind) |
-| 23 Dec | Finish Phase 4; Phase 6 integration after IG-4; second issuer deployment (Corp) locally | Finish Phase 5 → IG-4 by 14:00; B-4 API keys; integration tests |
-| 24 Dec | IG-5 by 12:00; then P1 in this order: **(1)** F-23 Corp + Club deployments and age policies, **(2)** F-25 partner site, **(3)** F-16 paper + photo upload, **(4)** F-22 anchoring, **(5)** F-24 direct issuance + Inbox offers, **(6)** F-14 Inbox requests + History, **(7)** F-17, F-07. **Cut line 20:00 IST**: unfinished P1 items are hidden from the UI and listed in `docs/KNOWN-LIMITATIONS.md`. | Phase 7a backend for the same order (anchoring, API keys, DIRECT endpoints); Phase 8 |
-| 25 Dec | Phase 9 with Dev B; code freeze 18:00 IST | Phase 9 |
+| 22 Dec evening | Phase 3 issuer side (schema, auth, seed) | V-01 to V-06 → IG-2c by 21:00; Phase 3 platform side |
+| 23 Dec | Phase 4 by 16:00; Phase 6 integration → IG-5 | Phase 5 by 18:00 → IG-4; fixes for IG-5; start `packages/attest` (Aadhaar) |
+| 24 Dec | Extension and partner → IG-6 by 14:00; bridge routes and `/wallet/document` → IG-7 by 19:00; marksheet tab → IG-8 | Extension endpoints and receipts by 11:00; finish `packages/attest` Aadhaar by 14:00, PDF by 20:00; Phase 7 hardening |
+| 25 Dec | 09:00 Phase 8; 12:00 Phase 9 deploy; 14:00 two full Google Meet rehearsals; 18:00 freeze | Same |
 
-Phase 7b (P2) starts only if Phase 8 has fully passed; otherwise P2 features are listed as not built in `docs/KNOWN-LIMITATIONS.md`.
+**Cut rules**
+1. If a gate is missed by more than 3 hours, stop the next tier and finish the current one. A working M1 + M2 beats a half-working M4.
+2. A tier that misses the cut line is hidden from the UI and listed in `docs/KNOWN-LIMITATIONS.md`.
+3. M5 starts only if IG-8 is met before 20:00 on 24 December. T2 work starts only after M5 is done or skipped and Phase 8 passes.
+4. If M3 is cut, the extension demo still works: `ageOver21` comes from the college credential (D-20).
 
-## 13.3 v4.2 delta task list
+## 13.3 Delta task list from commit `ab35bf4`
 
-Dev B:
-- **B-1 Schema delta (→ IG-2b):** `vct.ts` (§5.2: three new types, claims, labels, `ISSUER_KINDS`, `VCTS_BY_KIND`, age claims on enrolment); `api/issuer.ts` (members instead of students, `channel` incl. `DIRECT`, inbox endpoints §8.1.8, `x-mailbox-secret`, `anchorTx`, `LEFT_ORGANISATION`); `api/platform.ts` (`kind` on issuers, `vcts` on policies and requests, API-key endpoints); `errors.ts` (new codes §8.3); `policy/seeds.ts` (nine policies, §9.8). Update `api.schemas.test.ts` and TC-03; add TC-26, TC-27.
-- **B-0b (Phase 0b, ≤ 1 h):** `scripts/db-init-issuers.sql` (§7), mount it in `docker-compose.yml` as `02-issuers.sql`, `.env.corp.example`, `.env.club.example`, `apps/partner` skeleton created with the framework generator and trimmed to §3, `pnpm-workspace.yaml` already covers `apps/*`.
-- **B-2 Policies with `vcts`** in DB, `server/policies.ts`, request creation, verification step 11 (§5.6), wallet-facing request JSON.
-- **B-3 Issuer kind** on `platform.issuers`, admin register and resolve; `ISSUER_ORIGINS` in `env.ts` and the CSP builder (§4.3).
-- **B-4 API keys** (`server/api-keys.ts`, Bearer auth, endpoints, audit, rate limit; §8.2.4); seed Demo Cinema verifier and key (§9.20).
+Do one task per Claude Code session, with its tests. "Adds" means no existing behaviour changes.
 
-Dev A:
-- **A-1 Issuer `members` and kinds** (§7.1, §9.23): schema, `kinds.ts`, `members.ts` (claims, age facts), seed per kind, `/members` endpoint, offer lifetimes (D-22).
-- **A-2 Direct issuance** (§9.24, §8.1.4, §8.1.8): `wallet_links`, inbox endpoints, DIRECT authorisation; issuer `/issue` result screens (§9.3).
-- **A-3 Wallet:** vault v2, `inbox.ts`, Activity Inbox/History, scanner photo mode, "Prove it with" chooser, wording changes.
-- **A-4 Partner app** (§9.25) and `/verify/api-keys` page.
-- **A-5 Deployments** of Corp, Club and partner (§15).
+**Dev B — before IG-2c**
 
-## Phase 0 — Repository bootstrap (Dev B, 20 Dec, ≤ 2 h)
+| Task | Files | Change | Done when |
+|---|---|---|---|
+| **V-01** Workspace | `package.json`, `.env.example`, `.env.bridge.example`, `.gitignore` | Create `packages/attest` and `apps/extension` skeletons; add dependencies of §2.4.2 marked (v5.0) at versions at least 14 days old; record in `docs/VERSIONS.md` | `pnpm install --frozen-lockfile`, 156 tests green |
+| **V-02** Database | `scripts/db-init-issuers.sql` | Add database `proofpass_bridge` with schema `issuer`, same roles and grants. Existing containers: run the new part by hand or `docker compose down -v` | `psql -d proofpass_bridge -c "\dn"` lists `issuer` |
+| **V-03** Types | `core/src/vct.ts` | Adds `AADHAAR_QR`, `MARKSHEET`, `BRIDGE`, claim schemas and labels, `optionalClaims`, `isVctAllowedForKind()` | TC-28 |
+| **V-04** Policies | `core/src/policy/seeds.ts` | Adds `age-over-18` v2, `age-over-21` v2, `class12-pass` v1, `graduation-check` v1. The nine existing rows and hashes stay byte-identical | TC-19, TC-27 updated to 13 rows (existing tests, expected count only); TC-29 |
+| **V-05** SD-JWT | `core/src/sdjwt/issue.ts`, `parse.ts`, `verify.ts`, `outcome.ts` | Adds optional input `evidence` → payload member `pp_evidence`; accepts a missing **optional** claim; adds two outcome codes; adds `issuerKind` and `acceptTestEvidence` to `deps`, both optional so existing calls behave as before | All vectors unchanged; TC-28, TC-30 |
+| **V-06** API and receipt | `core/src/api/bridge.ts`, `extension.ts`, `platform.ts`, `errors.ts`, `core/src/receipt.ts`, `core/src/ext/sites.ts` | New schemas of §8.1.9, §8.2.6, §8.2.7, `returnUrl`/`state`, `returnTo`, receipt sign and verify. New fields on existing schemas use `.default(null)` or `.optional()`, so the existing examples and mocks still parse | TC-31; tag `schemas-v50` |
 
-**Files**: root `package.json`, `pnpm-workspace.yaml` (`packages/*`, `apps/*`), `tsconfig.base.json` (`strict: true`, `noUncheckedIndexedAccess: true`, `target: ES2022`, `module: ESNext`, `moduleResolution: Bundler`), `eslint.config.mjs`, `.prettierrc.json`, `.gitignore` (node_modules, .next, .env*, !.env.example, artifacts, cache, coverage), `.env.example` (all variables of §14, empty values), `docker-compose.yml`, `scripts/db-init.sql`, `CLAUDE.md` (Appendix A), `docs/SPEC.md` (this file), `docs/VERSIONS.md`, `docs/DEVIATIONS.md`, `docs/TRACEABILITY.md` (§12.3 with Status column), the two Next.js apps created with the framework's own app generator (TypeScript, App Router, `src/` directory, Tailwind) and then trimmed to §3, empty package skeletons with `.gitkeep` in every empty folder.
+**Either developer**
 
-`docker-compose.yml`:
+| Task | Change |
+|---|---|
+| **V-07** Contract check | Confirm `packages/contracts/deployments.json` has a verified Base Sepolia address. If not, deploy and verify now (§6.4). Fund the bridge controller wallet, or reuse the shared testnet controller key |
 
-```yaml
-services:
-  db:
-    image: postgres:16-alpine
-    environment:
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
-      POSTGRES_DB: proofpass
-    ports: ["5432:5432"]
-    volumes: ["./scripts/db-init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro"]
-```
+**Dev A — issuer side**
 
-`scripts/db-init.sql`: create extension `pgcrypto`; create roles `pp_migrator` (password `pp_migrator_dev`), `pp_issuer` (`pp_issuer_dev`), `pp_platform` (`pp_platform_dev`), all `LOGIN`; create schemas `issuer` and `platform` owned by `pp_migrator`; `GRANT USAGE ON SCHEMA issuer TO pp_issuer`; `GRANT USAGE ON SCHEMA platform TO pp_platform`; `ALTER DEFAULT PRIVILEGES FOR ROLE pp_migrator IN SCHEMA issuer GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO pp_issuer` and the same for `platform`/`pp_platform`; `REVOKE ALL ON SCHEMA public FROM PUBLIC`. The audit-log `REVOKE UPDATE, DELETE` statements run in the migrations that create those tables.
+| Task | Files | Change |
+|---|---|---|
+| **V-08** Issuer schema | `issuer/src/db/schema.ts` | Phase 3 tables of §7.1 **including** `attested_credentials` and the corrected `audit_log` list |
+| **V-09** Kind `BRIDGE` | `issuer/src/server/kinds.ts`, `env.ts` | `BRIDGE` allows no offers (`/offers`, `/members` → 404) and enables `/attest/*`; other kinds → 404 on `/attest/*` |
+| **V-10** Bridge routes | `issuer/src/server/attest.ts`, `attest-nonce.ts`, `app/api/v1/attest/*`, `app/api/v1/attestations/*` | §8.1.9, §9.26, §9.27 |
+| **V-11** Wallet documents | `platform/src/app/wallet/document/page.tsx`, `components/wallet/VerdictCard.tsx`, `DocumentConsent.tsx`, `lib/wallet/documents.ts`, `public/demo/*` | §9.26 screens; vault `source` adds `"DOCUMENT_BRIDGE"` (no vault version change) |
+| **V-12** Consent and return | `components/wallet/ExtensionBadge.tsx`, `ConsentScreen.tsx`, `lib/wallet/present.ts`, `app/wallet/ext-done/page.tsx` | Channel-aware header; follow `returnTo` (§9.28 rule 3) |
+| **V-13** Extension | `apps/extension/*` | §9.29 |
+| **V-14** Partner | `apps/partner/*` | Reduce to one page; same-tab redirect by default, QR under "Use my phone instead" (§9.25) |
+| **V-15** Site check | — | From the demo laptop and network in India, open both target sites in a clean profile; confirm the gate text, the Yes control, no CAPTCHA; repeat on 25 December morning. Record in `docs/DEVIATIONS.md` |
+| **V-16** T2 flag | `platform/src/lib/features.ts`, navigation components | Hide links to T2 screens when `NEXT_PUBLIC_TIER2_ENABLED` is not `true`; routes and tests stay |
 
-Root scripts: `"typecheck": "pnpm -r typecheck"`, `"lint": "pnpm -r lint"`, `"test": "pnpm -r test"`, `"dev": "pnpm -r --parallel dev"`.
+**Dev B — platform side**
 
-**Exit checks**
-- `node -v` ≥ 22.13; `pnpm -v` major 10.
-- Version policy and compatibility check of §2.4.1 done; `docs/VERSIONS.md` lists every exact version and the pinned Token Status List draft revision.
-- From a fresh clone: `pnpm install --frozen-lockfile` succeeds.
-- `docker compose up -d && docker compose exec db psql -U postgres -d proofpass -c "\dn"` lists `issuer` and `platform` owned by `pp_migrator`.
-- `pnpm typecheck && pnpm lint` pass. Tag `phase-0-done`.
+| Task | Files | Change |
+|---|---|---|
+| **V-17** Platform schema | `platform/src/db/schema.ts` | Phase 3 tables of §7.2 with the new request columns, `verifiers.kind`, issuer kind `BRIDGE`, corrected `audit_log` list |
+| **V-18** Verification | `platform/src/server/verify-presentation.ts` | Steps 5 and 11 of §5.6; assurance and evidence; `returnTo` |
+| **V-19** Extension API | `platform/src/server/extension.ts`, `receipts.ts`, `app/api/v1/ext/*`, `.well-known/proofpass-receipt-jwks.json` | §8.2.6, §8.2.7 |
+| **V-20** Attestation | `packages/attest/*` | §5.14, fixtures, certificates with fingerprints |
+| **V-21** Housekeeping | both apps `api/v1/internal/housekeeping`, `vercel.json` | `GET`, daily, read-path expiry (§7.3) |
+| **V-22** Seeds | `platform/src/db/seed.ts` | 13 policies; system verifier "ProofPass Extension"; bridge issuer row through `register-demo-issuer.ts --kind BRIDGE` |
 
-**Phase 0b (v4.2, Dev B, 22 Dec, ≤ 1 h):** task B-0b of §13.3. Exit: `docker compose down -v && docker compose up -d` creates `proofpass`, `proofpass_corp`, `proofpass_club`; `psql -d proofpass_corp -c "\dn"` lists `issuer` owned by `pp_migrator`; `pnpm --filter @proofpass/partner build` passes.
+## Phase 3 — Databases, auth, shared server utilities (Dev A issuer side, Dev B platform side)
 
-## Schemas (Dev B, 20 Dec, ≤ 3 h) → IG-2
-
-**Files**: `packages/core/src/vct.ts` (§5.2, including `SD_JWT_VC_TYP`), `packages/core/src/api/issuer.ts`, `platform.ts` (one request and one response schema per endpoint in §8, exported with `z.infer` types), `errors.ts` (§8.3), `outcome.ts` (§8.3 codes + messages table as data).
-
-**Exit checks**: `pnpm --filter @proofpass/core typecheck`; a test `api.schemas.test.ts` parses one valid example per schema (taken from §8) and rejects one invalid example per schema. Tag `schemas-done`. The v4.2 delta (B-1) has the same exit checks and is tagged `schemas-v42`.
-
-## Phase 1 — Core package (Dev B, 20–21 Dec)
-
-**Order**: gate tests G-01 to G-08 (decide library or own implementation, record in DEVIATIONS) → encoding → hash → keys → sdjwt (disclosure, issue, parse, present, verify with injected deps) → S-PIN (§5.7.0) → status → policy → proof → chain/ids → vectors → interop (own-implementation path only).
-
-**Files**: everything under `packages/core/src` and `packages/core/test` (§3), `scripts/gen-vectors.ts`, `docs/CREDENTIAL-PROFILE.md` (§5.2–5.3 with one decoded example).
+**Files**: each app's `src/env.ts`, `db/schema.ts` (DDL of §7), `drizzle.config.ts` (uses `DATABASE_URL_MIGRATOR`), migrations, `db/seed.ts` (§9.20), `server/http.ts`, `server/log.ts`, `server/auth.ts`, `server/audit.ts`, `server/rate-limit.ts`, `server/csp.ts`, `proxy.ts` (report-only CSP), auth routes; platform `server/safe-fetch.ts`; `packages/core/src/api/common-passwords.ts`. Tasks V-08, V-17.
 
 **Exit checks**
-- `pnpm --filter @proofpass/core test` → TC-01 to TC-27 pass.
-- `pnpm --filter @proofpass/core build` produces ESM with types.
-- `docs/DEVIATIONS.md` records the gate decision and the S-PIN result.
-
-## Phase 2 — Smart contract (Dev A, 21 Dec)
-
-**Files**: `packages/contracts/*` (§6), `packages/chain/*`.
-
-**Env**: `DEPLOYER_PRIVATE_KEY`, `PLATFORM_ADMIN_ADDRESS`, `RPC_URL_PRIMARY`, `RPC_URL_SECONDARY`, `ETHERSCAN_API_KEY`.
-
-**Exit checks**
-- `pnpm --filter @proofpass/contracts test` → C-01 to C-16 pass.
-- `pnpm --filter @proofpass/contracts deploy:baseSepolia` succeeds; `deployments.json` written.
-- `pnpm --filter @proofpass/contracts verify:baseSepolia` succeeds; `verifiedUrl` shows the source.
-- `pnpm --filter @proofpass/contracts export-abi` updates `packages/core/src/chain/abi.ts`; `pnpm typecheck` passes.
-- `pnpm --filter @proofpass/chain exec tsx scripts/read-check.ts` prints `exists: false` for the zero issuer ID read through `getIssuer` (a view call, which does not revert).
-
-## Phase 3 — Databases, auth, shared server utilities (Dev A issuer side, Dev B platform side, 22 Dec)
-
-**Files**: each app's `src/env.ts`, `db/schema.ts` (v4.2 DDL of §7), `drizzle.config.ts` (uses `DATABASE_URL_MIGRATOR`), migrations, `db/seed.ts` (v4.2 seeds of §9.20, per `ISSUER_KIND`), `server/http.ts`, `server/log.ts`, `server/auth.ts`, `server/audit.ts`, `server/rate-limit.ts`, `server/csp.ts`, `proxy.ts` (report-only CSP), auth routes; platform `server/safe-fetch.ts`; `packages/core/src/api/common-passwords.ts`.
-
-**Env**: `DATABASE_URL_MIGRATOR`, `DATABASE_URL_ISSUER`, `DATABASE_URL_PLATFORM`, `RATE_LIMIT_SECRET`, seed passwords, `SESSION_COOKIE_SECURE`.
-
-**Exit checks**
-- `db:migrate` and `db:seed` for each app succeed twice in a row (idempotent); for the issuer also against `proofpass_corp` with `.env.corp` and `proofpass_club` with `.env.club`.
-- TI-01, TI-16, TP-13, TP-26, TP-27, TP-30 and the logger redaction unit test pass.
+- `db:migrate` and `db:seed` succeed twice in a row for `proofpass` (both schemas) and `proofpass_bridge`. Corp and Club databases are checked only when T2 starts.
+- TI-01, TI-16, TI-23, TP-13, TP-26, TP-27, TP-30, TP-37 and the logger redaction test pass.
 - The Vercel client-IP header check of §4.5 is recorded in `docs/DEVIATIONS.md`.
 
-## Phase 4 — Issuer backend (Dev A, 22–23 Dec)
+## Phase 4 — Issuer backend (Dev A)
 
-**Files**: issuer `server/keys.ts`, `kinds.ts`, `members.ts`, `offers.ts`, `issue.ts`, `inbox.ts`, `status-lists.ts`, `docs.ts`, `pdf.ts`, `demo.ts`, `scripts/generate-key.ts`, all issuer routes in §8.1, `.well-known` and `status` routes, housekeeping.
-
-**Env**: `ISSUER_ORIGIN`, `PLATFORM_ORIGIN`, `ISSUER_KIND`, `ISSUER_DISPLAY_NAME`, `ISSUER_KEY_ENCRYPTION_KEY`, `ISSUER_CONTROLLER_PRIVATE_KEY`, `REGISTRY_ADDRESS`, `CHAIN_ID`, `RPC_URL_*`, `STATUS_ANCHOR_REQUIRED=false`, `CRON_SECRET`, `DEMO_MODE`.
+**Files**: issuer `server/keys.ts`, `kinds.ts`, `members.ts`, `offers.ts`, `issue.ts`, `status-lists.ts`, `demo.ts`, `scripts/generate-key.ts`, the M1 routes of §8.1, `.well-known` and `status` routes, housekeeping. T2 files (`inbox.ts`, `docs.ts`, `pdf.ts`) are not started here. Tasks V-09, V-21.
 
 **Exit checks**
-- `pnpm --filter @proofpass/issuer key:generate` prints kid and bytes32.
-- `curl -s localhost:3001/.well-known/jwt-vc-issuer | jq .jwks.keys[0].kid` equals that kid.
-- `curl -sI localhost:3001/status/<id>` → `content-type: application/statuslist+jwt`.
-- TI-02 to TI-07, TI-09, TI-13, TI-15, TI-17, TI-18, TI-21 pass (TI-08, TI-11, TI-12, TI-14, TI-19, TI-20, TI-22 belong to P1 features and run in Phase 7a).
+- `pnpm --filter @proofpass/issuer key:generate` prints kid and bytes32; `curl -s localhost:3001/.well-known/jwt-vc-issuer` lists that kid; `curl -sI localhost:3001/status/<id>` → `content-type: application/statuslist+jwt`.
+- TI-02 to TI-07, TI-09, TI-13, TI-15, TI-18, TI-21, TI-28 pass.
 
-## Phase 5 — Platform backend (Dev B, 22–23 Dec) → IG-4
+## Phase 5 — Platform backend (Dev B) → IG-4
 
-**Files**: platform `server/issuers.ts`, `verifiers.ts`, `policies.ts`, `requests.ts`, `verify-presentation.ts`, `api-keys.ts`, `demo.ts`, all routes in §8.2, `packages/chain` wiring, `scripts/register-demo-issuer.ts`, `scripts/mark-key-compromised.ts`, `scripts/set-issuer-controller.ts`, root `scripts/smoke.ts`.
-
-**Env**: `PLATFORM_ORIGIN`, `ISSUER_ORIGINS`, `PLATFORM_ADMIN_PRIVATE_KEY`, `REGISTRY_ADDRESS`, `CHAIN_ID`, `RPC_URL_*`, `CHAIN_CACHE_SECONDS=30`, `STATUS_CACHE_SECONDS=0`, `ALLOW_INSECURE_LOCALHOST=true` (dev only).
+**Files**: platform `server/issuers.ts`, `verifiers.ts`, `policies.ts`, `requests.ts`, `verify-presentation.ts`, `api-keys.ts`, `demo.ts`, the M1 and M2 routes of §8.2, `packages/chain` wiring, `scripts/register-demo-issuer.ts`, `mark-key-compromised.ts`, `set-issuer-controller.ts`, root `scripts/smoke.ts`. Tasks V-18, V-21, V-22.
 
 **Exit checks**
-- `pnpm --filter @proofpass/platform exec tsx scripts/register-demo-issuer.ts` registers the local issuer and prints the tx.
-- TP-01 to TP-21, TP-23 to TP-32, TP-35 and TP-36 pass (TP-02 may be deferred with F-07; TP-22 and TP-34 belong to Phase 7a; TP-33 to Phase 7b).
-- `pnpm exec tsx scripts/smoke.ts --local` performs issue → present → verify over HTTP only and prints `VERIFIED`, then replays and prints `REQUEST_ALREADY_USED`.
+- `register-demo-issuer.ts` registers the local college and prints the tx.
+- TP-01, TP-03 to TP-12, TP-14 to TP-21, TP-23 to TP-25, TP-28, TP-29, TP-31, TP-32, TP-34 to TP-36, TP-38, TP-39, TP-46 pass.
+- `pnpm exec tsx scripts/smoke.ts --local` prints `VERIFIED`, then `REQUEST_ALREADY_USED`.
 
-## Phase 6 — Frontends (Dev A: mock mode from IG-2; integration after IG-4)
+## Phase 6 — Frontend integration (Dev A) → IG-5 (M1)
 
-**Order**: shared UI → wallet setup/unlock/home → offer receive (with first-time flow) → scan + links → consent + presentation → verifier new request + request page + result → admin pages → college dashboard, issue, credential detail → activity.
+Existing screens switch from mocks to the real API, in this order: wallet setup and unlock → offer receive → scan and links → consent and presentation → verifier request and result → admin → issuer dashboard, issue, credential detail → History. Tasks V-12 (badge part), V-16.
 
-**Files**: all `app/**/page.tsx` and components in §3, `lib/wallet/*`, `lib/api-client.ts`, `lib/mocks/*`.
+**Exit checks**: TE-01 to TE-08, TE-12 to TE-15 and TE-17 pass with mocks off. Lighthouse accessibility ≥ 90 for `/wallet`, `/wallet/r/[id]`, `/verify/requests/[id]`.
 
-**Exit checks**
-- `NEXT_PUBLIC_API_MOCK=true pnpm dev`: every route renders without console errors.
-- With mocks off against local backends: TE-01 to TE-08, TE-12 to TE-15 and TE-17 pass. TE-02 to TE-05 together are the MCD → IG-5.
-- Lighthouse accessibility score ≥ 90 for `/wallet`, `/wallet/r/[id]`, `/verify/requests/[id]` (`pnpm --filter @proofpass/platform lh`).
+## Phase 7a — M2: receipts, extension, partner fallback → IG-6
 
-## Phase 7a — P1 features and hardening (both, 24 Dec)
+Tasks V-19, V-12, V-13, V-14, V-15. **Exit checks**: TC-31, TP-40 to TP-45, TX-01 to TX-12, TE-20, TE-22, TE-23 pass; three manual runs in a row on the live site: clears for over 21, denied for 19, cancelled when the wallet tab is closed.
 
-**Scope**, in the order of §13.2: F-23 (Corp and Club issuers, age policies), F-25 (API keys, partner site), F-16 (paper + photo upload), F-22 (anchoring), F-24 (direct issuance + Inbox offers), F-14 (Inbox requests + History), F-17 assurance label, F-07 verifier signup if time remains, enforcing CSP (D-15).
+## Phase 7b — M3: Aadhaar → IG-7
 
-**Exit checks**
-- For each P1 feature built: its tests in §12.3 pass (TE-12, TE-18 to TE-21, TE-09, TI-08, TI-11, TI-12, TI-14, TI-19, TI-20, TI-22, TP-22, TP-34). TE-16 passes. TP-02 passes if F-07 was built.
-- Real-device check over HTTPS on one Android phone (Chrome) and one iPhone (Safari): scan a QR from a laptop screen, approve a request, see the receipt; upload a photo of a printed certificate. Record results in `docs/TRACEABILITY.md`.
+Tasks V-20 (Aadhaar part), V-10, V-11. **Exit checks**: TA-01 to TA-04, TA-06 to TA-08, TA-17, TA-19, TI-24 to TI-27, TI-29, TE-24, TE-25 pass. The bridge is registered on Base Sepolia. TA-05 is done privately or recorded as not done.
 
-## Phase 7b — P2 stretch (only after Phase 8 passes)
+## Phase 7c — M4: marksheet PDF → IG-8
 
-**Scope, in this order**: F-15 verifier history, F-21 semester result, F-18 PWA, F-19 key rotation. Each feature is merged only with its tests from §12.3 passing (TP-33, TE-10, TE-11, TI-10, TP-10).
+Task V-20 (PDF part), marksheet tab of V-11. **Exit checks**: TA-09 to TA-12, TA-14 to TA-16, TA-20, TE-26 pass. TA-13 decides whether a real board is enabled. After this gate: enforcing CSP (D-15, TE-16).
 
-## Phase 8 — Full verification (both, 24 Dec)
+## Phase 7d — M5, then T2 (only by the cut rules)
 
-- `pnpm typecheck && pnpm lint && pnpm test`.
-- `pnpm --filter @proofpass/issuer test:int && pnpm --filter @proofpass/platform test:int`.
-- `pnpm --filter @proofpass/platform e2e` (Chromium + WebKit).
-- `pnpm audit --prod` shows no high or critical advisories without a recorded justification in `docs/DEVIATIONS.md`.
-- `git grep -nE "(PRIVATE_KEY|ENCRYPTION_KEY|RATE_LIMIT_SECRET|CRON_SECRET)=\S" -- ':!*.example'` returns nothing.
-- Every S-xx in §11.1 has at least one passing test in `docs/SECURITY-CHECKS.md`; `docs/TRACEABILITY.md` shows every P0 and P1 feature `done` or explains why not.
-- `docs/THREAT-MODEL.md`, `PRIVACY.md`, `STATE-MACHINES.md`, `KNOWN-LIMITATIONS.md` exist and match §11 and §7.4.
+M5: `sula` adapter, signed QR (TA-18, TE-27). T2 order: F-22 anchoring, F-23 Corp and Club, F-24 direct issuance, F-16 paper, F-07 signup, F-15, F-21, F-18, F-19. Each is merged only with its tests in §12.3 passing, and only then is its navigation link shown.
 
-## Phase 9 — Deploy and freeze (both, 25 Dec)
+## Phase 8 — Full verification (both, 25 Dec morning)
 
-Steps in §15. **Exit checks**: `pnpm exec tsx scripts/smoke.ts --platform $PLATFORM_ORIGIN --issuer $ISSUER_ORIGIN` prints `VERIFIED`, `REQUEST_ALREADY_USED`, `CREDENTIAL_REVOKED` against production; each deployed issuer's metadata URL returns its key; the partner site completes one age check; contract verified link opens; enforcing CSP header present (`curl -sI $PLATFORM_ORIGIN/wallet | grep -i content-security-policy`); code freeze at 18:00 IST; tag `v1.0.0`.
+- `pnpm typecheck && pnpm lint && pnpm test`, both `test:int` commands, `pnpm --filter @proofpass/platform e2e`.
+- `pnpm audit --prod` shows no high or critical advisory without a recorded justification.
+- `git grep -nE "(PRIVATE_KEY|PRIVATE_JWK|ENCRYPTION_KEY|RATE_LIMIT_SECRET|CRON_SECRET|NONCE_SECRET)=\S" -- ':!*.example'` returns nothing. The only private keys in the repository are the fixture keys in `packages/attest/test/keys/`.
+- No real document, QR code or personal certificate is in the repository or its history.
+- Every S-xx in §11.1 has a passing test in `docs/SECURITY-CHECKS.md`; `docs/TRACEABILITY.md` is current.
+- `docs/THREAT-MODEL.md`, `PRIVACY.md`, `STATE-MACHINES.md`, `KNOWN-LIMITATIONS.md` match §11 and §7.4.
+
+## Phase 9 — Deploy, rehearse, freeze (both, 25 Dec)
+
+Steps in §15. **Exit checks**: `scripts/smoke.ts --platform $PLATFORM_ORIGIN --issuer $ISSUER_ORIGIN` prints `VERIFIED`, `REQUEST_ALREADY_USED`, `CREDENTIAL_REVOKED` in production; the production extension build completes one run on the live site; a 4.9 MB PDF reaches the deployed bridge without a platform 413; contract link opens; two full rehearsals of §1.3 over a real Google Meet call with a second person watching; freeze 18:00 IST; tag `v1.0.0`.
 
 ---
 
@@ -2747,9 +3575,9 @@ Validated at startup with Zod in each app's `src/env.ts`; missing or invalid →
 | `NODE_ENV` | both | `development` / `production` | |
 | `PLATFORM_ORIGIN` | both | `https://proofpass-platform.vercel.app` | no trailing slash |
 | `ISSUER_ORIGIN` | issuer (each deployment); platform (scripts and tests) | `https://proofpass-college-demo.vercel.app` | no trailing slash; the deployment's own origin |
-| `ISSUER_ORIGINS` (v4.2) | platform | `https://proofpass-college-demo.vercel.app https://proofpass-corp-demo.vercel.app https://proofpass-club-demo.vercel.app` | space-separated; CSP `connect-src` (§4.3) |
-| `ISSUER_KIND` (v4.2) | issuer | `COLLEGE` / `EMPLOYER` / `COMMUNITY` | D-19 |
-| `NEXT_PUBLIC_E2E_HOOKS` (v4.2) | platform | `false` | `true` only for E2E production builds; refused when `VERCEL_ENV` is set (§4.3 rule 7) |
+| `ISSUER_ORIGINS` | platform | `https://proofpass-college-demo.vercel.app https://proofpass-bridge.vercel.app` (T2 adds Corp and Club) | space-separated; CSP `connect-src` (§4.3) |
+| `ISSUER_KIND` | issuer | `COLLEGE` / `EMPLOYER` / `COMMUNITY` / `BRIDGE` | D-19, D-26 |
+| `NEXT_PUBLIC_E2E_HOOKS` | platform | `false` | `true` only for E2E production builds; refused when `VERCEL_ENV` is set (§4.3 rule 7) |
 | `NEXT_PUBLIC_PLATFORM_ORIGIN` | platform | same as `PLATFORM_ORIGIN` | used by wallet link rules |
 | `NEXT_PUBLIC_API_MOCK` | both | `false` | MUST be false in production |
 | `DATABASE_URL_MIGRATOR` | both (migrate and seed commands only) | `postgres://pp_migrator:...@host/proofpass?sslmode=require` | never set in the Vercel runtime environment |
@@ -2777,39 +3605,54 @@ Validated at startup with Zod in each app's `src/env.ts`; missing or invalid →
 | `SEED_ISSUER_ADMIN_PASSWORD` | issuer | 12+ chars | |
 | `SEED_PLATFORM_ADMIN_PASSWORD` | platform | 12+ chars | |
 | `SEED_VERIFIER_PASSWORD` | platform | 12+ chars | |
-| `SEED_PARTNER_DOMAIN` (v4.2) | platform | `democinema-proofpass.vercel.app` | Demo Cinema verifier domain = partner host |
-| `SEED_PARTNER_API_KEY` (v4.2) | platform (seed only) | `pp_sk_` + 43 chars | seed stores only its hash |
+| `SEED_PARTNER_DOMAIN` | platform | `democinema-proofpass.vercel.app` | Demo Cinema verifier domain = partner host |
+| `SEED_PARTNER_API_KEY` | platform (seed only) | `pp_sk_` + 43 chars | seed stores only its hash |
 | `PLATFORM_ORIGIN` | partner | as platform | |
-| `PARTNER_API_KEY` (v4.2) | partner (server only) | same value as `SEED_PARTNER_API_KEY` | never `NEXT_PUBLIC_` |
-| `PARTNER_POLICY_ID` (v4.2) | partner | `age-over-18` | |
-| `PARTNER_DOMAIN_TOKEN` (v4.2) | partner (optional) | the verifier's domain token | only if the F-07 HTTP check is shown |
+| `PARTNER_API_KEY` | partner (server only) | same value as `SEED_PARTNER_API_KEY` | never `NEXT_PUBLIC_` |
+| `PARTNER_POLICY_ID` | partner | `age-over-18` | |
+| `NEXT_PUBLIC_BRIDGE_ORIGIN` (v5.0) | platform | `https://proofpass-bridge.vercel.app` | must be one of `ISSUER_ORIGINS`; used by `/wallet/document` |
+| `NEXT_PUBLIC_DEMO_FIXTURES` (v5.0) | platform | `true` / `false` | shows "Use a test document"; requires `DEMO_MODE=true` |
+| `NEXT_PUBLIC_TIER2_ENABLED` (v5.0) | platform, issuer | `false` | D-35 |
+| `EXTENSION_ID` (v5.0) | platform | 32 letters `a`–`p` | from the manifest `key`; the only `Origin` allowed on `/ext/*` |
+| `PLATFORM_RECEIPT_PRIVATE_JWK` (v5.0) | platform | P-256 private JWK (JSON) | signs receipts; its public part is pinned in the extension build |
+| `BRIDGE_NONCE_SECRET` (v5.0) | issuer (bridge) | base64 of 32 random bytes | §9.26 |
+| `AADHAAR_TRUST_TEST_KEY` (v5.0) | issuer (bridge) | `true` / `false` | refused at startup unless `DEMO_MODE=true` |
+| `MARKSHEET_TRUST_DEMO_CA` (v5.0) | issuer (bridge) | `true` / `false` | same rule |
+| `MAX_PDF_BYTES` (v5.0) | issuer (bridge) | `5000000` | §4.3 rule 1 |
+| `VERCEL_SUPPORT_LARGE_REQUEST_BODY` (v5.0) | issuer (bridge), Vercel only | `1` | platform setting, not read by our code |
+| `PARTNER_RESULT_SECRET` (v5.0) | partner (server only) | base64 of 32 random bytes | §9.25 step 3 |
+| `EXT_PLATFORM_ORIGIN`, `EXT_RECEIPT_PUBLIC_JWK` (v5.0) | extension (build time) | origin; public JWK | written into the bundle by `build.mjs`; neither is secret |
+| `PARTNER_DOMAIN_TOKEN` | partner (optional) | the verifier's domain token | only if the F-07 HTTP check is shown |
 
 ---
 
 # 15. Deployment
 
-1. **Neon**: create project, databases `proofpass`, `proofpass_corp`, `proofpass_club`; run `scripts/db-init.sql` on `proofpass` and `scripts/db-init-issuers.sql` for the other two (roles with strong generated passwords instead of the dev ones); copy the connection strings (migrator and runtime per database) with `sslmode=require`. Only runtime strings go into Vercel.
+1. **Neon**: create project, databases `proofpass` and `proofpass_bridge` (T2: `proofpass_corp`, `proofpass_club`); run `scripts/db-init.sql` on `proofpass` and `scripts/db-init-issuers.sql` for the others (roles with strong generated passwords instead of the dev ones); copy the connection strings (migrator and runtime per database) with `sslmode=require`. Only runtime strings go into Vercel.
 2. **Contract**: Phase 2 deploy and verify on Base Sepolia (already done); fund the addresses of `ISSUER_CONTROLLER_PRIVATE_KEY` and `PLATFORM_ADMIN_PRIVATE_KEY` with ≥ 0.05 test ETH each.
 3. **Vercel project `proofpass-issuer`**: root `apps/issuer`, framework Next.js, install command `pnpm install --frozen-lockfile`, build `pnpm --filter @proofpass/issuer build`; set env vars (§14, runtime only); deploy; run `db:migrate`, `key:generate`, `db:seed` from a local machine with `DATABASE_URL_MIGRATOR` (and `DATABASE_URL_ISSUER` for `key:generate`) pointing to production.
-4. **Vercel project `proofpass-platform`**: root `apps/platform`, same settings; env vars (including `ISSUER_ORIGINS` with all three issuer origins); deploy; `db:migrate`, `db:seed`.
-4a. **Vercel projects `proofpass-corp` and `proofpass-club`** (P1): root `apps/issuer`, same build; env with `ISSUER_KIND`, `ISSUER_ORIGIN`, `ISSUER_DISPLAY_NAME`, their own `ISSUER_KEY_ENCRYPTION_KEY` and database URLs; then `db:migrate`, `key:generate`, `db:seed` against their databases; register each with `scripts/register-demo-issuer.ts --kind EMPLOYER|COMMUNITY`.
-4b. **Vercel project `proofpass-partner`** (P1): root `apps/partner`, build `pnpm --filter @proofpass/partner build`; env `PLATFORM_ORIGIN`, `PARTNER_API_KEY`, `PARTNER_POLICY_ID`; set `SEED_PARTNER_DOMAIN` on the platform to its host and re-run the platform seed.
+4. **Vercel project `proofpass-platform`**: root `apps/platform`, same settings; env vars (including `ISSUER_ORIGINS` with the college and bridge origins); deploy; `db:migrate`, `db:seed`.
+4a. **Vercel project `proofpass-bridge`** (M3): root `apps/issuer`, same build; env `ISSUER_KIND=BRIDGE`, `ISSUER_ORIGIN`, `ISSUER_DISPLAY_NAME="ProofPass Document Bridge"`, own `ISSUER_KEY_ENCRYPTION_KEY` and database URLs, `BRIDGE_NONCE_SECRET`, `DEMO_MODE=true`, both test-trust flags `true`, `MAX_PDF_BYTES`, `VERCEL_SUPPORT_LARGE_REQUEST_BODY=1`; no log drain, analytics or error tracker; then `db:migrate`, `key:generate`, `db:seed`; register with `scripts/register-demo-issuer.ts --kind BRIDGE`.
+4a-T2. **Vercel projects `proofpass-corp` and `proofpass-club`** (T2): root `apps/issuer`, same build; env with `ISSUER_KIND`, `ISSUER_ORIGIN`, `ISSUER_DISPLAY_NAME`, their own `ISSUER_KEY_ENCRYPTION_KEY` and database URLs; then `db:migrate`, `key:generate`, `db:seed` against their databases; register each with `scripts/register-demo-issuer.ts --kind EMPLOYER|COMMUNITY`.
+4b. **Vercel project `proofpass-partner`** (M2): root `apps/partner`, build `pnpm --filter @proofpass/partner build`; env `PLATFORM_ORIGIN`, `PARTNER_API_KEY`, `PARTNER_POLICY_ID`, `PARTNER_RESULT_SECRET`; set `SEED_PARTNER_DOMAIN` on the platform to its host and re-run the platform seed.
+4c. **Extension** (M2): create the manifest key pair once (`openssl genrsa 2048`; the public part goes into `key`, the private part stays out of the repo); set `EXTENSION_ID` on the platform; `pnpm --filter @proofpass/extension build` with the production origin and receipt public key; load `apps/extension/dist` unpacked in the demo profile and check that the ID matches.
 5. **Register issuer**: admin logs in at `/admin`, registers `ISSUER_ORIGIN` (F-01), or run `scripts/register-demo-issuer.ts` with production env.
-6. **Cron**: `vercel.json` in each app: `{ "crons": [{ "path": "/api/v1/internal/housekeeping", "schedule": "*/5 * * * *" }] }`; the handler accepts Vercel's cron header and `x-cron-secret`.
+6. **Cron**: `vercel.json` in each app: `{ "crons": [{ "path": "/api/v1/internal/housekeeping", "schedule": "30 20 * * *" }] }` (daily, 02:00 IST; on Hobby it may start any minute of that UTC hour). The route handles `GET` only (§7.3). Vercel now calls this feature legacy and offers "Schedules"; moving is not needed for the event.
 7. **Smoke**: `scripts/smoke.ts` against production (Phase 9).
-8. **Demo prep**: `DEMO_MODE=true`; reset all apps; set `STATUS_ANCHOR_REQUIRED=true` if TI-08 and TP-22 passed; create a fresh wallet on the demo phone; print one paper certificate; record a full backup screen recording of the MCD (§1.1). After the event: `DEMO_MODE=false`, re-seed with new passwords.
+8. **Demo prep**: `DEMO_MODE=true`; reset all apps; follow "Before the call" in §1.3; load the production extension build; run V-15 again; record a full backup screen recording of §1.3. After the event: `DEMO_MODE=false` (this also turns off the test anchors and makes `TEST` credentials unacceptable), suspend the system verifier, re-seed with new passwords.
 
 ---
 
 # 16. Definition of done
 
-1. The minimum complete demonstration (§1.1) works on the deployed origins over HTTPS on a real phone, and all P0 features work. Every step of the extended demonstration (§1.2) whose features were built works the same way.
+1. The minimum complete demonstration (§1.1) works on the deployed origins over HTTPS in one desktop Chrome window, and all M1 features work. Every step of the extended demonstration (§1.2) whose features were built works the same way.
 2. All tests in §12 that belong to built features pass in CI-equivalent local runs (Phase 8).
 3. Contract verified on the Base Sepolia explorer; address and link in `README.md`.
 4. No secret in the repository; `.env.example` complete.
 5. `docs/DEVIATIONS.md` lists every deviation from this spec with its reason (including the D-04 gate result, S-PIN result and Vercel IP-header check); `docs/VERSIONS.md` lists every exact version and the pinned draft revisions.
-6. `docs/THREAT-MODEL.md`, `PRIVACY.md`, `STATE-MACHINES.md`, `KNOWN-LIMITATIONS.md`, `TRACEABILITY.md` and `SECURITY-CHECKS.md` are complete.
-7. `README.md` contains: what ProofPass is (3 lines, from the product line at the top of this spec), architecture diagram (§2.1), how to run locally (Phase 0–5 commands), deployed URLs, contract link, demo accounts (emails only; passwords shared privately), known limitations (from §0.4 and DEVIATIONS).
+6. §1.3 was rehearsed twice over a real Google Meet call, and a second person confirmed that the shared window showed every step.
+7. `docs/THREAT-MODEL.md`, `PRIVACY.md`, `STATE-MACHINES.md`, `KNOWN-LIMITATIONS.md`, `TRACEABILITY.md` and `SECURITY-CHECKS.md` are complete.
+8. `README.md` contains: what ProofPass is (3 lines, from the product line at the top of this spec), architecture diagram (§2.1), how to run locally (Phase 0–5 commands), deployed URLs, contract link, demo accounts (emails only; passwords shared privately), known limitations (from §0.4 and DEVIATIONS).
 
 ---
 
@@ -2818,17 +3661,22 @@ Validated at startup with Zod in each app's `src/env.ts`; missing or invalid →
 ```markdown
 # ProofPass — instructions for Claude Code
 
-Authoritative spec: docs/SPEC.md (v4.2). Read the section for the current task before writing code. Frontend detail: docs/FRONTEND_PLAN.md.
+Authoritative spec: docs/SPEC.md (v5.0). Current work: the delta tasks V-01 to V-22 in §13.3, starting from commit ab35bf4. Read the section for the current task before writing code. Frontend detail: docs/FRONTEND_PLAN.md.
 
 ## Rules
 - Follow docs/SPEC.md exactly. Decisions in §0.3 are final. Record any unavoidable deviation in docs/DEVIATIONS.md.
-- Build the minimum complete demonstration (§1.1) first, then P1 in the order of §13.2. P2 features only after Phase 8 passes.
+- Tier order M1 → M2 → M3 → M4 (§1). M5 and T2 only by the cut rules in §13.2.
+- Phases 0–2 are built. Do not rewrite them. All tests that pass at ab35bf4 must keep passing; packages/contracts and packages/chain are not edited.
+- Never delete or restyle T2 screens; hide their links with isTier2Enabled().
 - Keep docs/TRACEABILITY.md current; a feature is done only when its tests pass.
 - Only edit folders your developer owns (§13.1) unless told otherwise.
 - Work phase by phase (§13). Run the phase's exit checks before moving on. Commit as `phase-N: <summary>`.
 - TypeScript strict. Validate every API input with the shared Zod schemas in packages/core/src/api.
 - Never log or return secrets, nonces, offer/claim codes, credentials or presentations. Use server/log.ts.
 - Never add a dependency not listed in SPEC §2.4.2.
+- Bridge: never store, log or return document content beyond the minted credential. Never add a column to attested_credentials.
+- Never commit a real document, QR code or certificate of a person. Fixtures come from gen-fixtures.ts only.
+- Extension: permissions stay ["storage"]; no secret in the bundle; tabs only, never windows; default deny.
 - Security checks (signature, holder binding, issuer trust, validity, status, one-time use) are never configurable.
 - Never add inline scripts without the CSP nonce; never use dangerouslySetInnerHTML.
 - Every new core function gets a unit test in the same change.
@@ -2838,9 +3686,11 @@ Authoritative spec: docs/SPEC.md (v4.2). Read the section for the current task b
 - DB: docker compose up -d
 - Core tests: pnpm --filter @proofpass/core test
 - Contract tests: pnpm --filter @proofpass/contracts test
+- Attestation tests: pnpm --filter @proofpass/attest test
+- Extension: pnpm --filter @proofpass/extension test ; pnpm --filter @proofpass/extension build
 - Integration: pnpm --filter @proofpass/issuer test:int ; pnpm --filter @proofpass/platform test:int
 - E2E: pnpm --filter @proofpass/platform e2e
-- Dev: pnpm dev (platform on :3000, College issuer on :3001, partner on :3002); extra issuers: pnpm --filter @proofpass/issuer dev:corp (:3003), dev:club (:3004)
+- Dev: pnpm dev (platform on :3000, College issuer on :3001, partner on :3002); extra issuers: pnpm --filter @proofpass/issuer dev:bridge (:3005); T2: dev:corp (:3003), dev:club (:3004)
 
 ## Task size
 Do one endpoint, one screen or one core module per task, with its tests.
@@ -2853,9 +3703,11 @@ Do one endpoint, one screen or one core module per task, with its tests.
 | `@proofpass/core` | `build: tsc -p tsconfig.json`, `test: vitest run`, `typecheck: tsc --noEmit`, `lint: eslint src test` |
 | `@proofpass/contracts` | `build: hardhat build`, `test: hardhat test`, `deploy:baseSepolia: hardhat ignition deploy ignition/modules/IssuerRegistry.ts --network baseSepolia`, `verify:baseSepolia: tsx scripts/verify.ts`, `export-abi: tsx scripts/export-abi.ts` |
 | `@proofpass/chain` | `build`, `typecheck`, `lint` |
-| `@proofpass/issuer` | `dev: next dev -p 3001`, `dev:corp: node --env-file=../../.env.corp ./node_modules/next/dist/bin/next dev -p 3003`, `dev:club: node --env-file=../../.env.club ./node_modules/next/dist/bin/next dev -p 3004`, (each `db:*`/`key:generate` script has `:corp` and `:club` variants using the same `--env-file` pattern with `tsx`), `build: next build`, `start: next start -p 3001`, `db:generate: drizzle-kit generate`, `db:migrate: drizzle-kit migrate`, `db:seed: tsx src/db/seed.ts`, `key:generate: tsx scripts/generate-key.ts`, `test:int: vitest run test/integration`, `typecheck`, `lint` |
+| `@proofpass/attest` (v5.0) | `build: tsc -p tsconfig.json`, `test: vitest run`, `fixtures: tsx scripts/gen-fixtures.ts`, `inspect: tsx scripts/inspect-pdf-signer.ts`, `typecheck`, `lint` |
+| `@proofpass/extension` (v5.0) | `build: node build.mjs`, `build:dev: node build.mjs --dev`, `test: vitest run`, `typecheck`, `lint` |
+| `@proofpass/issuer` | `dev: next dev -p 3001`, `dev:corp: node --env-file=../../.env.corp ./node_modules/next/dist/bin/next dev -p 3003`, `dev:club: node --env-file=../../.env.club ./node_modules/next/dist/bin/next dev -p 3004`, `dev:bridge` (same with `.env.bridge`, port 3005), (each `db:*`/`key:generate` script has `:bridge`, `:corp` and `:club` variants using the same `--env-file` pattern with `tsx`), `build: next build`, `start: next start -p 3001`, `db:generate: drizzle-kit generate`, `db:migrate: drizzle-kit migrate`, `db:seed: tsx src/db/seed.ts`, `key:generate: tsx scripts/generate-key.ts`, `test:int: vitest run test/integration`, `typecheck`, `lint` |
 | `@proofpass/platform` | `dev: next dev -p 3000`, `build`, `start`, `db:generate`, `db:migrate`, `db:seed`, `test:int`, `test:unit: vitest run test/unit`, `e2e: playwright test`, `lh: tsx scripts/lighthouse.ts`, `typecheck`, `lint` |
-| `@proofpass/partner` (v4.2) | `dev: next dev -p 3002`, `build: next build`, `start: next start -p 3002`, `typecheck`, `lint` |
+| `@proofpass/partner` | `dev: next dev -p 3002`, `build: next build`, `start: next start -p 3002`, `typecheck`, `lint` |
 
 `tsx` and `lighthouse` are root dev dependencies (§2.4.2).
 
@@ -2868,7 +3720,24 @@ Do one endpoint, one screen or one core module per task, with its tests.
 | Partner site | `http://localhost:3002` (`PARTNER_ORIGIN`) |
 | Issuer app, Corp (Employer) | `http://localhost:3003` |
 | Issuer app, Club (Community) | `http://localhost:3004` |
+| Issuer app, Document Bridge | `http://localhost:3005` |
 | Postgres | `localhost:5432` |
 | Hardhat node (tests) | `http://127.0.0.1:8545`, chain ID 31337 |
 
 For phone testing during development, expose both apps over HTTPS with a tunnel of your choice and set the origins to the tunnel URLs; camera access requires HTTPS.
+
+# Appendix D — Sources checked for v5.0 (22 December 2026)
+
+| Topic | Source |
+|---|---|
+| UIDAI certificates and expiry dates | `https://uidai.gov.in/en/data-and-download` |
+| Offline verifier registration (OVSE) | `https://uidai.gov.in/en/ovse-faq` |
+| Secure QR V2 layout, SHA-256 with RSA | zkSecurity audit report, `https://reports.zksecurity.xyz/reports/self-aadhaar-circuits/` |
+| V1 and V5 cards reported to verify; 2026 certificate | `https://github.com/bhargava-sarma/zkID/pull/4`, `https://github.com/itxshakil/aadhaar-offline` (third-party, unofficial) |
+| Which UIDAI certificates sign Secure QR | `https://github.com/AgastyaKancharla/Labouraos/pull/207` (third-party, unofficial) |
+| CCA India root certificates | `https://cca.gov.in/root_certificate.html` |
+| Vercel cron method and Hobby limit | `https://vercel.com/docs/cron-jobs`, `https://vercel.com/docs/schedules/cron-jobs/usage-and-pricing` |
+| Vercel request body limit | `https://vercel.com/docs/errors/function_payload_too_large`, `https://vercel.com/changelog/vercel-functions-now-support-request-bodies-up-to-20mib` |
+| Drinking age by state | `https://www.businesstoday.in/india/story/drinking-age-in-india-state-wise-legal-age-to-buy-consume-alcohol-check-here-572879-2026-12-13` |
+
+**Run while writing this spec** (prototype code, not part of the repo): Secure QR build, decode, verify and one-byte tamper for V1, V2 and V5 layouts; signature classification of §5.14.2; PDF verification of §5.14.3 with six files; QR image decoding with `qr-scanner` in Chromium; the extension tab flow of §9.29.4 in Chromium with only the `storage` permission, on a local page. **Not run:** anything with a real Aadhaar QR or real marksheet, the target sites from India, the extension on the real target site, and all code of Phases 3–9.
