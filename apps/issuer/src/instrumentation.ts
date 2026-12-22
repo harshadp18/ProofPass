@@ -2,6 +2,10 @@
 export async function register() {
   if (process.env.NEXT_RUNTIME === "nodejs") {
     const { env } = await import("./env");
-    env();
+    if (env().ISSUER_KIND === "BRIDGE") {
+      // A certificate that differs from its fingerprint stops the server.
+      const { aadhaarAnchors } = await import("./server/anchors");
+      aadhaarAnchors();
+    }
   }
 }

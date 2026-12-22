@@ -5,7 +5,10 @@ import { mnemonicToAccount } from "viem/accounts";
 const PORT = process.env.TEST_PG_PORT ?? "5433";
 export const SUPERUSER_URL = `postgres://postgres:postgres@localhost:${PORT}/postgres`;
 export const TEST_DB = "proofpass_test_platform";
-export const urlFor = (role: string) => `postgres://${role}:${role}_dev@localhost:${PORT}/${TEST_DB}`;
+/** Database of the bridge in the E2E tests. */
+export const TEST_BRIDGE_DB = "proofpass_test_bridge";
+export const urlFor = (role: string, database = TEST_DB) =>
+  `postgres://${role}:${role}_dev@localhost:${PORT}/${database}`;
 
 export const TEST_CHAIN_PORT = 8546;
 /** First contract of Hardhat account 0. */

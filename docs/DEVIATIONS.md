@@ -41,6 +41,10 @@ DV-01 to DV-10 were recorded under v4.2 (`git show ab35bf4:docs/DEVIATIONS.md`) 
 | DV-38 | 2026-12-22 | UI (Demo Cinema) | "Simulate check result" and the mock links are gone; "Use my phone instead" is new; the two result texts are those of §9.25. | The page works on the real API now. Look and layout are unchanged. |
 | DV-39 | 2026-12-22 | §2.4.2, §9.25 | `apps/partner` uses `@proofpass/core` (receipt check and API schemas). `tests/partner-key-safety.test.ts` checks the new files instead of the removed mock functions. | The receipt must be verified, and the same code must not be written twice. |
 | DV-40 | 2026-12-22 | §9.14 | For a request of the extension the local record names the site on which it is used, next to "ProofPass Extension". | The verifier's domain is not a real one and would tell the holder nothing. |
+| DV-41 | 2026-12-22 | §5.14, §12.4 (V-20) | The private keys of the Aadhaar test fixtures are outside the repository, in `%USERPROFILE%\.proofpass`, not in `packages/attest/test/keys/`. Committed are the public test key, the generated codes and `aadhaar.json`. | The rule "no private key in the repository" is stronger. Without the key a new machine can run every test, but not create the same fixtures again. |
+| DV-42 | 2026-12-22 | §5.14 | The bridge app reads the certificate files and gives them to `packages/attest`, which has no file access. | So the package stays pure (TA-19), and Next can trace the files into the deployment. |
+| DV-43 | 2026-12-22 | UI (bridge portal) | `/issue` answers 404 on the bridge and its links are hidden. The credential page has no member, channel or offer block. | The bridge has no members or offers (§8.1), and it stores nothing about the holder. |
+| DV-44 | 2026-12-22 | §9.26 (`/wallet/document`) | The page shows only the Aadhaar QR part. The Marksheet choice comes in Phase 7. | A choice that does nothing would be a false promise. |
 
 ## Closed
 
@@ -56,4 +60,5 @@ DV-01 to DV-10 were recorded under v4.2 (`git show ab35bf4:docs/DEVIATIONS.md`) 
 |---|---|
 | Vercel client-IP header check (§4.5), with documentation link | Phase 3 |
 | Live check of `unsobered.com` and `sulavineyards.com` from India (V-15). 22 Dec, `unsobered.com`: the gate is a Yes/No question and the button appears once; the complete flow is not tested there | 24 and 25 December |
-| TA-05 (real Aadhaar QR) and TA-13 (real marksheet): pass, fail or not done | V-20 |
+| TA-05 (real Aadhaar QR): not done; no UIDAI certificate is pinned, so a real code gets the amber result | when the `.cer` files are there |
+| TA-13 (real marksheet): pass, fail or not done | Phase 7 |

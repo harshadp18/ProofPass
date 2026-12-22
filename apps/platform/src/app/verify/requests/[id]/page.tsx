@@ -21,14 +21,13 @@ import {
 import { apiFetch, messageOf } from "@/lib/api-client";
 import { useSession } from "@/lib/session";
 import { formatDisclosedValue } from "@/lib/share-summary";
-import { claimLabel } from "@/lib/wallet/view";
+import { claimLabel, DOCUMENT_ASSURANCE } from "@/lib/wallet/view";
 
 const POLL_MS = 1_500;
 const SLOW_POLL_MS = 5_000;
 const ASSURANCE = {
   ISSUED_BY_INSTITUTION: "Issued by the organisation from its own records",
-  DOCUMENT_ATTESTED:
-    "Document cryptographically authentic; holder biometric/OTP binding on roadmap",
+  DOCUMENT_ATTESTED: DOCUMENT_ASSURANCE,
 };
 
 function toResultView(

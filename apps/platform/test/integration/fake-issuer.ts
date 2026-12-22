@@ -7,6 +7,7 @@ import {
   setStatus,
   thumbprint,
   type ClaimValue,
+  type Evidence,
   type IssuerKind,
   type JWK,
   type VctId,
@@ -101,7 +102,12 @@ export class FakeIssuer {
     setStatus(this.bytes, idx, value);
   }
 
-  async issue(vct: VctId, claims: Record<string, ClaimValue>, key: TestKey = this.keys[0]!) {
+  async issue(
+    vct: VctId,
+    claims: Record<string, ClaimValue>,
+    key: TestKey = this.keys[0]!,
+    evidence?: Evidence,
+  ) {
     const holder = (await generateP256()).privateJwk;
     const idx = this.nextIdx++;
     const credential = await issueSdJwtVc({
@@ -114,6 +120,7 @@ export class FakeIssuer {
       issuerPrivateJwk: key.privateJwk,
       issuerKid: key.kid,
       now: Math.floor(Date.now() / 1000),
+      evidence,
     });
     return { credential, holder, idx };
   }
@@ -128,6 +135,13 @@ export const ENROLMENT_CLAIMS = {
   academicYear: "2025-26",
   ageOver18: true,
   ageOver21: false,
+};
+export const AADHAAR_CLAIMS = {
+  ageOver18: true,
+  ageOver21: true,
+  name: "Test Holder",
+  gender: "F",
+  state: "Test State",
 };
 export const DEGREE_CLAIMS = {
   degreeAwarded: true,

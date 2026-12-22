@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { cn } from "@/lib/cn";
 import { formatShortDate, isCredentialExpired } from "@/lib/types";
@@ -9,6 +10,8 @@ export interface CredentialCardProps {
     StoredCredential,
     "title" | "issuerName" | "issuerOrigin" | "expiresAt" | "addedAt"
   >;
+  /** Line under the title; only checked documents have one. */
+  note?: ReactNode;
   href?: string;
   className?: string;
 }
@@ -18,7 +21,7 @@ export interface CredentialCardProps {
  * - Cobalt left spine = Stored; Obsidian ink left spine = Expired
  * - Status pill strictly says "Stored" or "Expired" (never Valid/Verified/Active)
  */
-export function CredentialCard({ credential, href, className }: CredentialCardProps) {
+export function CredentialCard({ credential, note, href, className }: CredentialCardProps) {
   const expired = isCredentialExpired(credential.expiresAt);
   const content = (
     <div
@@ -67,6 +70,7 @@ export function CredentialCard({ credential, href, className }: CredentialCardPr
         >
           {credential.title}
         </h3>
+        {note}
 
         <div className="mt-5 grid grid-cols-2 gap-x-4 gap-y-2.5 border-t border-line/10 pt-3.5 lg:grid-cols-[auto_1fr_auto]">
           <div>

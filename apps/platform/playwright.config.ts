@@ -4,13 +4,13 @@
  * Do not run them together with `test:int`: both use the same test database.
  */
 import { defineConfig, devices } from "@playwright/test";
-import { ISSUER, issuerEnv, PARTNER, partnerEnv, PLATFORM, platformEnv } from "./test/e2e/env";
+import { BRIDGE, bridgeEnv, ISSUER, issuerEnv, PARTNER, partnerEnv, PLATFORM, platformEnv } from "./test/e2e/env";
 
-const server = (cwd: string, origin: string, env: Record<string, string>, ready = "/icons/user.png") => ({
+const server = (cwd: string, origin: string, env: Record<string, string>, ready = "/icons/user.png", distDir = ".next-e2e") => ({
   command: `node ./node_modules/next/dist/bin/next dev -p ${new URL(origin).port}`,
   cwd,
   url: `${origin}${ready}`,
-  env: { ...env, NODE_ENV: "development", NEXT_DIST_DIR: ".next-e2e" },
+  env: { ...env, NODE_ENV: "development", NEXT_DIST_DIR: distDir },
   timeout: 120_000,
   stderr: "ignore" as const,
 });
@@ -33,6 +33,8 @@ export default defineConfig({
   webServer: [
     server(".", PLATFORM, platformEnv()),
     server("../issuer", ISSUER, issuerEnv()),
+    // The same app as the college, so it needs its own build folder.
+    server("../issuer", BRIDGE, bridgeEnv(), "/icons/user.png", ".next-e2e-bridge"),
     server("../partner", PARTNER, partnerEnv(), "/"),
   ],
 });

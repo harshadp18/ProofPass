@@ -15,11 +15,14 @@ import { BrandMark, UserIcon } from "./IssuerPrimitives";
  */
 export function IssuerShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-  const { displayName } = useIssuer();
+  const { displayName, kind } = useIssuer();
   const { user, error, signOut } = useSession();
   const links = [
     { href: "/", label: "Credentials", active: pathname === "/" || pathname.startsWith("/credentials") },
-    { href: "/issue", label: "Issue", active: pathname.startsWith("/issue") },
+    // The bridge has no members and no offers (D-26).
+    ...(kind === "BRIDGE"
+      ? []
+      : [{ href: "/issue", label: "Issue", active: pathname.startsWith("/issue") }]),
   ];
 
   return (

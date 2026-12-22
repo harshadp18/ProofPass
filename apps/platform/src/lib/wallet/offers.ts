@@ -88,7 +88,12 @@ export async function redeemOffer(
 }
 
 /** Step 6: nothing is stored unless it is bound to our key and every disclosure is signed. */
-async function checkCredential(credential: string, iss: string, vct: string, publicJwk: JWK) {
+export async function checkCredential(
+  credential: string,
+  iss: string,
+  vct: string,
+  publicJwk: JWK,
+) {
   try {
     const { issuerJwt, disclosures } = splitCredential(credential);
     const { payload } = parseCompactJwt(issuerJwt);
@@ -105,6 +110,7 @@ async function checkCredential(credential: string, iss: string, vct: string, pub
     return {
       claims: ClaimRecord.parse(Object.fromEntries(decoded.map((d) => [d.name, d.value]))),
       expiresAt: new Date((payload.exp as number) * 1000).toISOString(),
+      evidence: payload.pp_evidence,
     };
   } catch {
     throw new InvalidCredentialError();

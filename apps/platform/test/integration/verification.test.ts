@@ -15,27 +15,30 @@ import { POST as presentRoute } from "@/app/api/v1/requests/[id]/presentation/ro
 import { GET as walletRoute } from "@/app/api/v1/requests/[id]/route";
 import { db } from "@/db/client";
 import { rateLimits, verificationRequests } from "@/db/schema";
+import { resetEnv } from "@/env";
 import { verifyPresentation } from "@/server/verify-presentation";
-import { DEGREE_CLAIMS, ENROLMENT_CLAIMS, FakeIssuer, newKey, type Issued } from "./fake-issuer";
+import { AADHAAR_CLAIMS, DEGREE_CLAIMS, ENROLMENT_CLAIMS, FakeIssuer, newKey, type Issued } from "./fake-issuer";
 import { call, closeDb, errorCode, prepare, signIn, VERIFIER_EMAIL, verifierPassword } from "./helpers";
 
 const college = new FakeIssuer(3901, "COLLEGE");
 const employer = new FakeIssuer(3902, "EMPLOYER");
 const community = new FakeIssuer(3903, "COMMUNITY");
 const stranger = new FakeIssuer(3904, "COLLEGE");
+const bridge = new FakeIssuer(3906, "BRIDGE");
 let cookie: string;
 
 beforeAll(async () => {
   await prepare();
   cookie = await signIn(VERIFIER_EMAIL, verifierPassword());
-  await Promise.all([college, employer, community, stranger].map((i) => i.start()));
+  await Promise.all([college, employer, community, stranger, bridge].map((i) => i.start()));
   await college.register("Test College");
   await employer.register("Test Corp");
   await community.register("Test Club");
+  await bridge.register("Test Bridge");
 });
 beforeEach(async () => void (await db().delete(rateLimits)));
 afterAll(async () => {
-  for (const i of [college, employer, community, stranger]) i.stop();
+  for (const i of [college, employer, community, stranger, bridge]) i.stop();
   await closeDb();
 });
 
@@ -356,3 +359,46 @@ describe("TP-20 no holder identifier in the platform database", () => {
 });
 
 const publicOf = ({ kty, crv, x, y }: JWK): JWK => ({ kty, crv, x, y });
+
+describe("TP-39 documents checked by the bridge", () => {
+  const share = async (issued: Issued, claim = "ageOver21", policy = "age-over-21") => {
+    const request = await newRequest(policy);
+    const answer = await submit(request.requestId, await present(issued, request, [claim]));
+    return { answer, result: await poll(request.requestId) };
+  };
+  const document = (evidence?: "TEST" | "OFFICIAL") =>
+    bridge.issue(VCT.AADHAAR_QR, AADHAAR_CLAIMS, undefined, evidence);
+
+  it("accepts test evidence in demo mode and labels the result", async () => {
+    const { answer, result } = await share(await document("TEST"));
+    expect(answer).toMatchObject({ outcome: "VERIFIED", code: "OK" });
+    expect(result).toMatchObject({
+      assurance: "DOCUMENT_ATTESTED",
+      evidence: "TEST",
+      disclosedClaims: { ageOver21: true },
+    });
+    expect(Object.keys(result.disclosedClaims)).toEqual(["ageOver21"]);
+  });
+
+  it("refuses test evidence outside demo mode, but not official evidence", async () => {
+    process.env.DEMO_MODE = "false";
+    resetEnv();
+    try {
+      const { answer, result } = await share(await document("TEST"));
+      expect(answer).toMatchObject({ outcome: "REJECTED", code: "TEST_EVIDENCE_NOT_ACCEPTED" });
+      expect(result.disclosedClaims).toEqual({});
+      expect((await share(await document("OFFICIAL"))).answer.code).toBe("OK");
+    } finally {
+      process.env.DEMO_MODE = "true";
+      resetEnv();
+    }
+  });
+
+  it("refuses a bridge credential without evidence and a college credential with it", async () => {
+    const refused = { outcome: "REJECTED", code: "BAD_CREDENTIAL_PAYLOAD" };
+    expect((await share(await document())).answer).toMatchObject(refused);
+    const marked = await college.issue(VCT.STUDENT_ENROLMENT, ENROLMENT_CLAIMS, undefined, "TEST");
+    const { answer } = await share(marked, "currentStudent", "student-discount");
+    expect(answer).toMatchObject(refused);
+  });
+});

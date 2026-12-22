@@ -8,6 +8,7 @@ import {
 } from "@proofpass/core/api/issuer";
 import { VCT, type VctId } from "@proofpass/core/vct";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { notFound } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Pill } from "@/components/IssuerPrimitives";
 import { IssuerShell } from "@/components/IssuerShell";
@@ -22,6 +23,7 @@ type DeliveryMode = "DIRECT" | "DIGITAL" | "PAPER";
 const CLAIM_POLL_MS = 3_000;
 
 export default function IssueCredentialPage() {
+  if (useIssuer().kind === "BRIDGE") notFound();
   return (
     <IssuerShell>
       <IssueCredential />

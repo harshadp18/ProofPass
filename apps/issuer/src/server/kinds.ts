@@ -32,3 +32,8 @@ export const ATTRIBUTES_BY_KIND = {
 export function assertNotBridge(): void {
   if (env().ISSUER_KIND === "BRIDGE") throw new ApiError("NOT_FOUND");
 }
+
+/** The attestation routes exist only on the bridge (SPEC §8.1.9). */
+export function assertBridge(): void {
+  if (env().ISSUER_KIND !== "BRIDGE") throw new ApiError("NOT_FOUND");
+}

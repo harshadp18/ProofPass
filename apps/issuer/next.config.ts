@@ -13,7 +13,9 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   reactStrictMode: true,
   devIndicators: false,
-  transpilePackages: ["@proofpass/core", "@proofpass/chain"],
+  transpilePackages: ["@proofpass/core", "@proofpass/chain", "@proofpass/attest"],
+  // Read at run time by `server/anchors.ts` of the bridge.
+  outputFileTracingIncludes: { "/**": ["../../packages/attest/certs/**/*"] },
   images: {
     unoptimized: true,
   },

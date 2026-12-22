@@ -11,8 +11,9 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "test": "vitest run",
+    "fixtures": "tsx scripts/gen-fixtures.ts",
     "typecheck": "tsc --noEmit",
-    "lint": "prettier --check src test"
+    "lint": "prettier --check src test scripts"
   },
   "dependencies": {
     "@proofpass/core": "workspace:*",
@@ -22,6 +23,7 @@
   },
   "devDependencies": {
     "@types/node": "^22.20.8",
+    "@types/qrcode": "^1.5.5",
     "pdf-lib": "1.17.1",
     "qrcode": "1.5.4",
     "tsx": "^4.23.16",

@@ -19,7 +19,7 @@ Baseline screenshots (mock mode, 1440×900 and 390×844): `.ui-baseline/mock/` (
 | `C-wallet/page-22,23` | `/wallet/activity` | BUILT, connected | 4 |
 | `C-wallet/page-24,25` | `/wallet/settings` | BUILT, connected | 4 |
 | built screen | `/wallet/paper` | BUILT (T2, link hidden) | — |
-| — | `/wallet/document` | NO DESIGN; closest screen `/wallet/offer` | 6 |
+| — | `/wallet/document` | BUILT without design (Aadhaar part); shell and cards of `/wallet/offer`, input tabs and camera of `/wallet/scan` | 6 |
 | — | `/wallet/ext-done` | BUILT without design; closest screen: the "Shared" state of `/wallet/r/[requestId]` | 5 |
 | `D-verifier/page-01,02` | `/verify/login` | BUILT, connected | 4 |
 | `D-verifier/page-03,04` | `/verify/signup` | BUILT (T2, link hidden) | — |
@@ -43,7 +43,7 @@ Baseline screenshots (mock mode, 1440×900 and 390×844): `.ui-baseline/mock/` (
 | `F-issuer/page-7..9` | `/credentials/[id]` | BUILT, connected | 4 |
 | — | `/keys` | NO DESIGN (T2) | — |
 | built screen | `/d/[docId]` | BUILT (T2, link hidden) | — |
-| — | Bridge portal: `/login`, `/`, `/credentials/[id]` | NO DESIGN; reuses the College portal screens | 6 |
+| — | Bridge portal: `/login`, `/`, `/credentials/[id]` | BUILT without design; the College portal screens | 6 |
 
 ## Partner and extension
 

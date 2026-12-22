@@ -61,14 +61,14 @@ async function startChain(): Promise<() => void> {
   }
 }
 
-async function createDatabase(): Promise<void> {
+export async function createDatabase(name = TEST_DB): Promise<void> {
   const root = postgres(SUPERUSER_URL, { max: 1, onnotice: () => {} });
-  await root.unsafe(`DROP DATABASE IF EXISTS ${TEST_DB} WITH (FORCE)`);
-  await root.unsafe(`CREATE DATABASE ${TEST_DB}`);
-  await root.unsafe(`GRANT CREATE ON DATABASE ${TEST_DB} TO pp_migrator`);
+  await root.unsafe(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`);
+  await root.unsafe(`CREATE DATABASE ${name}`);
+  await root.unsafe(`GRANT CREATE ON DATABASE ${name} TO pp_migrator`);
   await root.end();
 
-  const admin = postgres(SUPERUSER_URL.replace(/\/[^/]*$/, `/${TEST_DB}`), {
+  const admin = postgres(SUPERUSER_URL.replace(/\/[^/]*$/, `/${name}`), {
     max: 1,
     onnotice: () => {},
   });
@@ -82,7 +82,7 @@ async function createDatabase(): Promise<void> {
   }
   await admin.end();
 
-  const migrator = postgres(urlFor("pp_migrator"), { max: 1, onnotice: () => {} });
+  const migrator = postgres(urlFor("pp_migrator", name), { max: 1, onnotice: () => {} });
   for (const app of APPS) {
     await migrate(drizzle(migrator), {
       migrationsFolder: resolve(`../${app}/src/db/migrations`),

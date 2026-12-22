@@ -20,10 +20,15 @@ SPEC tests that belong to built features but are not written yet (BUILD_PLAN §6
 | TP-21 | No secret in the log during a verification | 3 | security |
 | TP-24, TP-25 | Busy lock, expired lock | 3 | the lock itself is tested in TP-14 |
 | TP-28, TP-29 | Audit rows of verifier actions, demo reset | 3 | |
-| TP-39 | Test evidence rules | 3 | needs a bridge credential, Phase 6 |
 | TE-01, TE-06, TE-12, TE-15, TE-17 | Wallet lock and unlock, decline, receipts, deleted database, first-time flow | 4 | seen working in a browser on 22 December; TE-02 covers most of TE-17 |
 | TX-02 | Untrusted click | 5 | security; asserted inside TE-22 |
 | TX-04, TX-07, TX-09 | One finish, site tab moved, wallet tab closed | 5 | the main case of each is asserted in the TX-03 tests |
 | TX-08 | Adapter with zero, two or date gates | 5 | the good case is TE-22 |
 | TX-12 | Worker stopped during a flow | 5 | state is only in `storage.session` |
 | TP-45 | System verifier: no user, no key, `site_origin` cleared after 24 h | 5 | the 403 when suspended is asserted |
+| TA-05 | Real Aadhaar QR | 6 | manual and optional; needs the UIDAI certificates |
+| TA-06 | Pinned certificate files | 6 | security; a wrong fingerprint stops the startup in code, but no certificate is pinned yet |
+| TA-17 | Fixtures byte-identical when generated twice | 6 | checked by hand on 22 December |
+| TA-19 | The package writes nothing to console, disk or network | 6 | security; TI-25 covers the console for the bridge |
+| TI-29 | Bridge credential: revoke sets the bit, row found by id only | 6 | security; the bridge portal revokes in a browser |
+| TI-26 (PDF part) | PDF size and type limits | 7 | comes with the marksheet route |

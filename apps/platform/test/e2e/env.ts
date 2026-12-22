@@ -1,11 +1,12 @@
-/** Environment of the two E2E servers. The secrets are random and live only for one run. */
+/** Environment of the E2E servers. The secrets are random and live only for one run. */
 import { createHash, randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { hardhatKey, receiptKey, testEnv, urlFor } from "../integration/test-env";
+import { hardhatKey, receiptKey, TEST_BRIDGE_DB, testEnv, urlFor } from "../integration/test-env";
 
 export const PLATFORM = process.env.E2E_PLATFORM ?? "http://localhost:3100";
 export const ISSUER = process.env.E2E_ISSUER ?? "http://localhost:3101";
 export const PARTNER = process.env.E2E_PARTNER ?? "http://localhost:3102";
+export const BRIDGE = process.env.E2E_BRIDGE ?? "http://localhost:3105";
 /** Relative to `apps/platform`. */
 export const EXTENSION_DIR = "../extension/dist-e2e";
 
@@ -51,7 +52,9 @@ export const platformEnv = (): Record<string, string> => ({
   ...common(),
   NEXT_PUBLIC_PLATFORM_ORIGIN: PLATFORM,
   NEXT_PUBLIC_E2E_HOOKS: "true",
-  ISSUER_ORIGINS: ISSUER,
+  ISSUER_ORIGINS: `${ISSUER} ${BRIDGE}`,
+  NEXT_PUBLIC_BRIDGE_ORIGIN: BRIDGE,
+  NEXT_PUBLIC_DEMO_FIXTURES: "true",
   PLATFORM_RECEIPT_PRIVATE_JWK: receiptJwk(),
   EXTENSION_ID: extensionId(),
   DATABASE_URL_PLATFORM: urlFor("pp_platform"),
@@ -69,6 +72,18 @@ export const issuerEnv = (): Record<string, string> => ({
   DATABASE_URL_ISSUER: urlFor("pp_issuer"),
   ISSUER_KEY_ENCRYPTION_KEY: shared("E2E_ISSUER_KEY", b64),
   ISSUER_CONTROLLER_PRIVATE_KEY: hardhatKey(1),
+});
+
+export const bridgeEnv = (): Record<string, string> => ({
+  ...common(),
+  ISSUER_ORIGIN: BRIDGE,
+  ISSUER_KIND: "BRIDGE",
+  ISSUER_DISPLAY_NAME: "ProofPass Document Bridge",
+  DATABASE_URL_ISSUER: urlFor("pp_issuer", TEST_BRIDGE_DB),
+  ISSUER_KEY_ENCRYPTION_KEY: shared("E2E_BRIDGE_KEY", b64),
+  ISSUER_CONTROLLER_PRIVATE_KEY: hardhatKey(1),
+  BRIDGE_NONCE_SECRET: shared("E2E_BRIDGE_NONCE_SECRET", b64),
+  AADHAAR_TRUST_TEST_KEY: "true",
 });
 
 export const partnerEnv = (): Record<string, string> => ({

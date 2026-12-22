@@ -11,6 +11,10 @@ export const SOURCE_LABELS: Record<VaultCredential["source"], string> = {
   DOCUMENT_BRIDGE: "Checked document",
 };
 
+/** D-28: shown wherever a checked document or its result appears. */
+export const DOCUMENT_ASSURANCE =
+  "Document cryptographically authentic; holder biometric/OTP binding on roadmap";
+
 /** What the credential screens show. */
 export const credentialView = (c: VaultCredential) => ({
   ...c,

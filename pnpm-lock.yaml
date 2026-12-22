@@ -54,6 +54,9 @@ importers:
 
   apps/issuer:
     dependencies:
+      '@proofpass/attest':
+        specifier: workspace:*
+        version: link:../../packages/attest
       '@proofpass/chain':
         specifier: workspace:*
         version: link:../../packages/chain
@@ -265,6 +268,9 @@ importers:
       '@types/node':
         specifier: ^22.20.8
         version: 22.20.8
+      '@types/qrcode':
+        specifier: ^1.5.5
+        version: 1.5.6
       pdf-lib:
         specifier: 1.17.1
         version: 1.17.1

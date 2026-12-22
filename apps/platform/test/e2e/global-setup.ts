@@ -1,9 +1,11 @@
-/** Local chain, empty database, demo seed and the onchain registration of the College. */
+/** Local chain, empty database, demo seed and the onchain registrations of the College and the bridge. */
 import { execFileSync } from "node:child_process";
 import { privateKeyToAccount } from "viem/accounts";
-import startChainAndDatabase from "../integration/global-setup";
-import { hardhatKey } from "../integration/test-env";
+import startChainAndDatabase, { createDatabase } from "../integration/global-setup";
+import { hardhatKey, TEST_BRIDGE_DB } from "../integration/test-env";
 import {
+  BRIDGE,
+  bridgeEnv,
   extensionEnv,
   ISSUER,
   issuerEnv,
@@ -25,8 +27,11 @@ export default async function setup() {
   run("../extension", extensionEnv(), "build.mjs", "dist-e2e");
   const stopChain = await startChainAndDatabase();
   try {
-    run("../issuer", issuerEnv(), "scripts/generate-key.ts");
-    run("../issuer", { ...issuerEnv(), SEED_ISSUER_ADMIN_PASSWORD: issuerPassword() }, "src/db/seed.ts");
+    await createDatabase(TEST_BRIDGE_DB);
+    for (const env of [issuerEnv(), bridgeEnv()]) {
+      run("../issuer", env, "scripts/generate-key.ts");
+      run("../issuer", { ...env, SEED_ISSUER_ADMIN_PASSWORD: issuerPassword() }, "src/db/seed.ts");
+    }
     run(
       ".",
       {
@@ -38,14 +43,18 @@ export default async function setup() {
       "src/db/seed.ts",
     );
     // The first call compiles the route, which takes longer than the platform waits.
-    await fetch(`${ISSUER}/.well-known/jwt-vc-issuer`);
-    run(
-      ".",
-      platformEnv(),
-      "scripts/register-demo-issuer.ts",
-      ...["--origin", ISSUER, "--name", "Demo College of Engineering", "--kind", "COLLEGE"],
-      ...["--controller", privateKeyToAccount(hardhatKey(1)).address],
-    );
+    await Promise.all([ISSUER, BRIDGE].map((o) => fetch(`${o}/.well-known/jwt-vc-issuer`)));
+    for (const [origin, name, kind] of [
+      [ISSUER, "Demo College of Engineering", "COLLEGE"],
+      [BRIDGE, "ProofPass Document Bridge", "BRIDGE"],
+    ] as const)
+      run(
+        ".",
+        platformEnv(),
+        "scripts/register-demo-issuer.ts",
+        ...["--origin", origin, "--name", name, "--kind", kind],
+        ...["--controller", privateKeyToAccount(hardhatKey(1)).address],
+      );
   } catch (e) {
     stopChain();
     throw e;

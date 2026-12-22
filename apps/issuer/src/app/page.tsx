@@ -9,6 +9,7 @@ import { Pill } from "@/components/IssuerPrimitives";
 import { IssuerShell } from "@/components/IssuerShell";
 import { ErrorNotice, PortalState } from "@/components/PortalState";
 import { apiFetch } from "@/lib/api-client";
+import { attestationPage, attestationRow, type CredentialRow } from "@/lib/attestations";
 import { cn } from "@/lib/cn";
 import { isTier2Enabled } from "@/lib/features";
 import { CHANNEL_LABELS, formatDate, formatDateTime, stateLabel } from "@/lib/issuer-config";
@@ -42,14 +43,22 @@ export default function IssuerDashboardPage() {
 
 function Dashboard() {
   const { kind, config } = useIssuer();
+  const isBridge = kind === "BRIDGE";
   const [filter, setFilter] = useState<FilterKey>("ALL");
   const list = useInfiniteQuery({
     queryKey: ["credentials", "list"],
-    queryFn: ({ pageParam }) =>
-      apiFetch(
+    queryFn: async ({
+      pageParam,
+    }): Promise<{ items: CredentialRow[]; nextCursor: string | null }> => {
+      if (isBridge) {
+        const { items, nextCursor } = await attestationPage(pageParam);
+        return { items: items.map(attestationRow), nextCursor };
+      }
+      return apiFetch(
         `/api/v1/credentials${pageParam ? `?cursor=${encodeURIComponent(pageParam)}` : ""}`,
         { schema: CredentialsResponse },
-      ),
+      );
+    },
     initialPageParam: "",
     getNextPageParam: (page) => page.nextCursor,
     staleTime: 0,
@@ -69,6 +78,10 @@ function Dashboard() {
     REVOKED: count("REVOKED"),
   };
 
+  const filters = (["ALL", "OFFERED", "ISSUED", "SUSPENDED", "REVOKED"] as FilterKey[]).filter(
+    (key) => !isBridge || key !== "OFFERED",
+  );
+
   return (
       <div className="flex flex-col gap-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -80,17 +93,19 @@ function Dashboard() {
               Credentials
             </h1>
           </div>
-          <Link
-            href="/issue"
-            className="inline-flex min-h-[44px] items-center justify-center rounded-[8px] bg-accent px-5 text-[14px] font-semibold text-white transition-all hover:brightness-95 active:scale-[0.98]"
-          >
-            + Issue new
-          </Link>
+          {!isBridge && (
+            <Link
+              href="/issue"
+              className="inline-flex min-h-[44px] items-center justify-center rounded-[8px] bg-accent px-5 text-[14px] font-semibold text-white transition-all hover:brightness-95 active:scale-[0.98]"
+            >
+              + Issue new
+            </Link>
+          )}
         </div>
 
         {/* State filter pills matching ./pngs/F-issuer/page-3.png */}
         <div className="flex flex-wrap gap-2" role="group" aria-label="Filter by state">
-          {(["ALL", "OFFERED", "ISSUED", "SUSPENDED", "REVOKED"] as FilterKey[]).map((key) => {
+          {filters.map((key) => {
             const active = filter === key;
             return (
               <button
@@ -120,10 +135,10 @@ function Dashboard() {
           <table className="w-full min-w-[680px] border-collapse text-left text-[14px]">
             <thead>
               <tr className="border-b border-line/10 bg-bg/60 font-mono text-[10.5px] font-semibold uppercase tracking-[0.08em] text-muted">
-                <th className="px-4 py-3">{config.memberSingular}</th>
+                <th className="px-4 py-3">{isBridge ? "Id" : config.memberSingular}</th>
                 <th className="px-4 py-3">Type</th>
                 <th className="px-4 py-3">State</th>
-                <th className="px-4 py-3">Channel</th>
+                {!isBridge && <th className="px-4 py-3">Channel</th>}
                 <th className="px-4 py-3">Issued</th>
                 <th className="px-4 py-3">Expires</th>
               </tr>
@@ -146,7 +161,9 @@ function Dashboard() {
                       {stateLabel(row.state)}
                     </Pill>
                   </td>
-                  <td className="px-4 py-3.5 text-ink">{CHANNEL_LABELS[row.channel]}</td>
+                  {row.channel && (
+                    <td className="px-4 py-3.5 text-ink">{CHANNEL_LABELS[row.channel]}</td>
+                  )}
                   <td className="px-4 py-3.5 font-mono text-[12px] text-muted num whitespace-nowrap">
                     {row.issuedAt ? formatDateTime(row.issuedAt) : "—"}
                   </td>
@@ -157,7 +174,7 @@ function Dashboard() {
               ))}
               {filtered.length === 0 && (
                 <tr>
-                  <td colSpan={6} className="px-4 py-8 text-center text-muted">
+                  <td colSpan={isBridge ? 5 : 6} className="px-4 py-8 text-center text-muted">
                     No credentials here yet.
                   </td>
                 </tr>

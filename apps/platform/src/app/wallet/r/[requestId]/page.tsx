@@ -5,6 +5,7 @@ import { messageForCode } from "@proofpass/core/outcome";
 import { VCT_DISPLAY_NAMES } from "@proofpass/core/vct";
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { DocumentAssurance } from "@/components/DocumentAssurance";
 import { ExtensionBadge } from "@/components/ExtensionBadge";
 import { VerifierBadge } from "@/components/VerifierBadge";
 import { WalletShell } from "@/components/WalletShell";
@@ -502,6 +503,9 @@ export default function WalletConsentPage() {
                           <p className="mt-0.5 font-mono text-[12px] text-muted">
                             {hostOf(cred.iss)} · added {formatShortDate(cred.addedAt)}
                           </p>
+                          {cred.source === "DOCUMENT_BRIDGE" && (
+                            <DocumentAssurance evidence={cred.evidence} className="mt-1" />
+                          )}
                           {request.requiredClaims.includes("ageOver18") && (
                             <p className="mt-1 text-[12.5px] text-ink/80">
                               Will report:{" "}

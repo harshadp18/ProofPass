@@ -3,11 +3,13 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { CredentialCard } from "@/components/CredentialCard";
+import { DocumentAssurance } from "@/components/DocumentAssurance";
 import { WalletShell } from "@/components/WalletShell";
 import { Banner, EmptyState, LinkButton, Pill } from "@/components/ui";
 import { WalletIcon } from "@/components/ui/icons";
 import { cn } from "@/lib/cn";
 import { isTier2Enabled } from "@/lib/features";
+import { BRIDGE_ORIGIN } from "@/lib/wallet/documents";
 import { useCredentials } from "@/lib/wallet/store";
 import { credentialView } from "@/lib/wallet/view";
 import { isCredentialExpired } from "@/lib/types";
@@ -110,6 +112,11 @@ export default function WalletHomePage() {
           <LinkButton href="/wallet/scan" variant="primary" shape="pill">
             Scan a request
           </LinkButton>
+          {BRIDGE_ORIGIN && (
+            <LinkButton href="/wallet/document" variant="secondary" shape="pill">
+              Add a document
+            </LinkButton>
+          )}
           {isTier2Enabled() && (
             <LinkButton href="/wallet/paper" variant="secondary" shape="pill">
               Claim printed certificate
@@ -135,6 +142,11 @@ export default function WalletHomePage() {
               <CredentialCard
                 key={cred.id}
                 credential={cred}
+                note={
+                  cred.source === "DOCUMENT_BRIDGE" && (
+                    <DocumentAssurance evidence={cred.evidence} className="mt-2" />
+                  )
+                }
                 href={`/wallet/credentials/${encodeURIComponent(cred.id)}`}
               />
             ))}

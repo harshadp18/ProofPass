@@ -1,15 +1,16 @@
 /**
  * Empties the local demo through the guarded reset routes (SPEC §9.20): offers and credentials at the
- * College, verification requests on the platform. Keys, members, accounts and audit logs stay.
- * It works on localhost only and needs `pnpm dev`.
+ * College, verification requests on the platform, attestations at the bridge. Keys, members, accounts
+ * and audit logs stay. It works on localhost only and needs `pnpm dev` (or `dev:bridge`).
  *
- *   pnpm exec tsx scripts/demo-reset.ts [--college-only]
+ *   pnpm exec tsx scripts/demo-reset.ts [--college-only | --bridge-only]
  */
 import { existsSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
 export const LOCAL_PLATFORM = 'http://localhost:3000';
 export const LOCAL_ISSUER = 'http://localhost:3001';
+export const LOCAL_BRIDGE = 'http://localhost:3005';
 
 async function post(url: string, body: unknown, cookie = ''): Promise<Response> {
   const res = await fetch(url, {
@@ -45,7 +46,19 @@ export const resetPlatform = () =>
     '/api/v1/admin/demo/reset',
   );
 
+export const resetBridge = () =>
+  reset(
+    LOCAL_BRIDGE,
+    'bridge-admin@demo.proofpass',
+    'SEED_ISSUER_ADMIN_PASSWORD',
+    '/api/v1/internal/demo/reset',
+  );
+
 async function main() {
+  if (process.argv.includes('--bridge-only')) {
+    process.loadEnvFile('.env.bridge');
+    return resetBridge();
+  }
   if (existsSync('.env')) process.loadEnvFile('.env');
   await resetCollege();
   if (!process.argv.includes('--college-only')) await resetPlatform();

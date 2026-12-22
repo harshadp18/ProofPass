@@ -3,6 +3,7 @@
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { parseCompactJwt, sha256Hex, splitCredential, utf8Encode } from "@proofpass/core";
+import { DocumentAssurance } from "@/components/DocumentAssurance";
 import { WalletShell } from "@/components/WalletShell";
 import {
   Banner,
@@ -134,6 +135,16 @@ export default function CredentialDetailPage() {
               {formatShortDate(credential.addedAt)}
             </dd>
           </div>
+          {credential.source === "DOCUMENT_BRIDGE" && (
+            <div className="col-span-2">
+              <dt className="font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-muted">
+                Assurance
+              </dt>
+              <dd className="mt-0.5">
+                <DocumentAssurance evidence={credential.evidence} />
+              </dd>
+            </div>
+          )}
         </dl>
 
         {/* Show values toggle — OFF by default */}

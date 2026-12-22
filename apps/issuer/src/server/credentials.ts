@@ -90,7 +90,7 @@ export async function getCredential(id: string): Promise<CredentialDetailRespons
   };
 }
 
-const TRANSITIONS = {
+export const TRANSITIONS = {
   REVOKE: { from: ["ISSUED", "SUSPENDED"], to: "REVOKED", action: "CREDENTIAL_REVOKED" },
   SUSPEND: { from: ["ISSUED"], to: "SUSPENDED", action: "CREDENTIAL_SUSPENDED" },
   REINSTATE: { from: ["SUSPENDED"], to: "ISSUED", action: "CREDENTIAL_REINSTATED" },

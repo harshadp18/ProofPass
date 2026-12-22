@@ -14,6 +14,7 @@ import { Pill, TxLink } from "@/components/IssuerPrimitives";
 import { IssuerShell } from "@/components/IssuerShell";
 import { ErrorNotice, PortalState } from "@/components/PortalState";
 import { apiFetch, ApiError } from "@/lib/api-client";
+import { findAttestation } from "@/lib/attestations";
 import {
   CHANNEL_LABELS,
   formatDate,
@@ -41,11 +42,13 @@ export default function IssuerCredentialDetailPage() {
 function CredentialDetail() {
   const { id } = useParams<{ id: string }>();
   const { kind, config } = useIssuer();
+  const isBridge = kind === "BRIDGE";
   const client = useQueryClient();
-  const url = `/api/v1/credentials/${encodeURIComponent(id)}`;
+  const url = `/api/v1/${isBridge ? "attestations" : "credentials"}/${encodeURIComponent(id)}`;
   const { data: record, error } = useQuery({
     queryKey: ["credentials", id],
-    queryFn: () => apiFetch(url, { schema: CredentialDetailResponse }),
+    queryFn: async () =>
+      isBridge ? findAttestation(id) : apiFetch(url, { schema: CredentialDetailResponse }),
     staleTime: 0,
   });
   const reload = () => client.invalidateQueries({ queryKey: ["credentials"] });
@@ -63,7 +66,9 @@ function CredentialDetail() {
   const actionError = change.error ?? cancelOffer.error;
 
   const revokeDialogRef = useRef<HTMLDialogElement | null>(null);
-  const [reason, setReason] = useState<RevocationReason>("LEFT_ORGANISATION");
+  const [reason, setReason] = useState<RevocationReason>(
+    isBridge ? "ISSUED_IN_ERROR" : "LEFT_ORGANISATION",
+  );
   const [typedConfirm, setTypedConfirm] = useState("");
 
   if (!record && !(error instanceof ApiError && [400, 404].includes(error.status)))
@@ -84,13 +89,14 @@ function CredentialDetail() {
   const department = config.departmentClaims
     .map((name) => record.claims[name])
     .find((value) => value !== undefined);
-  const open = record.offer.state === "OPEN";
-  const offerDate = record.offer.state === "REDEEMED" ? record.issuedAt : record.offer.expiresAt;
-  const offerStatus = [
-    OFFER_LABELS[record.offer.state],
+  const { offer } = record;
+  const open = offer?.state === "OPEN";
+  const offerDate = offer?.state === "REDEEMED" ? record.issuedAt : offer?.expiresAt;
+  const offerStatus = offer && [
+    OFFER_LABELS[offer.state],
     offerDate && `${open ? "valid until " : ""}${open ? formatDate(offerDate) : formatDateTime(offerDate)}`,
   ];
-  if (record.offer.state === "CANCELLED" || record.offer.state === "LOCKED") offerStatus.pop();
+  if (offer?.state === "CANCELLED" || offer?.state === "LOCKED") offerStatus?.pop();
 
   function confirmRevoke() {
     if (typedConfirm !== "REVOKE") return;
@@ -116,6 +122,7 @@ function CredentialDetail() {
 
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_320px] lg:items-start">
           <div className="flex flex-col gap-6 rounded-[12px] border border-line/12 bg-card p-6">
+            {!isBridge && (
             <section>
               <h2 className="font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-muted">
                 01 {config.memberSingular}
@@ -135,10 +142,11 @@ function CredentialDetail() {
                 </div>
               </dl>
             </section>
+            )}
 
-            <section className="border-t border-line/10 pt-5">
+            <section className={isBridge ? undefined : "border-t border-line/10 pt-5"}>
               <h2 className="font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-muted">
-                02 Credential
+                {isBridge ? "Credential" : "02 Credential"}
               </h2>
               <dl className="mt-3 divide-y divide-line/10 text-[14px]">
                 <div className="flex items-center justify-between gap-4 py-3">
@@ -159,10 +167,12 @@ function CredentialDetail() {
                     </Pill>
                   </dd>
                 </div>
-                <div className="flex justify-between gap-4 py-3">
-                  <dt className="text-muted">Channel</dt>
-                  <dd className="text-ink">{CHANNEL_LABELS[record.channel]}</dd>
-                </div>
+                {record.channel && (
+                  <div className="flex justify-between gap-4 py-3">
+                    <dt className="text-muted">Channel</dt>
+                    <dd className="text-ink">{CHANNEL_LABELS[record.channel]}</dd>
+                  </div>
+                )}
                 <div className="flex justify-between gap-4 py-3">
                   <dt className="text-muted">Issued</dt>
                   <dd className="font-mono text-[13px] text-ink num">{record.issuedAt ? formatDateTime(record.issuedAt) : "—"}</dd>
@@ -175,10 +185,12 @@ function CredentialDetail() {
                   <dt className="text-muted">Status index</dt>
                   <dd className="font-mono text-[13px] text-ink num">{record.statusIdx}</dd>
                 </div>
-                <div className="flex justify-between gap-4 py-3">
-                  <dt className="text-muted">Offer</dt>
-                  <dd className="text-ink">{offerStatus.filter(Boolean).join(" · ")}</dd>
-                </div>
+                {offerStatus && (
+                  <div className="flex justify-between gap-4 py-3">
+                    <dt className="text-muted">Offer</dt>
+                    <dd className="text-ink">{offerStatus.filter(Boolean).join(" · ")}</dd>
+                  </div>
+                )}
                 {record.anchorTx && (
                   <div className="flex flex-wrap items-center justify-between gap-4 py-3">
                     <dt className="text-muted">Revocation anchored on Base Sepolia</dt>
@@ -201,11 +213,11 @@ function CredentialDetail() {
             </p>
             {actionError && <ErrorNotice error={actionError} />}
             <div className="flex flex-wrap gap-2">
-              {record.state === "OFFERED" && (
+              {offer && record.state === "OFFERED" && (
                 <button
                   type="button"
                   disabled={busy}
-                  onClick={() => cancelOffer.mutate(record.offer.id)}
+                  onClick={() => cancelOffer.mutate(offer.id)}
                   className={secondary}
                 >
                   Cancel offer
@@ -277,11 +289,13 @@ function CredentialDetail() {
               onChange={(e) => setReason(e.target.value as RevocationReason)}
               className="pp-select block h-[44px] w-full rounded-[8px] border border-line/20 bg-card px-3.5 text-[14.5px] text-ink"
             >
-              {Object.entries(REASONS).map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
+              {Object.entries(REASONS)
+                .filter(([value]) => !isBridge || value !== "LEFT_ORGANISATION")
+                .map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
             </select>
           </label>
 

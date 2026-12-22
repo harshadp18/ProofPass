@@ -11,9 +11,10 @@ After a context reset: read `CLAUDE.md`, `docs/BUILD_PLAN.md` and this file, the
 | 4 Connect the UI | done, tag `m1-local` |
 | 5 Extension and Demo Cinema | done; V-15 (live site) is a test by the user |
 | 5b First deployment | waits for the Neon and Vercel logins |
-| 6 Aadhaar QR | not started |
+| 6 Aadhaar QR | done with the test key; no UIDAI certificate in the repo |
+| 7 Marksheet PDF | not started |
 
-**Next step:** Phase 5b if the logins exist, otherwise Phase 6 (V-20 Aadhaar part, then V-10, V-11).
+**Next step:** Phase 5b when the logins exist, then Phase 7 (marksheet part of V-20, V-10, V-11).
 
 **Known problems:** none open. Fonts are self-hosted (`public/fonts`, `src/app/fonts.css`), so a build needs no download.
 
@@ -27,8 +28,11 @@ After a context reset: read `CLAUDE.md`, `docs/BUILD_PLAN.md` and this file, the
 - Register the college (done once on Base Sepolia, tx `0x182e10cd102f8ffa6f473bd18a52b6f5db04ebecae011bf6c546c17801eba51d`; a repeat sends nothing): `pnpm --filter @proofpass/platform register:issuer --origin http://localhost:3001 --name "Demo College of Engineering" --kind COLLEGE`
 - Extension: `pnpm --filter @proofpass/extension build`, then load `apps/extension/dist` in Chrome (steps in `apps/extension/README.md`). The id is `EXTENSION_ID` in `.env`; the private key of the manifest is outside the repository, in `%USERPROFILE%\.proofpass\extension-key.pem`.
 - Demo Cinema on http://localhost:3002: `pnpm --filter @proofpass/partner dev` (part of `pnpm dev`)
+- Document Bridge on http://localhost:3005 (needed for http://localhost:3000/wallet/document): `pnpm --filter @proofpass/issuer dev:bridge`. It is registered on Base Sepolia (tx `0xe1f5e9178cdb6e37ba939b2bd728a2639013c4c8ae1f19c4b13aa33695271ce5`); a repeat sends nothing.
+- Aadhaar test codes: `apps/platform/public/demo/aadhaar-*.png`. Create them again with `pnpm --filter @proofpass/attest fixtures` (needs the private test keys in `%USERPROFILE%\.proofpass`, DV-41).
+- UIDAI certificates: put the official `.cer` files in `packages/attest/certs/uidai` and pin them as its README says. Never create one.
 - Smoke test, with `pnpm dev` running: `pnpm exec tsx scripts/smoke.ts --local`. It starts only on an empty demo and empties it again.
-- Empty the local demo (guarded routes; keys, members and accounts stay; 3 times an hour): `pnpm exec tsx scripts/demo-reset.ts`
+- Empty the local demo (guarded routes; keys, members and accounts stay; 3 times an hour): `pnpm exec tsx scripts/demo-reset.ts` ; for the bridge add `--bridge-only`
 - The platform tests start a Hardhat node on port 8546 and need the contract artifact: run `pnpm --filter @proofpass/contracts build` once after a fresh clone.
 
-**Do not** drop the `proofpass` database or create a new college key: the onchain key must keep matching.
+**Do not** drop the `proofpass` or `proofpass_bridge` database or create a new college or bridge key: the onchain keys must keep matching.
