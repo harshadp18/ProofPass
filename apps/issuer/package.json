@@ -13,10 +13,17 @@
     "lint": "eslint src"
   },
   "dependencies": {
+    "@proofpass/chain": "workspace:*",
+    "@proofpass/core": "workspace:*",
+    "@tanstack/react-query": "^5.76.0",
+    "drizzle-orm": "0.45.4",
+    "jose": "6.3.1",
     "next": "^15.3.3",
+    "postgres": "3.4.10",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
-    "zod": "^3.25.0",
+    "viem": "2.58.10",
+    "zod": "4.6.7",
     "zustand": "^5.0.5"
   },
   "devDependencies": {
@@ -24,7 +31,10 @@
     "@types/node": "^22.15.0",
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.0",
+    "drizzle-kit": "0.31.11",
     "tailwindcss": "^4.1.8",
-    "typescript": "^5.8.3"
+    "tsx": "^4.23.16",
+    "typescript": "^5.8.3",
+    "vitest": "^3.2.7"
   }
 }

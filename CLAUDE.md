@@ -1,6 +1,6 @@
 # ProofPass — instructions for Claude Code
 
-Authoritative spec: docs/SPEC.md (v5.0). Current work: the delta tasks V-01 to V-22 in §13.3, starting from commit ab35bf4. Read the section for the current task before writing code. Frontend detail: docs/FRONTEND_PLAN.md.
+Authoritative spec: docs/SPEC.md (v5.0). **Order of work, tests to write and progress rules: docs/BUILD_PLAN.md** (solo build; it replaces SPEC §13.1 to §13.3 where they differ). Current state: docs/PROGRESS.md. Read the section for the current task before writing code. Design: docs/UI-INVENTORY.md.
 
 ## Rules
 - Follow docs/SPEC.md exactly. Decisions in §0.3 are final. Record any unavoidable deviation in docs/DEVIATIONS.md.
@@ -8,7 +8,7 @@ Authoritative spec: docs/SPEC.md (v5.0). Current work: the delta tasks V-01 to V
 - Phases 0–2 are built. Do not rewrite them. All tests that pass at ab35bf4 must keep passing; packages/contracts and packages/chain are not edited.
 - Never delete or restyle T2 screens; hide their links with isTier2Enabled().
 - Keep docs/TRACEABILITY.md current; a feature is done only when its tests pass.
-- Only edit folders your developer owns (§13.1) unless told otherwise.
+- Solo build: folder ownership (§13.1) does not apply.
 - Work phase by phase (§13). Run the phase's exit checks before moving on. Commit as `phase-N: <summary>`.
 - TypeScript strict. Validate every API input with the shared Zod schemas in packages/core/src/api.
 - Never log or return secrets, nonces, offer/claim codes, credentials or presentations. Use server/log.ts.
@@ -39,4 +39,5 @@ Do one endpoint, one screen or one core module per task, with its tests.
 - Windows PowerShell: chain with `;`, not `&&`. Frontend unit tests: pnpm test:frontend
 - Vectors: `pnpm exec tsx scripts/gen-vectors.ts` only appends. The 24 v4.2 vectors and nine v1 policy rows are frozen (TC-29, TC-30).
 - `verifySdJwtPresentation` callers on the platform must always pass `issuerKind` and `acceptTestEvidence` (DV-12).
-- No live Base Sepolia deploy (V-07) until the developer supplies the deployer key.
+- V-07 is done: the registry address is in packages/contracts/deployments.json. Never deploy a second contract. Other onchain transactions only as docs/BUILD_PLAN.md allows.
+- Local env: root `.env` (platform, College, partner) and `.env.bridge`; `next.config.ts` loads the root file.

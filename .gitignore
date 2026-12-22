@@ -26,3 +26,8 @@ next-env.d.ts
 !.env.corp.example
 !.env.club.example
 !.env.bridge.example
+
+# UI baseline screenshots (BUILD_PLAN 3.5)
+.ui-baseline/
+playwright-report/
+test-results/
