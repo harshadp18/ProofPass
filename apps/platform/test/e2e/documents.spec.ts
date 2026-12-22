@@ -165,6 +165,7 @@ test("TE-31 a whole e-Aadhaar, a photo and a pasted picture are read on the devi
   const again = async () => {
     await holder.goto("/wallet/document");
     await unlock(holder);
+    await expect(holder.getByRole("button", { name: "Upload document" })).toBeVisible();
   };
   sent.length = 0;
 
@@ -205,6 +206,15 @@ test("TE-31 a whole e-Aadhaar, a photo and a pasted picture are read on the devi
     expect(body.length).toBeLessThan(10_000);
     for (const text of ["DEMO2001", "WRONG2001", "%PDF"]) expect(body.includes(text)).toBe(false);
   }
+
+  // A reader that cannot be loaded gives a message and not an endless "Reading".
+  await again();
+  expect(consoleErrors).toEqual([]);
+  await holder.route(/qr-reader_worker/, (route) => route.abort());
+  await holder.getByLabel("Aadhaar document").setInputFiles(picture("aadhaar-holder-one"));
+  await expect(holder.getByText("The reader for documents could not be loaded.")).toBeVisible();
+  await holder.unroute(/qr-reader_worker/);
+  consoleErrors.length = 0; // The browser logs the blocked file.
 
   // The old XML code has no signature.
   await again();

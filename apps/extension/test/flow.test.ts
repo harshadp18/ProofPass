@@ -1,4 +1,4 @@
-/** Rules of the worker: TX-01, TX-03, TX-05, TX-06, TX-11 (SPEC §12, §9.29.4). */
+/** Rules of the worker: TX-01, TX-03 to TX-07, TX-09 to TX-13 (SPEC §12, §9.29.4). */
 import { readdirSync, readFileSync } from 'node:fs';
 import {
   b64uEncode,
@@ -34,6 +34,7 @@ let strict: () => Promise<boolean>;
 /** Answer of `/result`; a test replaces it. */
 let result: (body: Record<string, string>) => Promise<Response>;
 let flow: ReturnType<typeof createFlow>;
+let deps: FlowDeps;
 
 const nonceHash = () => log.requests[0]!.body.nonceHash!;
 const state = () => log.requests[0]!.body.state!;
@@ -67,7 +68,7 @@ beforeEach(() => {
   clock = Date.UTC(2026, 11, 23);
   result = () => completed();
   strict = async () => false;
-  const deps: FlowDeps = {
+  deps = {
     runtimeId: KEY,
     platformOrigin: PLATFORM,
     receiptKey,
@@ -311,11 +312,39 @@ describe('finish', () => {
     expect(await isStrict(storage)).toBe(true);
   });
 
-  it('a closed wallet tab, a late answer or a site tab that moved never clears', async () => {
+  it('TX-04: a second visit of the end page sends nothing more', async () => {
     await start();
+    const url = endUrl();
+    await flow.onWalletUrl(WALLET_TAB, url);
+    await flow.onWalletUrl(WALLET_TAB, url);
+    expect(log.sent).toEqual([{ t: 'PP_CLEAR' }]);
+    // One request to create, one for the result.
+    expect(log.requests).toHaveLength(2);
+  });
+
+  it('TX-07: a site tab that is closed or shows another site gets no message', async () => {
+    await start();
+    siteUrl = 'https://evil.example/';
+    await finish();
+    expect(log.sent).toEqual([]);
+
+    siteUrl = `${SITE}/some/page`;
+    log = { requests: [], sent: [] };
+    await start();
+    deps.tabs.get = () => Promise.reject(new Error('No tab with id'));
+    await finish();
+    expect(log.sent).toEqual([]);
+    // Nothing is remembered as cleared, and no flow is left.
+    expect([...stored.keys()]).toEqual([]);
+  });
+
+  it('TX-09: closing the wallet tab cancels, and so does a late answer', async () => {
+    await start();
+    const url = endUrl();
     await flow.onTabRemoved(WALLET_TAB);
     expect(log.sent).toEqual([{ t: 'PP_DENIED', text: 'Verification cancelled' }]);
-    await finish();
+    expect(pending()).toBe(false);
+    await flow.onWalletUrl(WALLET_TAB, url);
     expect(cleared()).toBe(0);
 
     log = { requests: [], sent: [] };
@@ -323,12 +352,17 @@ describe('finish', () => {
     clock += 5 * 60_000 + 1;
     await finish();
     expect(log.sent).toEqual([{ t: 'PP_DENIED', text: 'Verification cancelled' }]);
+  });
 
-    log = { requests: [], sent: [] };
+  it('TX-12: a worker that was stopped in between finishes the flow', async () => {
     await start();
-    siteUrl = 'https://evil.example/';
+    // Chrome starts the worker again: a new module, the same `storage.session`.
+    flow = createFlow(deps);
     await finish();
-    expect(log.sent).toEqual([]);
+    expect(log.sent).toEqual([{ t: 'PP_CLEAR' }]);
+    expect(pending()).toBe(false);
+    flow = createFlow(deps);
+    expect(await flow.onMessage({ t: 'PP_HELLO' }, sender())).toEqual({ cleared: true });
   });
 });
 

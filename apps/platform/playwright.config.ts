@@ -13,6 +13,8 @@ const server = (cwd: string, origin: string, env: Record<string, string>, ready 
   env: { ...env, NODE_ENV: "development", NEXT_DIST_DIR: distDir },
   timeout: 120_000,
   stderr: "ignore" as const,
+  // The apps log one JSON line per event, without secrets.
+  stdout: process.env.E2E_LOG ? ("pipe" as const) : ("ignore" as const),
 });
 
 export default defineConfig({

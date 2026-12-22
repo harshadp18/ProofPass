@@ -93,6 +93,9 @@ export function refuseLegacyQr(text: string): string {
   return text.trim();
 }
 
+const READER_TEXT =
+  "The reader for documents could not be loaded. Check your connection and try again.";
+
 /** The PDF needs its password; `wrong` after a password that did not open it. */
 export class PasswordNeeded extends Error {
   constructor(readonly wrong: boolean) {
@@ -111,7 +114,9 @@ export async function readAadhaarFile(file: Blob, password?: string): Promise<st
   if (file.size > MAX_LOCAL_BYTES)
     throw new DocumentError("This file is too large. Use a file under 30 MB.");
   const { findSecureQr, openQrReader } = await import("./qr-scan");
-  const reader = openQrReader();
+  const reader = await openQrReader().catch(() => {
+    throw new DocumentError(READER_TEXT);
+  });
   const seen: Seen = { legacy: false, other: null };
   try {
     let found: string | null;

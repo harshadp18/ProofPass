@@ -27,6 +27,7 @@ From SPEC §11.5, as built. Every deviation from the specification is in `DEVIAT
 - **DigiLocker:** files signed with the DigiLocker certificate that is pinned in `packages/attest/src/trust/signers.ts` are recognised as genuine. The text layout of the boards is not known to the parser yet, so such a file ends with "layout not supported" and **nothing is issued**. A new layout needs the masked output of `pnpm --filter @proofpass/attest inspect <file.pdf> --layout`. The file holds only the certificate of the signer; if DigiLocker changes this certificate, the new one must be pinned.
 - Certificate revocation (CRL, OCSP) and time stamps are not checked. The DigiLocker API is not used, and there is no text recognition.
 - In production a marksheet can have at most 4.4 MB (DV-45).
+- One address can check 10 documents and send 10 proofs per minute. People behind one shared connection share these limits.
 - The demo deployment also accepts the project's own test documents. They are marked "Test document" everywhere, and the evidence `TEST` is signed into the credential.
 
 ## Extension

@@ -9,8 +9,7 @@ export async function openPage(browser: Browser, consoleErrors: string[] = []): 
   const context = await browser.newContext({ baseURL: PLATFORM });
   const page = await context.newPage();
   page.on("console", (m) => {
-    // `next dev` uses eval, which the report-only CSP reports.
-    if (m.type() === "error" && !/report.only/i.test(m.text())) consoleErrors.push(m.text());
+    if (m.type() === "error") consoleErrors.push(m.text());
   });
   page.on("pageerror", (e) => consoleErrors.push(e.message));
   return page;

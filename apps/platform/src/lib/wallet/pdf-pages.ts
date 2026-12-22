@@ -9,11 +9,13 @@ import {
   PDFWorker,
   VerbosityLevel,
 } from "pdfjs-dist/legacy/build/pdf.mjs";
+import { startWorker } from "./start-worker";
 
 const MAX_PAGES = 5;
 /** 72 points per inch: 324 dpi. The scan starts with a smaller copy. */
 const SCALE = 4.5;
 const MAX_SIDE = 4000;
+const CLEANUP_MS = 1_000;
 
 export class PdfPasswordError extends Error {
   constructor(readonly wrong: boolean) {
@@ -43,7 +45,9 @@ export async function visitPages<T>(
   password: string | undefined,
   visit: (page: HTMLCanvasElement) => Promise<T | null>,
 ): Promise<T | null> {
-  const port = new Worker(new URL("./pdf.worker.ts", import.meta.url), { type: "module" });
+  const port = await startWorker(
+    () => new Worker(new URL("./pdf.worker.ts", import.meta.url), { type: "module" }),
+  );
   const worker = PDFWorker.create({ port, verbosity: VerbosityLevel.ERRORS });
   const task = getDocument({
     data,
@@ -76,7 +80,11 @@ export async function visitPages<T>(
     }
     return null;
   } finally {
-    await task.destroy();
+    // The worker is stopped in any case, so its answer is not waited for without end.
+    await Promise.race([
+      task.destroy().catch(() => undefined),
+      new Promise((resolve) => setTimeout(resolve, CLEANUP_MS)),
+    ]);
     worker.destroy();
     port.terminate();
   }

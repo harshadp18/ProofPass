@@ -1,14 +1,17 @@
 /** Finds the Aadhaar QR code in a whole document. Runs only in this browser (SPEC §9.26, DV-51). */
 import { qrKind, scanPlan } from "./qr-plan";
 import type { QrAnswer, QrJob } from "./qr-reader.worker";
+import { startWorker } from "./start-worker";
 
 export interface QrReader {
   read(image: ImageData): Promise<string[]>;
   close(): void;
 }
 
-export function openQrReader(): QrReader {
-  const worker = new Worker(new URL("./qr-reader.worker.ts", import.meta.url), { type: "module" });
+export async function openQrReader(): Promise<QrReader> {
+  const worker = await startWorker(
+    () => new Worker(new URL("./qr-reader.worker.ts", import.meta.url), { type: "module" }),
+  );
   let last = 0;
   return {
     read: (image) =>

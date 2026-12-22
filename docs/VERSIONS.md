@@ -50,3 +50,17 @@ All published on or before 8 December 2026 (14-day rule, checked 2026-12-22).
 | postgres | 3.4.10 | 2026-11-30 | platform, issuer |
 | undici | 7.30.5 | 2026-12-04 | platform |
 | @playwright/test | 1.65.2 | 2026-12-01 | platform (dev) |
+
+## Added in Phase 8
+
+| Item | Version | Published | Where |
+|---|---|---|---|
+| zxing-wasm | 3.1.8 | 2026-11-24 | platform (wallet, DV-51) |
+| pdfjs-dist | 6.5.438 | 2026-11-01 | platform (wallet, DV-51) |
+| postcss (override) | 8.5.34 | 2026-11-27 | `next`, build only (DV-58) |
+
+## Dependency audit
+
+`pnpm audit --prod` on 23 December 2026: no known vulnerabilities, after the override of `postcss`.
+
+`pnpm audit` with development tools reports findings in `vitest` (`tinypool`, `@vitest/mocker`), `hardhat` (`zod`, `tmp`) and `drizzle-kit` (`esbuild`). They are not part of any deployment, run only on a developer's computer with the code of this repository, and stay as they are: most fixes need a new major version of the tool.

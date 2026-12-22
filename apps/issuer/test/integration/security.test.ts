@@ -11,6 +11,7 @@ import { POST as nonceRoute } from "@/app/api/v1/offers/[offerId]/nonce/route";
 import { POST as redeemRoute } from "@/app/api/v1/offers/[offerId]/redeem/route";
 import { db } from "@/db/client";
 import { auditLog, credentials, offers, sessions, signingKeys } from "@/db/schema";
+import { env, resetEnv } from "@/env";
 import { log } from "@/server/log";
 import { adminCookie, clearRateLimits, issue, newOffer, nonceFor, walletCall } from "./flows";
 import { ADMIN_EMAIL, adminPassword, call, closeDb, errorCode, ISSUER, prepare } from "./helpers";
@@ -102,7 +103,13 @@ describe("audit log", () => {
     );
     const listed = [...found!.def.matchAll(/'([A-Z_]+)'/g)].map((m) => m[1]);
     expect(listed.sort()).toEqual([...ISSUER_AUDIT_ACTIONS].sort());
-    for (const action of ISSUER_AUDIT_ACTIONS) await db().insert(auditLog).values({ action });
+    // Audit rows cannot be deleted, so these are never committed.
+    const undo = new Error("undo");
+    const inserted = db().transaction(async (tx) => {
+      for (const action of ISSUER_AUDIT_ACTIONS) await tx.insert(auditLog).values({ action });
+      throw undo;
+    });
+    await expect(inserted).rejects.toBe(undo);
     await expect(db().insert(auditLog).values({ action: "OTHER" })).rejects.toThrow();
     const logins = async () => (await db().select().from(auditLog).where(eq(auditLog.action, "LOGIN"))).length;
     const before = await logins();
@@ -134,6 +141,24 @@ describe("audit log", () => {
     expect(text).not.toMatch(/Demo Student|DEMO-001|Computer Engineering|2025-26|ageOver|birth/i);
     for (const secret of [offer.code, credential, ...credential.split("~").filter((p) => p.length > 20)])
       expect(text.includes(secret)).toBe(false);
+  });
+});
+
+describe("S-17, S-28 the environment", () => {
+  it.each([
+    ["mock data in production", { NODE_ENV: "production", NEXT_PUBLIC_API_MOCK: "true" }, "NEXT_PUBLIC_API_MOCK"],
+    ["the Aadhaar test key without demo mode", { DEMO_MODE: "false", AADHAAR_TRUST_TEST_KEY: "true" }, "AADHAAR_TRUST_TEST_KEY"],
+    ["the demo board without demo mode", { DEMO_MODE: "false", MARKSHEET_TRUST_DEMO_CA: "true" }, "MARKSHEET_TRUST_DEMO_CA"],
+    ["a bridge without a nonce secret", { ISSUER_KIND: "BRIDGE", BRIDGE_NONCE_SECRET: "" }, "BRIDGE_NONCE_SECRET"],
+  ])("refuses %s", (_name, changes, variable) => {
+    for (const [name, value] of Object.entries(changes)) vi.stubEnv(name, value);
+    resetEnv();
+    try {
+      expect(() => env()).toThrow(variable);
+    } finally {
+      vi.unstubAllEnvs();
+      resetEnv();
+    }
   });
 });
 

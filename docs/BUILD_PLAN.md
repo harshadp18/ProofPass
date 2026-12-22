@@ -178,8 +178,8 @@ Deploy what works now to Neon and Vercel (SPEC §15). Finding deployment problem
 - **Tests:** TA-09 to TA-12, TA-14 to TA-16, TE-26.
 - **Cut line: 24 Dec, 23:00.** If it does not pass by then, hide the tab and list it in `docs/KNOWN-LIMITATIONS.md`.
 
-### Phase 8: Final check, deploy, rehearse (25 Dec, 09:00 to 18:00) → 100%
-SPEC Phase 8, Phase 9 and §15. Clear `docs/TEST-DEBT.md` as far as time allows, security items first. Turn on the enforcing CSP and test every page; if it breaks something you cannot fix, go back to report-only and record it. Final deployment, README, two full rehearsals of §1.3, freeze at 18:00, tag `v1.0.0`.
+### Phase 8: Fixes, final check, deploy → 100%
+SPEC Phase 8, Phase 9 and §15. Clear `docs/TEST-DEBT.md` as far as time allows, security items first. Turn on the enforcing CSP and test every page; if it breaks something you cannot fix, go back to report-only and record it. Final deployment, README, tag `v1.0.0`. The scope is engineering, security, tests, documents and deployment (decision of the project owner, 23 December).
 
 ---
 

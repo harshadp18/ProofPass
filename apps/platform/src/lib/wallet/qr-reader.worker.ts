@@ -23,3 +23,5 @@ self.addEventListener("message", ({ data }: MessageEvent<QrJob>) => {
     .catch((): QrAnswer => ({ id: data.id, failed: true }))
     .then((answer) => self.postMessage(answer));
 });
+// For `startWorker`: the listener is there.
+self.postMessage("ready");

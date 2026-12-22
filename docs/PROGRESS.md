@@ -13,9 +13,9 @@ After a context reset: read `CLAUDE.md`, `docs/BUILD_PLAN.md` and this file, the
 | 5b First deployment | done, live since 22 December |
 | 6 Aadhaar QR | done; seven official UIDAI certificates pinned; a real card passed (TA-05, by the user) |
 | 7 Marksheet PDF | done with the demo board; the DigiLocker signer is pinned, its layout is not known yet (TA-13) |
-| 8 Fixes and release `v1.0.0` | part 1 (DigiLocker signer, document upload, wallet email and Inbox, strict mode) done; part 2 (CSP, test debt, release) in progress |
+| 8 Fixes and release `v1.0.0` | done, 23 December |
 
-**Next step:** part 2 of `phase-8`: enforcing CSP on all apps (D-15, TE-16), the rest of TEST-DEBT, dependency audit, final deployment with migration `0001_wallet_accounts`, tag `v1.0.0`. The scope is engineering, security, tests, documents and deployment.
+**Next step:** none for `v1.0.0`. Open: a genuine DigiLocker marksheet issues nothing until its text layout is supported (TA-13). For that the masked output of `pnpm --filter @proofpass/attest inspect <file.pdf> --layout` is needed; the file itself stays private.
 
 **Known problems:** none open. Fonts are self-hosted (`public/fonts`, `src/app/fonts.css`), so a build needs no download.
 
@@ -23,7 +23,7 @@ After a context reset: read `CLAUDE.md`, `docs/BUILD_PLAN.md` and this file, the
 
 | App | URL | Login |
 |---|---|---|
-| Platform and wallet | https://proofpass-platform.vercel.app | `admin@`, `recruiter@`, `cinema@demo.proofpass` |
+| Platform and wallet | https://proofpass-platform.vercel.app | `admin@`, `recruiter@`, `cinema@demo.proofpass`; wallets `student001@` to `student005@demo.proofpass` |
 | College | https://proofpass-college-demo.vercel.app | `college-admin@demo.proofpass` |
 | Document Bridge | https://proofpass-bridge.vercel.app | `bridge-admin@demo.proofpass` |
 | Demo Cinema | https://democinema-proofpass.vercel.app | — |
@@ -33,6 +33,9 @@ After a context reset: read `CLAUDE.md`, `docs/BUILD_PLAN.md` and this file, the
 - Deploy the committed files: `pnpm exec tsx scripts/prod.ts deploy [platform|college|bridge|partner]`; changed variables: `env`, then `push`, before that.
 - Commands against Neon need the resolver on this network: `node --import ./scripts/neon-dns.mjs --env-file=<file in .proofpass/prod> ...`
 - Smoke test: `$p = "$env:USERPROFILE/.proofpass/prod"; node --env-file=$p/college.env --env-file=$p/platform.env --import tsx scripts/smoke.ts --platform https://proofpass-platform.vercel.app --issuer https://proofpass-college-demo.vercel.app`
+- Wallets of the demo students: open `/wallet/setup`, enter the wallet email as "Username" and the value of `SEED_STUDENT_PASSWORD` (in `students.env`) as "Passphrase". Each student needs an own browser profile, or "Reset wallet" in between.
+- Live tests in real browsers (they issue demo credentials; reset the demo afterwards): `cd apps/platform; node --env-file=$p/college.env --env-file=$p/platform.env ./node_modules/@playwright/test/cli.js test -c playwright.live.config.ts`
+- Every route of the live apps without policy violations: `cd apps/platform; node --env-file=$p/college.env --env-file=$p/platform.env --import tsx scripts/check-csp.mts https://proofpass-platform.vercel.app https://proofpass-college-demo.vercel.app https://proofpass-bridge.vercel.app https://democinema-proofpass.vercel.app`
 - Extension for the live platform: `cd apps/extension; node --env-file=$p/extension.env build.mjs dist-live`, then load `apps/extension/dist-live`.
 
 ## Commands

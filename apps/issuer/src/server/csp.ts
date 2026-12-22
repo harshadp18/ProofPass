@@ -1,10 +1,12 @@
-/** Security headers (SPEC §4.3 rule 6). Report-only until gate IG-8 (Phase 8). */
-export const CSP_HEADER = "Content-Security-Policy-Report-Only";
+/** Security headers (SPEC §4.3 rule 6). The same file in every web app. */
+export const CSP_HEADER = "Content-Security-Policy";
 
 export function contentSecurityPolicy(nonce: string, otherOrigins: string): string {
+  // `next dev` runs its modules with eval; a production build does not.
+  const dev = process.env.NODE_ENV === "development" ? " 'unsafe-eval'" : "";
   return [
     "default-src 'self'",
-    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'`,
+    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${dev}`,
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob:",
     `connect-src 'self' ${otherOrigins}`.trim(),

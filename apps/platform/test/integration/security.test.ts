@@ -23,6 +23,7 @@ import {
   POST as housekeepingPost,
 } from "@/app/api/v1/internal/housekeeping/route";
 import { POST as presentRoute } from "@/app/api/v1/requests/[id]/presentation/route";
+import { POST as declineRoute } from "@/app/api/v1/requests/[id]/decline/route";
 import { GET as walletRoute } from "@/app/api/v1/requests/[id]/route";
 import { POST as createRoute } from "@/app/api/v1/verifier/requests/route";
 import { db } from "@/db/client";
@@ -60,10 +61,10 @@ async function newRequest(): Promise<WalletRequestResponse> {
   const { requestId } = (await created.json()) as CreateRequestResponse;
   return (await (await call(walletRoute, "/x", { params: { id: requestId } })).json()) as WalletRequestResponse;
 }
-const present = (issued: Issued, request: WalletRequestResponse) =>
+const present = (issued: Issued, request: WalletRequestResponse, disclose = ["currentStudent"]) =>
   createPresentation({
     credential: issued.credential,
-    disclose: ["currentStudent"],
+    disclose,
     holderPrivateJwk: issued.holder,
     audience: request.audience,
     nonce: request.nonce,
@@ -71,9 +72,9 @@ const present = (issued: Issued, request: WalletRequestResponse) =>
   });
 const post = (id: string, presentation: string) =>
   call(presentRoute, "/x", { body: { presentation }, params: { id } });
-const answer = async (issued: Issued) => {
+const answer = async (issued: Issued, disclose?: string[]) => {
   const request = await newRequest();
-  const res = await post(request.requestId, await present(issued, request));
+  const res = await post(request.requestId, await present(issued, request, disclose));
   return (await res.json()) as PresentationResponse;
 };
 const student = () => college.issue(VCT.STUDENT_ENROLMENT, ENROLMENT_CLAIMS);
@@ -118,6 +119,33 @@ describe("issuer and key state onchain", () => {
       code: "SIGNING_KEY_NOT_AUTHORISED",
     });
     expect(await answer(await student())).toMatchObject({ outcome: "VERIFIED" });
+  });
+});
+
+describe("what is shared", () => {
+  it("TP-15: a missing required claim is INCOMPLETE, and so is a decline", async () => {
+    expect(await answer(await student(), [])).toMatchObject({
+      outcome: "INCOMPLETE",
+      code: "REQUIRED_CLAIM_MISSING",
+      disclosedClaimNames: [],
+    });
+    const { requestId } = await newRequest();
+    expect((await call(declineRoute, "/x", { body: {}, params: { id: requestId } })).ok).toBe(true);
+    expect(await rowOf(requestId)).toMatchObject({
+      state: "DECLINED",
+      outcome: "INCOMPLETE",
+      outcomeCode: "HOLDER_DECLINED",
+      nonce: null,
+    });
+  });
+
+  it("TP-16: a claim that nobody asked for makes the proof invalid", async () => {
+    // An optional claim of the policy, but the verifier did not select it.
+    const result = await answer(await student(), ["currentStudent", "institutionName"]);
+    expect(result).toMatchObject({ outcome: "REJECTED", code: "UNREQUESTED_DISCLOSURE" });
+    expect(JSON.stringify(await db().select().from(r).where(eq(r.outcomeCode, "UNREQUESTED_DISCLOSURE")))).not.toContain(
+      String(ENROLMENT_CLAIMS.institutionName),
+    );
   });
 });
 
@@ -320,7 +348,13 @@ describe("audit log", () => {
     );
     const listed = [...found!.def.matchAll(/'([A-Z_]+)'/g)].map((m) => m[1]);
     expect(listed.sort()).toEqual([...PLATFORM_AUDIT_ACTIONS].sort());
-    for (const action of PLATFORM_AUDIT_ACTIONS) await db().insert(auditLog).values({ action });
+    // Audit rows cannot be deleted, so these are never committed.
+    const undo = new Error("undo");
+    const inserted = db().transaction(async (tx) => {
+      for (const action of PLATFORM_AUDIT_ACTIONS) await tx.insert(auditLog).values({ action });
+      throw undo;
+    });
+    await expect(inserted).rejects.toBe(undo);
     await expect(db().insert(auditLog).values({ action: "OTHER" })).rejects.toThrow();
     const logins = async () => (await db().select().from(auditLog).where(eq(auditLog.action, "LOGIN"))).length;
     const before = await logins();
@@ -357,6 +391,28 @@ describe("audit log", () => {
     for (let i = 0; i < 3; i++) expect((await reset(admin)).status).toBe(204);
     expect((await reset(admin)).status).toBe(429);
     expect(await db().select().from(r).where(and(eq(r.id, requestId)))).toEqual([]);
+  });
+});
+
+describe("S-17 the environment of a production server", () => {
+  const load = (changes: Record<string, string>) => {
+    for (const [name, value] of Object.entries(changes)) vi.stubEnv(name, value);
+    resetEnv();
+    try {
+      return env();
+    } finally {
+      vi.unstubAllEnvs();
+      resetEnv();
+    }
+  };
+  it.each([
+    ["mock data", { NODE_ENV: "production", NEXT_PUBLIC_API_MOCK: "true" }, "NEXT_PUBLIC_API_MOCK"],
+    ["test hooks on Vercel", { VERCEL_ENV: "production", NEXT_PUBLIC_E2E_HOOKS: "true" }, "NEXT_PUBLIC_E2E_HOOKS"],
+    ["test documents without demo mode", { DEMO_MODE: "false", NEXT_PUBLIC_DEMO_FIXTURES: "true" }, "NEXT_PUBLIC_DEMO_FIXTURES"],
+    ["a short secret", { CRON_SECRET: "short-value" }, "CRON_SECRET"],
+  ])("refuses %s, and names the variable without its value", (_name, changes, variable) => {
+    expect(() => load(changes)).toThrow(variable);
+    expect(() => load(changes)).not.toThrow(/short-value/);
   });
 });
 
