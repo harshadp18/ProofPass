@@ -12,7 +12,8 @@
     "db:migrate": "node --env-file=../../.env ./node_modules/drizzle-kit/bin.cjs migrate",
     "db:seed": "node --env-file=../../.env --import tsx src/db/seed.ts",
     "test:int": "vitest run test/integration",
-    "test": "vitest run test/integration"
+    "test": "vitest run test/integration",
+    "register:issuer": "node --env-file=../../.env --import tsx scripts/register-demo-issuer.ts"
   },
   "dependencies": {
     "@proofpass/chain": "workspace:*",

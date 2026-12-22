@@ -13,3 +13,11 @@ SPEC tests that belong to built features but are not written yet (BUILD_PLAN §6
 | TI-09 | Metadata leaves out COMPROMISED keys | 2 | security |
 | TI-15 | Audit rows hold no claim values | 2 | one row per action is asserted in TI-07 |
 | TI-08, TI-10 to TI-12, TI-14, TI-17, TI-19, TI-20, TI-22 | T2 features | — | not built |
+| TP-08 | Issuer suspended onchain | 3 | security; the state change itself is asserted in TP-01 |
+| TP-10 | RETIRED key rules | 3 | security |
+| TP-18, TP-46 | Housekeeping on the platform | 3 | expiry on read is tested |
+| TP-19 | Body and presentation size limits | 3 | security |
+| TP-21 | No secret in the log during a verification | 3 | security |
+| TP-24, TP-25 | Busy lock, expired lock | 3 | the lock itself is tested in TP-14 |
+| TP-28, TP-29 | Audit rows of verifier actions, demo reset | 3 | |
+| TP-39 | Test evidence rules | 3 | needs a bridge credential, Phase 6 |

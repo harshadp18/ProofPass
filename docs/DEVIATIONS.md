@@ -26,6 +26,10 @@ DV-01 to DV-10 were recorded under v4.2 (`git show ab35bf4:docs/DEVIATIONS.md`) 
 | DV-22 | 2026-12-22 | §14 | `EXTENSION_ID` may be empty at startup until Phase 5. | The value comes from the extension's manifest key, which does not exist yet. |
 | DV-23 | 2026-12-22 | §8.1.2 `POST /offers` | `DIRECT` and `PAPER` answer 400 `VALIDATION_FAILED` ("This way of sending is not available."). | Both are T2 and not built; §8.1.2 has no code for this case. |
 | DV-24 | 2026-12-22 | §4.5 | `POST /offers/:id/preview` uses the `offer-nonce` limit. | The table has no row for `preview`; both are cheap reads by code. |
+| DV-25 | 2026-12-22 | §8.2.3 `POST /admin/issuers` | A reverted transaction answers 502 `CHAIN_TX_REVERTED`; `CHAIN_UNAVAILABLE` is used when the RPC cannot be reached. | More exact; both codes are in §8.3 and both leave no row. |
+| DV-26 | 2026-12-22 | §8.2.4 | Until Phase 5, `POST /verifier/requests` with `returnUrl` answers 400 `BAD_RETURN_URL`, and `receipt` is `null`. | F-28 and F-29 are Phase 5. Nothing is faked in the meantime. |
+| DV-27 | 2026-12-22 | §4.5 | `POST /requests/:id/decline` shares the `presentation` IP limit. | The table has no row for it. |
+| DV-28 | 2026-12-22 | §9.20 | `register-demo-issuer.ts` restores the database row, without a transaction, when the same issuer is already onchain. | A recreated platform database must not need a second registration, which the contract would refuse. |
 
 ## Closed
 

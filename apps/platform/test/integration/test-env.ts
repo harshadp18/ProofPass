@@ -7,6 +7,10 @@ export const SUPERUSER_URL = `postgres://postgres:postgres@localhost:${PORT}/pos
 export const TEST_DB = "proofpass_test_platform";
 export const urlFor = (role: string) => `postgres://${role}:${role}_dev@localhost:${PORT}/${TEST_DB}`;
 
+export const TEST_CHAIN_PORT = 8546;
+/** First contract of Hardhat account 0. */
+export const TEST_REGISTRY = "0x5FbDB2315678afecb367f032d93F642f64180aa3";
+
 const b64 = () => randomBytes(32).toString("base64");
 
 export const hardhatKey = (addressIndex: number) => {
@@ -31,8 +35,8 @@ export const testEnv = (): Record<string, string> => ({
   ALLOW_INSECURE_LOCALHOST: "true",
   STATUS_ANCHOR_REQUIRED: "false",
   CHAIN_ID: "31337",
-  RPC_URL_PRIMARY: "http://127.0.0.1:8546",
-  REGISTRY_ADDRESS: "0x5FbDB2315678afecb367f032d93F642f64180aa3",
+  RPC_URL_PRIMARY: `http://127.0.0.1:${TEST_CHAIN_PORT}`,
+  REGISTRY_ADDRESS: TEST_REGISTRY,
   TEST_ADMIN_PASSWORD: randomBytes(12).toString("hex"),
   TEST_VERIFIER_PASSWORD: randomBytes(12).toString("hex"),
 });

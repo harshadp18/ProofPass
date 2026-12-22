@@ -1,4 +1,5 @@
 import { randomB64u43 } from "@proofpass/core";
+import { POST as loginRoute } from "@/app/api/v1/auth/login/route";
 import { closeDb, db } from "@/db/client";
 import { rateLimits } from "@/db/schema";
 import { seed } from "@/db/seed";
@@ -53,3 +54,9 @@ export const errorCode = async (res: Response): Promise<string | undefined> =>
   ((await res.json()) as { error?: { code?: string } }).error?.code;
 
 export const cookieFrom = (res: Response): string => res.headers.get("set-cookie")!.split(";")[0]!;
+
+export async function signIn(email: string, password: string): Promise<string> {
+  const res = await call(loginRoute, "/api/v1/auth/login", { body: { email, password } });
+  if (res.status !== 204) throw new Error(`login: ${res.status}`);
+  return cookieFrom(res);
+}

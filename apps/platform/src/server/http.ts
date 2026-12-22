@@ -122,3 +122,9 @@ export function parse<T extends z.ZodType>(schema: T, value: unknown): z.output<
 
 export const parseQuery = <T extends z.ZodType>(schema: T, url: URL): z.output<T> =>
   parse(schema, Object.fromEntries(url.searchParams));
+
+/** A malformed id in the path is an unknown id. */
+export function pathId(schema: z.ZodType<string>, value: string): string {
+  if (!schema.safeParse(value).success) throw new ApiError("NOT_FOUND");
+  return value;
+}

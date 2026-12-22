@@ -17,8 +17,9 @@ Status: `not started`, `in progress`, `done`, `deferred`. A feature is `done` on
 | V-17 Shared server code | done | TI-01, TP-13; open: TI-23, TP-26, TP-30, TP-37 (TEST-DEBT) |
 | V-22 Seeds | done | seed twice; 13 policies, system verifier; issuer rows come in Phase 3 |
 | V-09 Kind gating | done | TI-27 (`/members`, `/offers` on the bridge); the `/attest/*` half comes with V-10 |
-| V-21 Housekeeping | in progress | issuer done (TI-28); platform in Phase 3 |
-| V-10 to V-16, V-18 to V-20 | not started | |
+| V-21 Housekeeping | done | TI-28; platform route built, TP-46 open (TEST-DEBT) |
+| V-18 Verification | done | TP-04 to TP-07, TP-09, TP-12, TP-14, TP-23, TP-31, TP-35, TP-38; smoke test on Base Sepolia; TP-39 open; `returnTo` comes with V-19 |
+| V-10 to V-16, V-19, V-20 | not started | |
 
 ## Features
 
