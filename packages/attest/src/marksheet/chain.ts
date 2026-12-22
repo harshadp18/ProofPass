@@ -60,22 +60,30 @@ export function subjectField(c: Certificate, oid: string): string | null {
 export const organisationOf = (c: Certificate) => subjectField(c, ORGANISATION);
 export const commonNameOf = (c: Certificate) => subjectField(c, COMMON_NAME);
 
+export async function fingerprintOf(c: Certificate): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', new Uint8Array(derOf(c)));
+  return Buffer.from(digest).toString('hex');
+}
+
+/** The entry of this signer under `root`; without a root, an entry that pins exactly this certificate. */
 export async function findSigner(
   signer: Certificate,
-  root: PdfRoot,
+  root: PdfRoot | null,
   signers: readonly PdfSigner[],
 ): Promise<PdfSigner | null> {
   const organisation = organisationOf(signer);
   const commonName = commonNameOf(signer);
-  const digest = await crypto.subtle.digest('SHA-256', new Uint8Array(derOf(signer)));
-  const sha256 = Buffer.from(digest).toString('hex');
+  const sha256 = await fingerprintOf(signer);
   return (
     signers.find(
       (s) =>
-        s.rootId === root.id &&
+        (s.rootId === undefined || s.rootId === root?.id) &&
         s.organisation === organisation &&
         s.commonName === commonName &&
         (!s.sha256 || s.sha256.replaceAll(':', '').toLowerCase() === sha256),
     ) ?? null
   );
 }
+
+export const isValidAt = (c: Certificate, at: Date): boolean =>
+  c.notBefore.value <= at && at <= c.notAfter.value;

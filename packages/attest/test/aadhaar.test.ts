@@ -31,21 +31,24 @@ const check = (person: Partial<Person>, at = AT) =>
   verifyAadhaarQr(buildText({ ...PERSON, ...person }, privateKey), anchors, at);
 
 describe('TA-01 genuine codes', () => {
-  it.each(['V1', 'V2', 'V5'] as const)('%s verifies and returns only the claims', (marker) => {
-    expect(verifyAadhaarQr(buildText(PERSON, privateKey, marker), anchors, AT)).toEqual({
-      verdict: 'CRYPTO_VERIFIED',
-      reason: 'OK',
-      evidence: 'TEST',
-      signerLabel: 'Unit test',
-      claims: {
-        ageOver18: true,
-        ageOver21: true,
-        name: 'Zoë Example',
-        gender: 'F',
-        state: 'Uttar Pradesh',
-      },
-    });
-  });
+  it.each(['V1', 'V2', 'V3', 'V4', 'V5', 'V9', 'V10'] as const)(
+    '%s verifies and returns only the claims',
+    (marker) => {
+      expect(verifyAadhaarQr(buildText(PERSON, privateKey, marker), anchors, AT)).toEqual({
+        verdict: 'CRYPTO_VERIFIED',
+        reason: 'OK',
+        evidence: 'TEST',
+        signerLabel: 'Unit test',
+        claims: {
+          ageOver18: true,
+          ageOver21: true,
+          name: 'Zoë Example',
+          gender: 'F',
+          state: 'Uttar Pradesh',
+        },
+      });
+    },
+  );
   it('accepts zlib as well as gzip', () => {
     const text = toText(signBody(buildBody(PERSON), privateKey), 'zlib');
     expect(verifyAadhaarQr(text, anchors, AT).reason).toBe('OK');
@@ -155,6 +158,22 @@ describe('TA-07 age facts', () => {
 });
 
 describe('TA-08 trust anchors', () => {
+  it('a code of any official key is recognised, whatever its version', () => {
+    // The private keys are UIDAI's, so every anchor is replaced by one of ours, one at a time.
+    const official = loadAadhaarAnchors(read, { trustTestKey: false });
+    expect(official).toHaveLength(7);
+    for (let i = 0; i < official.length; i++) {
+      // The signature of a code is 256 bytes: each key must have that size.
+      expect(official[i]!.key.asymmetricKeyDetails).toMatchObject({ modulusLength: 2048 });
+      const replaced = official.map((a, n) => (n === i ? { ...a, key: publicKey } : a));
+      for (const marker of ['V1', 'V2', 'V5'] as const)
+        expect(verifyAadhaarQr(buildText(PERSON, privateKey, marker), replaced, AT)).toMatchObject({
+          reason: 'OK',
+          evidence: 'OFFICIAL',
+          signerLabel: 'UIDAI',
+        });
+    }
+  });
   it('the test key is trusted only when it is switched on', () => {
     const official = loadAadhaarAnchors(read, { trustTestKey: false });
     expect(official.some((a) => a.evidence === 'TEST')).toBe(false);

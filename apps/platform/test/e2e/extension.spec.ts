@@ -57,7 +57,7 @@ async function openWallet(): Promise<Page> {
 }
 async function expectDenied(wallet: Page, text: string): Promise<void> {
   await expect(site.getByRole("alert")).toHaveText(text);
-  await expect(site.getByRole("button", { name: "Yes" })).toBeVisible();
+  await expect(site.getByRole("button", { name: "Yes" })).toBeDisabled();
   await expect.poll(() => wallet.isClosed()).toBe(true);
   await expect(verifyButton()).toBeEnabled();
 }
@@ -72,6 +72,21 @@ const windowCount = () =>
 test("TE-22 the proof clears the gate through the site's own Yes button", async () => {
   await site.goto(SITE);
   await expect(verifyButton()).toBeVisible();
+  // "Yes" alone does not open the gate, also when the site enables or redraws it.
+  const yes = site.getByRole("button", { name: "Yes" });
+  await expect(yes).toBeDisabled();
+  await yes.click({ force: true });
+  await site.evaluate(() => document.getElementById("yes")!.removeAttribute("disabled"));
+  await expect(yes).toBeDisabled();
+  await site.evaluate(() => {
+    const old = document.getElementById("yes")!;
+    const fresh = old.cloneNode(true) as HTMLButtonElement;
+    fresh.disabled = false;
+    fresh.onclick = old.onclick;
+    old.replaceWith(fresh);
+  });
+  await expect(yes).toBeDisabled();
+  await expect(site).toHaveTitle("Drinks magazine");
   // A script of the page cannot start a flow.
   await site.evaluate(() =>
     document.querySelector("proofpass-gate")!.shadowRoot!.querySelector("button")!.click(),
@@ -94,6 +109,30 @@ test("TE-22 the proof clears the gate through the site's own Yes button", async 
   await expect.poll(() => context.pages().length).toBe(1);
   expect(await site.evaluate(() => document.visibilityState)).toBe("visible");
   expect(await windowCount()).toBe(1);
+});
+
+test("TE-35 strict mode refuses a demo credential", async () => {
+  const popup = await context.newPage();
+  const id = new URL(context.serviceWorkers()[0]!.url()).host;
+  await popup.goto(`chrome-extension://${id}/popup.html`);
+  const strict = popup.getByRole("checkbox", { name: /Strict mode/ });
+  await expect(popup.getByRole("status")).toContainText("Demo mode is on");
+  await strict.check();
+  await expect(popup.getByRole("status")).toHaveText("Strict mode is on.");
+
+  await site.goto(SITE);
+  await site.bringToFront();
+  const wallet = await openWallet();
+  await wallet.getByRole("button", { name: "Approve and share" }).click();
+  await expectDenied(
+    wallet,
+    "Strict mode is on. Only a genuine Aadhaar document with a UIDAI signature opens this gate.",
+  );
+  await popup.reload();
+  await expect(strict).toBeChecked();
+  await strict.uncheck();
+  await expect(popup.getByRole("status")).toContainText("Demo mode is on");
+  await popup.close();
 });
 
 test("TE-23 the gate stays closed without a proof of over 21", async () => {

@@ -83,6 +83,9 @@ async function createEnv() {
     const host = role === 'pp_migrator' ? direct : direct.replace('.', '-pooler.');
     return `postgres://${role}:${roles[role]}@${host}/${database}?sslmode=verify-full`;
   };
+  /** The wallet accounts of the demo students; the platform and the college need the same value. */
+  const { SEED_STUDENT_PASSWORD } = save('students', { SEED_STUDENT_PASSWORD: password });
+  const students = { SEED_STUDENT_PASSWORD: SEED_STUDENT_PASSWORD! };
   const common = {
     NODE_ENV: 'production',
     PLATFORM_ORIGIN: originOf('platform'),
@@ -106,6 +109,7 @@ async function createEnv() {
   };
   save('college', {
     ...issuer,
+    ...students,
     ISSUER_ORIGIN: originOf('college'),
     ISSUER_KIND: 'COLLEGE',
     ISSUER_DISPLAY_NAME: 'Demo College of Engineering',
@@ -144,6 +148,7 @@ async function createEnv() {
     EXTENSION_ID: local.EXTENSION_ID!,
     SEED_PLATFORM_ADMIN_PASSWORD: password,
     SEED_VERIFIER_PASSWORD: password,
+    ...students,
     SEED_PARTNER_DOMAIN: new URL(originOf('partner')).host,
     SEED_PARTNER_API_KEY: () => `pp_sk_${token()}`,
   });

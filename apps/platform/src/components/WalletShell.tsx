@@ -5,7 +5,8 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect } from "react";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/cn";
-import { useInboxCount, useWalletStore } from "@/lib/wallet/store";
+import { useInboxCount, useInboxPolling } from "@/lib/wallet/inbox";
+import { useWalletStore } from "@/lib/wallet/store";
 import { Backdrop } from "./Backdrop";
 import { StorageBlocked } from "./StorageBlocked";
 import { Toast } from "./ui";
@@ -50,7 +51,7 @@ function AccountMenu({
           </span>
           <div className="min-w-0">
             <p className="truncate text-[14px] font-semibold text-ink">
-              {username ? `@${username}` : "Holder"}
+              {!username ? "Holder" : username.includes("@") ? username : `@${username}`}
             </p>
             <p className="font-mono text-[10px] font-medium uppercase tracking-[0.06em] text-ok">
               Unlocked
@@ -100,6 +101,7 @@ export function WalletShell({
   const status = useWalletStore((s) => s.status);
   const username = useWalletStore((s) => s.username);
   const inboxCount = useInboxCount();
+  useInboxPolling();
   const toastMessage = useWalletStore((s) => s.toastMessage);
   const init = useWalletStore((s) => s.init);
   const lock = useWalletStore((s) => s.lock);
@@ -136,7 +138,7 @@ export function WalletShell({
           <header className="sticky top-0 z-30 hidden h-16 border-b border-white/70 glass-nav md:block">
             <div className="mx-auto flex h-full max-w-5xl items-center justify-between gap-3 px-4 lg:px-6">
               <Link
-                href="/"
+                href="/wallet"
                 className="inline-flex min-h-[44px] shrink-0 items-center gap-2 font-display text-[15px] lg:text-[16px] font-bold tracking-[-0.01em] text-ink whitespace-nowrap"
               >
                 <BrandMark size={19} />
@@ -194,7 +196,7 @@ export function WalletShell({
           {/* Phone sticky frosted top bar (< md) */}
           <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-white/70 glass-nav px-4 md:hidden">
             <Link
-              href="/"
+              href="/wallet"
               className="inline-flex min-h-[44px] items-center gap-2 text-[13px] font-bold uppercase tracking-[0.1em] text-ink"
             >
               <BrandMark size={18} />

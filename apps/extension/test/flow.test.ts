@@ -12,7 +12,8 @@ import {
 } from '@proofpass/core';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createFlow, type FlowDeps } from '../src/background/flow';
-import { FAILED } from '../src/background/receipt';
+import { FAILED, NOT_GENUINE } from '../src/background/receipt';
+import { isStrict, setStrict } from '../src/shared/settings';
 
 const PLATFORM = 'https://platform.example';
 const SITE = 'https://unsobered.com';
@@ -29,6 +30,7 @@ let closed: number[];
 let stored: Map<string, unknown>;
 let siteUrl: string;
 let clock: number;
+let strict: () => Promise<boolean>;
 /** Answer of `/result`; a test replaces it. */
 let result: (body: Record<string, string>) => Promise<Response>;
 let flow: ReturnType<typeof createFlow>;
@@ -64,11 +66,13 @@ beforeEach(() => {
   siteUrl = `${SITE}/some/page`;
   clock = Date.UTC(2026, 11, 23);
   result = () => completed();
+  strict = async () => false;
   const deps: FlowDeps = {
     runtimeId: KEY,
     platformOrigin: PLATFORM,
     receiptKey,
     now: () => clock,
+    strict: () => strict(),
     setTitle: () => undefined,
     fetch: (async (url: string, init: RequestInit) => {
       const body = JSON.parse(init.body as string) as Record<string, string>;
@@ -264,6 +268,49 @@ describe('finish', () => {
     expect(stored.has(`cleared:${SITE_TAB}`)).toBe(false);
   });
 
+  it('TX-13: strict mode clears only for a genuine document', async () => {
+    const document = { assurance: 'DOCUMENT_ATTESTED' } as const;
+    const cases: [Partial<ReceiptInput>, object][] = [
+      [{ ...document, evidence: 'OFFICIAL' }, { t: 'PP_CLEAR' }],
+      [
+        { ...document, evidence: 'TEST' },
+        { t: 'PP_DENIED', text: NOT_GENUINE },
+      ],
+      // The demo college is an institution, not a document.
+      [{ evidence: null }, { t: 'PP_DENIED', text: NOT_GENUINE }],
+    ];
+    strict = async () => true;
+    for (const [change, message] of cases) {
+      log = { requests: [], sent: [] };
+      result = () => completed(change);
+      await start();
+      await finish();
+      expect(log.sent).toEqual([message]);
+    }
+    // A setting that cannot be read opens nothing.
+    log = { requests: [], sent: [] };
+    strict = () => Promise.reject(new Error('storage'));
+    result = () => completed({ ...document, evidence: 'OFFICIAL' });
+    await start();
+    await finish();
+    expect(log.sent).toEqual([{ t: 'PP_DENIED', text: FAILED }]);
+  });
+
+  it('TX-13: demo mode is the default, and a damaged setting counts as strict', async () => {
+    const values: Record<string, unknown> = {};
+    const storage = {
+      get: async () => ({ ...values }),
+      set: async (items: object) => void Object.assign(values, items),
+    } as unknown as chrome.storage.StorageArea;
+    expect(await isStrict(storage)).toBe(false);
+    await setStrict(storage, true);
+    expect(await isStrict(storage)).toBe(true);
+    await setStrict(storage, false);
+    expect(await isStrict(storage)).toBe(false);
+    values.acceptTestEvidence = 'x';
+    expect(await isStrict(storage)).toBe(true);
+  });
+
   it('a closed wallet tab, a late answer or a site tab that moved never clears', async () => {
     await start();
     await flow.onTabRemoved(WALLET_TAB);
@@ -304,7 +351,7 @@ describe('TX-10 the built files', () => {
       'web_accessible_resources',
     ])
       expect(manifest).not.toHaveProperty(key);
-    for (const file of ['background.js', 'content.js'])
+    for (const file of ['background.js', 'content.js', 'popup.js', 'popup.html'])
       expect(read(file)).not.toMatch(/pp_sk_|PRIVATE|"d":"|windows\.create|window\.open/);
   });
 });

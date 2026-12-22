@@ -166,10 +166,16 @@ export const CreateRequestBody = z
     optionalClaims: z.array(z.string()),
     returnUrl: z.string().max(512).optional(),
     state: B64u43.optional(),
+    /** Delivers the request to the Activity of this wallet account (DV-52). */
+    walletEmail: Email.optional(),
   })
   .refine((v) => (v.returnUrl === undefined) === (v.state === undefined), {
     message: 'returnUrl and state must be sent together',
     path: ['state'],
+  })
+  .refine((v) => v.returnUrl === undefined || v.walletEmail === undefined, {
+    message: 'a request goes to a wallet or through a website, not both',
+    path: ['walletEmail'],
   });
 export type CreateRequestBody = z.infer<typeof CreateRequestBody>;
 export const CreateRequestResponse = z.object({
@@ -182,6 +188,25 @@ export const CreateRequestResponse = z.object({
   purpose: z.string(),
 });
 export type CreateRequestResponse = z.infer<typeof CreateRequestResponse>;
+
+/** `GET /api/v1/wallet/inbox`, header `x-mailbox-secret` (DV-52). */
+export const WalletInboxResponse = z.object({
+  /** Issuers that keep a mailbox for this account too. */
+  issuerOrigins: z.array(z.string()),
+  requests: z
+    .array(
+      z.object({
+        requestId: Id22,
+        verifierName: z.string(),
+        verifierDomain: z.string(),
+        purpose: z.string(),
+        createdAt: Iso,
+        expiresAt: Iso,
+      }),
+    )
+    .max(20),
+});
+export type WalletInboxResponse = z.infer<typeof WalletInboxResponse>;
 
 /**
  * `disclosedClaims` holds exactly what the holder disclosed. `ageOver18: false` is a VERIFIED

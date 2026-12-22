@@ -287,6 +287,7 @@ export async function verifyPresentation(
         outcome,
         outcomeCode: code,
         nonce: null,
+        walletAccountId: null,
         verifyingUntil: null,
         completedAt: sql`now()`,
         issuerName: issuer.name,

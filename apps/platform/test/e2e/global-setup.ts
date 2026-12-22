@@ -12,6 +12,7 @@ import {
   issuerPassword,
   partnerKey,
   platformEnv,
+  studentPassword,
   verifierPassword,
 } from "./env";
 
@@ -30,7 +31,11 @@ export default async function setup() {
     await createDatabase(TEST_BRIDGE_DB);
     for (const env of [issuerEnv(), bridgeEnv()]) {
       run("../issuer", env, "scripts/generate-key.ts");
-      run("../issuer", { ...env, SEED_ISSUER_ADMIN_PASSWORD: issuerPassword() }, "src/db/seed.ts");
+      const passwords = {
+        SEED_ISSUER_ADMIN_PASSWORD: issuerPassword(),
+        SEED_STUDENT_PASSWORD: studentPassword(),
+      };
+      run("../issuer", { ...env, ...passwords }, "src/db/seed.ts");
     }
     run(
       ".",
@@ -39,6 +44,7 @@ export default async function setup() {
         SEED_PLATFORM_ADMIN_PASSWORD: verifierPassword(),
         SEED_VERIFIER_PASSWORD: verifierPassword(),
         SEED_PARTNER_API_KEY: partnerKey(),
+        SEED_STUDENT_PASSWORD: studentPassword(),
       },
       "src/db/seed.ts",
     );

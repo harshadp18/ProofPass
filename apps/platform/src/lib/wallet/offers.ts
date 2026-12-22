@@ -32,11 +32,21 @@ export async function resolveIssuer(origin: string): Promise<IssuerResolveRespon
   }
 }
 
+type Mailboxes = Record<string, string>;
+/** Only the mailbox of this issuer, never another one. */
+function authOf({ iss, code }: PendingOffer, mailboxes: Mailboxes): Record<string, string> {
+  if (code) return { "x-offer-code": code };
+  return Object.hasOwn(mailboxes, iss) ? { "x-mailbox-secret": mailboxes[iss]! } : {};
+}
+
 /** Call only after `resolveIssuer(offer.iss)` returned an issuer. */
-export const previewOffer = (offer: PendingOffer): Promise<OfferPreviewResponse> =>
+export const previewOffer = (
+  offer: PendingOffer,
+  mailboxes: Mailboxes,
+): Promise<OfferPreviewResponse> =>
   apiFetch(`${offer.iss}/api/v1/offers/${offer.offerId}/preview`, {
     method: "POST",
-    headers: { "x-offer-code": offer.code },
+    headers: authOf(offer, mailboxes),
     schema: OfferPreviewResponse,
   });
 
@@ -51,10 +61,11 @@ export async function redeemOffer(
   offer: PendingOffer,
   issuer: IssuerResolveResponse,
   preview: OfferPreviewResponse,
+  mailboxes: Mailboxes,
 ): Promise<VaultCredential> {
   const { privateJwk, publicJwk } = await generateP256();
   const url = `${offer.iss}/api/v1/offers/${offer.offerId}`;
-  const headers = { "x-offer-code": offer.code };
+  const headers = authOf(offer, mailboxes);
   const { cNonce } = await apiFetch(`${url}/nonce`, {
     method: "POST",
     headers,
@@ -83,7 +94,7 @@ export async function redeemOffer(
     claims,
     expiresAt,
     addedAt: new Date().toISOString(),
-    source: "DIGITAL_OFFER",
+    source: offer.code ? "DIGITAL_OFFER" : "DIRECT_OFFER",
   };
 }
 

@@ -8,7 +8,6 @@ import {
   AttestAadhaarRequest,
   AttestNonceResponse,
   AttestResponse,
-  MAX_DOCUMENT_BYTES,
   type AttestReason,
   type Verdict,
 } from "@proofpass/core/api/bridge";
@@ -16,6 +15,8 @@ import type { IssuerResolveResponse } from "@proofpass/core/api/platform";
 import { VCT } from "@proofpass/core/vct";
 import { apiFetch } from "@/lib/api-client";
 import { checkCredential, InvalidCredentialError } from "./offers";
+import { qrKind } from "./qr-plan";
+import type { Seen } from "./qr-scan";
 import type { VaultCredential } from "./vault";
 
 export type DocumentKind = "AADHAAR" | "MARKSHEET";
@@ -24,7 +25,8 @@ export type DocumentKind = "AADHAAR" | "MARKSHEET";
 export const BRIDGE_ORIGIN = process.env.NEXT_PUBLIC_BRIDGE_ORIGIN || null;
 export const hasDemoFixtures = process.env.NEXT_PUBLIC_DEMO_FIXTURES === "true";
 
-export const QR_IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp"];
+/** An Aadhaar document is read on this device only, so this limit just protects its memory. */
+const MAX_LOCAL_BYTES = 30_000_000;
 
 /**
  * A PDF above this is not sent. Below the 5,000,000 bytes of the SPEC, because the hosting plan
@@ -82,22 +84,61 @@ export const reasonText = (reason: AttestReason): string => REASON_TEXT[reason];
 /** A message for the holder. */
 export class DocumentError extends Error {}
 
-const UNREADABLE =
-  "We couldn't read a QR code. Crop the picture to the QR code and use an image at least 800 px wide.";
+export const LEGACY_XML_TEXT =
+  "This is an older unsigned Aadhaar XML QR code without a UIDAI digital signature. Please download a fresh e-Aadhaar PDF from myaadhaar.uidai.gov.in and upload the PDF directly here.";
 
-/** Text of the QR code in a picture. */
-export async function readQrImage(file: Blob): Promise<string> {
-  if (file.type === "application/pdf")
-    throw new DocumentError("Open the PDF and upload a screenshot of the QR code.");
-  if (!QR_IMAGE_TYPES.includes(file.type))
-    throw new DocumentError("Use a PNG, JPEG or WebP picture.");
-  if (file.size > MAX_DOCUMENT_BYTES)
-    throw new DocumentError("This picture is too large. Use a picture under 5 MB.");
-  const { default: QrScanner } = await import("qr-scanner");
+/** An old XML code has no signature that could be checked, so it is refused at once. */
+export function refuseLegacyQr(text: string): string {
+  if (qrKind(text.trim()) === "LEGACY_XML") throw new DocumentError(LEGACY_XML_TEXT);
+  return text.trim();
+}
+
+/** The PDF needs its password; `wrong` after a password that did not open it. */
+export class PasswordNeeded extends Error {
+  constructor(readonly wrong: boolean) {
+    super("password");
+  }
+}
+
+/**
+ * Text of the QR code in a whole document: a photo, a screenshot or a PDF. The file and its password
+ * are used in this browser only; the caller sends nothing but the returned text.
+ */
+export async function readAadhaarFile(file: Blob, password?: string): Promise<string> {
+  const isPdf = file.type === "application/pdf";
+  if (!isPdf && !file.type.startsWith("image/"))
+    throw new DocumentError("Use a picture or a PDF of the document.");
+  if (file.size > MAX_LOCAL_BYTES)
+    throw new DocumentError("This file is too large. Use a file under 30 MB.");
+  const { findSecureQr, openQrReader } = await import("./qr-scan");
+  const reader = openQrReader();
+  const seen: Seen = { legacy: false, other: null };
   try {
-    return (await QrScanner.scanImage(file, { returnDetailedScanResult: true })).data;
-  } catch {
-    throw new DocumentError(UNREADABLE);
+    let found: string | null;
+    if (isPdf) {
+      const { visitPages, PdfPasswordError } = await import("./pdf-pages");
+      const data = await file.arrayBuffer();
+      found = await visitPages(data, password, (page) => findSecureQr(page, reader, seen)).catch(
+        (e: unknown) => {
+          if (e instanceof PdfPasswordError) throw new PasswordNeeded(e.wrong);
+          throw new DocumentError("We couldn't open this PDF. Download it again, or use a picture.");
+        },
+      );
+    } else {
+      const picture = await createImageBitmap(file).catch(() => {
+        throw new DocumentError("This picture can't be opened here. Use a JPEG, a PNG or the PDF.");
+      });
+      found = await findSecureQr(picture, reader, seen).finally(() => picture.close());
+    }
+    if (found !== null) return found;
+    if (seen.legacy) throw new DocumentError(LEGACY_XML_TEXT);
+    // Another kind of code: the check on this device explains why it is refused.
+    if (seen.other !== null) return seen.other;
+    throw new DocumentError(
+      "We couldn't find a QR code. Use the PDF from UIDAI, or a sharper picture of the whole document.",
+    );
+  } finally {
+    reader.close();
   }
 }
 

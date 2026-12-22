@@ -47,6 +47,13 @@ await build({
   format: 'iife',
 });
 
+await build({
+  ...common,
+  entryPoints: ['src/popup/index.ts'],
+  outfile: `${out}/popup.js`,
+  format: 'iife',
+});
+
 // The sites come from the list that the platform uses too.
 const { outputFiles } = await build({
   ...common,
@@ -62,5 +69,6 @@ const manifest = JSON.parse(await readFile(`${here}/manifest.template.json`, 'ut
 manifest.host_permissions = [`${origin}/*`, ...sites];
 manifest.content_scripts[0].matches = sites;
 await writeFile(`${out}/manifest.json`, `${JSON.stringify(manifest, null, 2)}\n`);
+await cp(`${here}/popup.html`, `${out}/popup.html`);
 await cp(`${here}/icon-128.png`, `${out}/icon-128.png`);
 console.log(`Built for ${origin} in ${out}`);

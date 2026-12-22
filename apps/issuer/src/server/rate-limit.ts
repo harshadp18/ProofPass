@@ -17,7 +17,7 @@ export const LIMITS = {
   "doc-get": { limit: 60, windowSeconds: MINUTE },
   "doc-attempt": { limit: 10, windowSeconds: MINUTE },
   "inbox-link": { limit: 10, windowSeconds: MINUTE },
-  "inbox-get": { limit: 60, windowSeconds: MINUTE },
+  "inbox-get": { limit: 120, windowSeconds: MINUTE },
   "demo-reset": { limit: 3, windowSeconds: 60 * MINUTE },
   "attest-nonce": { limit: 20, windowSeconds: MINUTE },
   "attest-doc": { limit: 10, windowSeconds: MINUTE },

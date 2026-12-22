@@ -11,7 +11,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { PortalState } from "@/components/PortalState";
 import { VerifierNav } from "@/components/VerifierNav";
-import { Banner, Button, Card, Pill } from "@/components/ui";
+import { Banner, Button, Card, Field, Pill } from "@/components/ui";
 import { ScanIcon } from "@/components/ui/icons";
 import { cn } from "@/lib/cn";
 import { apiFetch, messageOf } from "@/lib/api-client";
@@ -38,6 +38,7 @@ function NewRequestForm({ policies }: { policies: PolicyJson[] }) {
   const router = useRouter();
   const [selectedId, setSelectedId] = useState("student-discount");
   const [selectedOptional, setSelectedOptional] = useState<string[]>([]);
+  const [walletEmail, setWalletEmail] = useState("");
   const create = useMutation({
     mutationFn: (body: CreateRequestBody) =>
       apiFetch("/api/v1/verifier/requests", { method: "POST", body, schema: CreateRequestResponse }),
@@ -62,6 +63,7 @@ function NewRequestForm({ policies }: { policies: PolicyJson[] }) {
     create.mutate({
       policyId,
       optionalClaims: policyId === selectedPolicy.id ? selectedOptional : [],
+      ...(walletEmail.trim() ? { walletEmail: walletEmail.trim() } : {}),
     });
   }
 
@@ -270,6 +272,16 @@ function NewRequestForm({ policies }: { policies: PolicyJson[] }) {
                   </dd>
                 </div>
               </dl>
+
+              <Field
+                label="Wallet email (optional)"
+                type="email"
+                autoComplete="off"
+                value={walletEmail}
+                onChange={(e) => setWalletEmail(e.target.value)}
+                placeholder="student001@demo.proofpass"
+                helper="The request appears in this wallet's Activity. Leave it empty for a person who scans the QR."
+              />
 
               <Button
                 variant="primary"

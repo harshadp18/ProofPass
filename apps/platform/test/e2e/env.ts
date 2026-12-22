@@ -29,6 +29,8 @@ const b64 = () => randomBytes(32).toString("base64");
 
 export const issuerPassword = () => shared("E2E_ISSUER_PASSWORD", hex);
 export const verifierPassword = () => shared("E2E_VERIFIER_PASSWORD", hex);
+/** Of the wallet accounts of the demo students. */
+export const studentPassword = () => shared("E2E_STUDENT_PASSWORD", hex);
 export const partnerKey = () => shared("E2E_PARTNER_KEY", () => `pp_sk_${b64url()}`);
 const receiptJwk = () => shared("E2E_RECEIPT_JWK", receiptKey);
 

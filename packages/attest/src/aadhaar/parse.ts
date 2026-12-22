@@ -15,9 +15,9 @@ const LAYOUTS = {
 
 /** `null` when the text part does not have all its fields. The photo behind it is never read. */
 export function parseFields(body: Buffer): AadhaarFields | null {
-  const hasMarker =
-    body[0] === 0x56 && body[1]! >= 0x32 && body[1]! <= 0x39 && body[2] === DELIMITER;
-  const layout = hasMarker ? LAYOUTS.marked : LAYOUTS.v1;
+  // `V2` and later. A code without a marker starts with the mobile and e-mail indicator.
+  const marker = body.toString('latin1', 0, Math.min(Math.max(body.indexOf(DELIMITER), 0), 4));
+  const layout = /^V([2-9]|[1-9]\d)$/.test(marker) ? LAYOUTS.marked : LAYOUTS.v1;
   const bounds: { start: number; end: number }[] = [];
   let start = 0;
   while (bounds.length < layout.fields) {

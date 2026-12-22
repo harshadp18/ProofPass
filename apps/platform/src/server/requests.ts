@@ -9,7 +9,7 @@ import type {
 import { checkRequestedOptional, validatePolicy } from "@proofpass/core";
 import { and, eq, lt, or, sql } from "drizzle-orm";
 import { db, type Tx } from "@/db/client";
-import { verificationEvents, verificationRequests, verifiers } from "@/db/schema";
+import { verificationEvents, verificationRequests, verifiers, walletAccounts } from "@/db/schema";
 import { env } from "@/env";
 import { withLabels } from "./checks";
 import { ApiError } from "./http";
@@ -68,9 +68,13 @@ export function returnTo(row: RequestRow): string | null {
 
 export async function createRequest(
   verifier: { id: string; domain: string },
-  { policyId, optionalClaims, returnUrl, state }: CreateRequestBody,
+  { policyId, optionalClaims, returnUrl, state, walletEmail }: CreateRequestBody,
 ): Promise<CreateRequestResponse> {
-  if (returnUrl === undefined) return insertRequest(verifier.id, policyId, optionalClaims);
+  if (returnUrl === undefined)
+    return insertRequest(verifier.id, policyId, optionalClaims, {
+      channel: "QR",
+      walletAccountId: await findAccount(walletEmail),
+    });
   return insertRequest(verifier.id, policyId, optionalClaims, {
     channel: "REDIRECT",
     returnUrl: checkReturnUrl(returnUrl, verifier.domain),
@@ -78,9 +82,19 @@ export async function createRequest(
   });
 }
 
+/** The answer is the same for an unknown email, so nobody can test which wallets exist. */
+async function findAccount(email: string | undefined): Promise<string | null> {
+  if (email === undefined) return null;
+  const [account] = await db()
+    .select({ id: walletAccounts.id })
+    .from(walletAccounts)
+    .where(eq(walletAccounts.email, email.toLowerCase()));
+  return account?.id ?? null;
+}
+
 type ChannelFields = Pick<
   typeof verificationRequests.$inferInsert,
-  "channel" | "returnUrl" | "clientState" | "nonceHash" | "siteOrigin"
+  "walletAccountId" | "channel" | "returnUrl" | "clientState" | "nonceHash" | "siteOrigin"
 >;
 /** `also` runs in the same transaction. */
 export async function insertRequest(
@@ -149,7 +163,7 @@ export async function loadRequest(id: string): Promise<RequestRow> {
 export async function expireRequests(tx: Tx, id?: string): Promise<number> {
   const rows = await tx
     .update(r)
-    .set({ state: "EXPIRED", nonce: null, verifyingUntil: null })
+    .set({ state: "EXPIRED", nonce: null, walletAccountId: null, verifyingUntil: null })
     .where(and(isOpen, sql`${r.expiresAt} <= now()`, id === undefined ? undefined : eq(r.id, id)))
     .returning({ id: r.id, verifierId: r.verifierId });
   for (const row of rows) await addEvent(row, { kind: "EXPIRED" }, tx);
@@ -238,7 +252,7 @@ export async function cancelRequest(verifierId: string, id: string): Promise<voi
   await db().transaction(async (tx) => {
     const done = await tx
       .update(r)
-      .set({ state: "CANCELLED", nonce: null, verifyingUntil: null })
+      .set({ state: "CANCELLED", nonce: null, walletAccountId: null, verifyingUntil: null })
       .where(and(eq(r.id, id), isOpen))
       .returning({ id: r.id });
     if (done.length === 0) throw new ApiError("INVALID_TRANSITION");
@@ -254,7 +268,7 @@ export async function declineRequest(id: string): Promise<{ returnTo: string | n
   await db().transaction(async (tx) => {
     const done = await tx
       .update(r)
-      .set({ state: "DECLINED", ...result, nonce: null, verifyingUntil: null, completedAt: sql`now()` })
+      .set({ state: "DECLINED", ...result, nonce: null, walletAccountId: null, verifyingUntil: null, completedAt: sql`now()` })
       .where(and(eq(r.id, id), isOpen))
       .returning({ id: r.id });
     if (done.length === 0) throw new ApiError("REQUEST_BUSY");

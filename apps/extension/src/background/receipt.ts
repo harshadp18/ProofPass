@@ -5,14 +5,17 @@ import { verifyReceipt, type ReceiptExpectation } from '@proofpass/core/receipt'
 import { CLAIM_LABELS } from '@proofpass/core/vct';
 
 export const FAILED = "Couldn't complete the check. Nothing was changed.";
+export const NOT_GENUINE =
+  'Strict mode is on. Only a genuine Aadhaar document with a UIDAI signature opens this gate.';
 
 export type Decision = { clear: true } | { clear: false; text: string };
 export const deny = (text: string): Decision => ({ clear: false, text });
 
-/** Clears only for a valid receipt with outcome VERIFIED and the claim exactly `true`. */
+/** Clears only for a valid receipt with outcome VERIFIED and the claim exactly `true`. `strict` refuses more. */
 export async function decide(
   receipt: string | null,
   claim: ExtSite['claim'],
+  strict: boolean,
   expected: ReceiptExpectation,
 ): Promise<Decision> {
   if (!receipt) return deny(FAILED);
@@ -24,7 +27,9 @@ export async function decide(
   }
   if (payload.outcome === 'VERIFIED') {
     const value = payload.disclosedClaims[claim];
-    if (value === true) return { clear: true };
+    // `OFFICIAL` = the bridge checked the document against the pinned UIDAI keys.
+    if (value === true)
+      return strict && payload.evidence !== 'OFFICIAL' ? deny(NOT_GENUINE) : { clear: true };
     if (value === false)
       return deny(`Your credential says ${CLAIM_LABELS[claim]}: No. The gate was left closed.`);
     return deny(FAILED);

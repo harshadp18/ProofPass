@@ -12,6 +12,9 @@ export const verifierPassword = () => process.env.TEST_VERIFIER_PASSWORD!;
 /** Key of the seeded "Demo Cinema", whose domain is `localhost`. */
 export const PARTNER_KEY = `pp_sk_${randomB64u43()}`;
 
+/** Of the wallet accounts of the demo students. */
+export const STUDENT_PASSWORD = randomB64u43();
+
 export async function prepare(): Promise<void> {
   // Another file may have locked the account.
   await db().delete(rateLimits);
@@ -20,6 +23,7 @@ export async function prepare(): Promise<void> {
     verifierPassword: verifierPassword(),
     partnerDomain: "localhost",
     partnerApiKey: PARTNER_KEY,
+    studentPassword: STUDENT_PASSWORD,
   });
 }
 export { closeDb };

@@ -1,13 +1,13 @@
 /** Demo seed (SPEC §9.20). Idempotent. All people are fake. Prints no password. */
 import { pathToFileURL } from "node:url";
-import type { IssuerKind } from "@proofpass/core";
-import { eq, sql } from "drizzle-orm";
+import { demoStudentEmail, deriveMailboxSecret, mailboxHash, type IssuerKind } from "@proofpass/core";
+import { and, eq, ne, sql } from "drizzle-orm";
 import { env } from "@/env";
 import { ATTRIBUTES_BY_KIND } from "@/server/kinds";
 import { hashPassword, passwordProblem, verifyPassword } from "@/server/password";
 import { ensureStatusList } from "@/server/status-lists";
 import { closeDb, db } from "./client";
-import { admins, members, semesterResults, sessions } from "./schema";
+import { admins, members, semesterResults, sessions, walletLinks } from "./schema";
 
 const ADMIN_EMAIL: Record<IssuerKind, string> = {
   COLLEGE: "college-admin@demo.proofpass",
@@ -105,7 +105,21 @@ async function seedAdmin(email: string, password: string): Promise<void> {
   await db().delete(sessions).where(eq(sessions.adminId, admin.id));
 }
 
-async function seedMembers(kind: IssuerKind): Promise<void> {
+/** Links a student to a wallet account, so that offers arrive without a link (DV-52). */
+async function seedWalletLink(memberId: string, ref: string, password: string): Promise<void> {
+  const email = demoStudentEmail(ref);
+  const problem = passwordProblem(email, password);
+  if (problem) throw new Error(`SEED_STUDENT_PASSWORD ${problem}`);
+  const secretHash = await mailboxHash(
+    await deriveMailboxSecret(password, env().ISSUER_ORIGIN, email),
+  );
+  await db()
+    .delete(walletLinks)
+    .where(and(eq(walletLinks.memberId, memberId), ne(walletLinks.secretHash, secretHash)));
+  await db().insert(walletLinks).values({ secretHash, memberId }).onConflictDoNothing();
+}
+
+async function seedMembers(kind: IssuerKind, studentPassword?: string): Promise<void> {
   const schema = ATTRIBUTES_BY_KIND[kind];
   for (const m of MEMBERS[kind]) {
     const values = {
@@ -119,6 +133,8 @@ async function seedMembers(kind: IssuerKind): Promise<void> {
       .values({ memberRef: m.ref, ...values })
       .onConflictDoUpdate({ target: members.memberRef, set: values })
       .returning({ id: members.id });
+    if (kind === "COLLEGE" && studentPassword)
+      await seedWalletLink(row!.id, m.ref, studentPassword);
     if (m.semester1) {
       await db()
         .insert(semesterResults)
@@ -131,17 +147,21 @@ async function seedMembers(kind: IssuerKind): Promise<void> {
   }
 }
 
-export async function seed(adminPassword: string): Promise<{ email: string; members: number }> {
+/** Without `studentPassword` the students get no wallet account. */
+export async function seed(
+  adminPassword: string,
+  studentPassword?: string,
+): Promise<{ email: string; members: number }> {
   const kind = env().ISSUER_KIND;
   const email = ADMIN_EMAIL[kind];
   await seedAdmin(email, adminPassword);
-  await seedMembers(kind);
+  await seedMembers(kind, studentPassword);
   await ensureStatusList();
   return { email, members: MEMBERS[kind].length };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  seed(process.env.SEED_ISSUER_ADMIN_PASSWORD ?? "")
+  seed(process.env.SEED_ISSUER_ADMIN_PASSWORD ?? "", process.env.SEED_STUDENT_PASSWORD)
     .then((r) =>
       console.log(`Seeded ${env().ISSUER_KIND}: admin ${r.email}, ${r.members} members, status list`),
     )

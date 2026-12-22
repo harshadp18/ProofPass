@@ -3,7 +3,7 @@ import type { Certificate } from 'pkijs';
 import { PDF_SIGNERS, type PdfSigner } from '../trust/signers';
 import type { PdfRoot } from '../trust/pdf-roots';
 import { VERDICT_BY_REASON, type AttestReason, type Evidence, type Verdict } from '../verdict';
-import { findRoot, findSigner } from './chain';
+import { findRoot, findSigner, isValidAt } from './chain';
 import { toMarksheetClaims, type MarksheetClaims } from './claims';
 import { checkPdfSignature } from './pdf-signature';
 import { demoBoard } from './profiles/demo-board';
@@ -25,7 +25,10 @@ export type MarksheetResult =
       signerLabel: string | null;
     };
 
-/** `cbse-xii` is written from a real file only (TA-13). */
+/**
+ * A layout is written from a real file only (TA-13). DigiLocker has a trusted signer but no layout yet,
+ * so its files are reported as genuine and give no credential.
+ */
 const PROFILES: readonly Profile[] = [demoBoard];
 
 export async function verifyMarksheetPdf(
@@ -49,17 +52,14 @@ export async function verifyMarksheetPdf(
   const embedded = (signedData.certificates ?? []).filter(
     (c): c is Certificate => 'tbsView' in c && 'subjectPublicKeyInfo' in c,
   );
-  const root = await findRoot(
-    signer,
-    embedded,
-    roots,
-    signingTime && signingTime <= at ? signingTime : at,
-  );
-  if (!root) return rejected('CHAIN_NOT_TRUSTED');
+  const checkDate = signingTime && signingTime <= at ? signingTime : at;
+  const root = await findRoot(signer, embedded, roots, checkDate);
   // The name of an unknown signer can be a person's name: it is not returned.
   const known = await findSigner(signer, root, signers);
+  if (!root && !(known && isValidAt(signer, checkDate))) return rejected('CHAIN_NOT_TRUSTED');
   if (!known) return rejected('SIGNER_NOT_ALLOWLISTED');
-  evidence = root.evidence;
+  // Only a root can be a test root. A pinned certificate without a root is a real one.
+  evidence = root?.evidence ?? 'OFFICIAL';
   signerLabel = known.label;
 
   const text = await extractText(pdf);

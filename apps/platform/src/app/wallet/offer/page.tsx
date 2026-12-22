@@ -11,8 +11,10 @@ import { Banner, Button, Card, LinkButton, Pill } from "@/components/ui";
 import { CheckIcon } from "@/components/ui/icons";
 import { ApiError, messageOf } from "@/lib/api-client";
 import { formatDateTime } from "@/lib/types";
+import { refreshInbox } from "@/lib/wallet/inbox";
 import {
   clearPendingOffer,
+  parseInboxOffer,
   parseOfferFragment,
   readPendingOffer,
   savePendingOffer,
@@ -26,6 +28,8 @@ import {
 } from "@/lib/wallet/offers";
 import { useWalletStore } from "@/lib/wallet/store";
 import { claimLabel, hostOf } from "@/lib/wallet/view";
+
+const mailboxes = () => useWalletStore.getState().vault?.mailboxes ?? {};
 
 interface Problem {
   tone: "warn" | "bad";
@@ -83,6 +87,10 @@ export default function WalletOfferPage() {
         window.history.replaceState(null, "", window.location.pathname);
         if (fromLink) savePendingOffer(fromLink);
         else clearPendingOffer();
+      } else if (window.location.search) {
+        const fromInbox = parseInboxOffer(window.location.search);
+        window.history.replaceState(null, "", window.location.pathname);
+        if (fromInbox) savePendingOffer(fromInbox);
       }
       setOffer(readPendingOffer());
       if (!readPendingOffer()) {
@@ -108,7 +116,7 @@ export default function WalletOfferPage() {
     try {
       const found = await resolveIssuer(pending.iss);
       setIssuer(found);
-      if (found) setPreview(await previewOffer(pending));
+      if (found) setPreview(await previewOffer(pending, mailboxes()));
       else
         setProblem({
           tone: "bad",
@@ -151,8 +159,9 @@ export default function WalletOfferPage() {
     setAdding(true);
     setProblem(null);
     try {
-      await addCredential(await redeemOffer(offer, issuer, preview));
+      await addCredential(await redeemOffer(offer, issuer, preview, mailboxes()));
       clearPendingOffer();
+      void refreshInbox();
       showToast("Credential added");
       router.replace("/wallet");
     } catch (e) {

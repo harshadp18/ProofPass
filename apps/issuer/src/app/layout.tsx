@@ -21,14 +21,19 @@ export const metadata: Metadata = {
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
-  const { ISSUER_KIND, ISSUER_DISPLAY_NAME, ISSUER_ORIGIN } = env();
+  const { ISSUER_KIND, ISSUER_DISPLAY_NAME, ISSUER_ORIGIN, PLATFORM_ORIGIN } = env();
   for (const file of FONTS)
     preload(`/fonts/${file}`, { as: "font", type: "font/woff2", crossOrigin: "anonymous" });
   return (
     <html lang="en">
       <body className="min-h-dvh bg-bg text-ink font-sans antialiased">
         <IssuerProviders
-          issuer={{ kind: ISSUER_KIND, displayName: ISSUER_DISPLAY_NAME, origin: ISSUER_ORIGIN }}
+          issuer={{
+            kind: ISSUER_KIND,
+            displayName: ISSUER_DISPLAY_NAME,
+            origin: ISSUER_ORIGIN,
+            platformOrigin: PLATFORM_ORIGIN,
+          }}
         >
           {children}
         </IssuerProviders>

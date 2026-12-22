@@ -1,3 +1,4 @@
+import { randomB64u43 } from "@proofpass/core";
 import { closeDb, db } from "@/db/client";
 import { rateLimits } from "@/db/schema";
 import { seed } from "@/db/seed";
@@ -8,11 +9,14 @@ export const PLATFORM = "http://localhost:3000";
 export const ADMIN_EMAIL = "college-admin@demo.proofpass";
 export const adminPassword = () => process.env.TEST_ADMIN_PASSWORD!;
 
+/** Of the wallet accounts of the demo students. */
+export const STUDENT_PASSWORD = randomB64u43();
+
 export async function prepare(): Promise<void> {
   // Another file may have locked the account.
   await db().delete(rateLimits);
   await createInitialKey();
-  await seed(adminPassword());
+  await seed(adminPassword(), STUDENT_PASSWORD);
 }
 export { closeDb };
 

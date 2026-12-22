@@ -201,12 +201,15 @@ export interface OpenVault {
   key: CryptoKey;
 }
 
-export function createVault(passphrase: string): Promise<OpenVault> {
+export function createVault(
+  passphrase: string,
+  mailboxes: Record<string, string> = {},
+): Promise<OpenVault> {
   return exclusive(async () => {
     if (await vaultExists()) throw new Error("a wallet exists already");
     const kdf = newKdf();
     const key = await deriveKey(passphrase, kdf);
-    const vault: VaultPlain = { v: 2, mailboxes: {}, openRequests: [], credentials: [] };
+    const vault: VaultPlain = { v: 2, mailboxes, openRequests: [], credentials: [] };
     await writeVault(vault, key, { kdf, createdAt: new Date().toISOString() });
     return { vault, key };
   });

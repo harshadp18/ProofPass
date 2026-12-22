@@ -16,6 +16,6 @@ export const unsobered: GateAdapter = {
     if (!root || root.querySelector('select,input[type=date]')) return null;
     const yes = [...root.querySelectorAll('button')].filter((b) => norm(b.textContent) === 'Yes');
     if (yes.length !== 1) return null;
-    return { root, mountPoint: root, confirm: () => yes[0]!.click(), afterConfirmHint: null };
+    return { root, mountPoint: root, yes: yes[0]!, afterConfirmHint: null };
   },
 };

@@ -1,6 +1,6 @@
 /** One JSON line per event on stdout (SPEC §4.4). Sensitive fields are removed by key. */
 const SENSITIVE =
-  /(key|secret|passphrase|password|nonce|state|code|token|credential|presentation|receipt|jwt|cookie|authorization|qr|pdf|file|body|proof|claim|name|dob|birth|gender|address)/i;
+  /(key|jwk|mail|secret|passphrase|password|nonce|state|code|token|credential|presentation|receipt|jwt|cookie|authorization|qr|pdf|file|body|proof|claim|name|dob|birth|gender|address)/i;
 
 export function redact(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(redact);

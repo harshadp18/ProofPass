@@ -17,6 +17,7 @@
     "./receipt": "./src/receipt.ts",
     "./encoding": "./src/encoding.ts",
     "./hash": "./src/hash.ts",
+    "./mailbox": "./src/mailbox.ts",
     "./vct": "./src/vct.ts",
     "./outcome": "./src/outcome.ts",
     "./policy/seeds": "./src/policy/seeds.ts",

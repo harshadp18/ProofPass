@@ -109,6 +109,7 @@ export default function WalletConsentPage() {
   const credentials = useCredentials();
   const status = useWalletStore((s) => s.status);
   const addOpenRequest = useWalletStore((s) => s.addOpenRequest);
+  const dropOpenRequest = useWalletStore((s) => s.dropOpenRequest);
   const finishRequest = useWalletStore((s) => s.finishRequest);
   const present = useWalletStore((s) => s.present);
   const unlocked = status === "UNLOCKED";
@@ -171,9 +172,11 @@ export default function WalletConsentPage() {
         openedAt: new Date().toISOString(),
       });
     } catch (e) {
-      setNotice(noticeFor(e));
+      const next = noticeFor(e);
+      setNotice(next);
+      if (!next.retry) await dropOpenRequest(requestId).catch(() => undefined);
     }
-  }, [requestId, addOpenRequest]);
+  }, [requestId, addOpenRequest, dropOpenRequest]);
 
   useEffect(() => {
     if (unlocked) void load();
@@ -187,11 +190,16 @@ export default function WalletConsentPage() {
   }, [notice, load]);
 
   const returnTo = result?.returnTo;
+  const toWebsite = request?.channel === "REDIRECT";
+  // After "Decline" on a website's request the holder chooses where to go; "Back to Wallet" always
+  // stops the return, also while the next page still loads.
+  const [staying, setStaying] = useState(false);
+  const returnsAlone = !staying && !(toWebsite && result?.outcome === "DECLINED");
   useEffect(() => {
-    if (!returnTo) return;
+    if (!returnTo || !returnsAlone) return;
     const timer = window.setTimeout(() => window.location.assign(returnTo), RETURN_MS);
     return () => window.clearTimeout(timer);
-  }, [returnTo]);
+  }, [returnTo, returnsAlone]);
 
   const handleExpire = useCallback(() => {
     if (!request || result || submitting) return;
@@ -393,9 +401,14 @@ export default function WalletConsentPage() {
                 </Button>
               )}
               {returnTo ? (
-                <Button variant="obsidian" onClick={() => window.location.assign(returnTo)}>
-                  Return now
-                </Button>
+                <>
+                  <Button variant="obsidian" onClick={() => window.location.assign(returnTo)}>
+                    {toWebsite ? "Return to site" : "Return now"}
+                  </Button>
+                  <LinkButton href="/wallet" variant="secondary" onClick={() => setStaying(true)}>
+                    Back to Wallet
+                  </LinkButton>
+                </>
               ) : (
                 <Button variant="obsidian" onClick={() => router.replace("/wallet")}>
                   Done
@@ -622,11 +635,10 @@ export default function WalletConsentPage() {
             >
               Decline
             </Button>
-            {(!verifierVerified || matchingCredentials.length === 0) && (
-              <LinkButton href="/wallet" variant="ghost" fullWidth>
-                Back to wallet
-              </LinkButton>
-            )}
+            {/* Leaving is not an answer: the request stays in Activity until it expires. */}
+            <LinkButton href="/wallet" variant="ghost" fullWidth>
+              Back to Wallet
+            </LinkButton>
           </div>
         </Card>
       )}

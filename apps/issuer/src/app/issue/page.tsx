@@ -64,7 +64,7 @@ function IssueCredential() {
   const selectedMemberId = member?.id;
 
   const create = useMutation({
-    mutationFn: async ({ body }: { body: CreateOfferRequest; recipientName: string }) => {
+    mutationFn: async ({ body }: { body: CreateOfferRequest; recipientName: string; linked: boolean }) => {
       const offer = await apiFetch("/api/v1/offers", {
         method: "POST",
         body,
@@ -92,6 +92,7 @@ function IssueCredential() {
     create.mutate({
       body: { memberId: member.id, vct: selectedType, channel: "DIGITAL" },
       recipientName: member.displayName,
+      linked: member.walletLinked,
     });
   }
 
@@ -302,7 +303,9 @@ function IssueCredential() {
                   </h3>
                 </div>
                 <p className="text-[13.5px] text-muted">
-                  Send this one-time link to the holder. Valid until{" "}
+                  {create.variables?.linked
+                    ? "It is in the Activity of this person's wallet now. The link is only for another wallet. Valid until"
+                    : "Send this one-time link to the holder. Valid until"}{" "}
                   <span className="font-mono font-semibold text-ink num">
                     {formatDate(result.expiresAt)}
                   </span>{" "}

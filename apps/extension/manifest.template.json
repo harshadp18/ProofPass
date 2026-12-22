@@ -24,7 +24,8 @@
     }
   ],
   "action": {
-    "default_title": "ProofPass"
+    "default_title": "ProofPass",
+    "default_popup": "popup.html"
   },
   "icons": {
     "128": "icon-128.png"

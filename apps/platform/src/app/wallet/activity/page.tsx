@@ -14,27 +14,27 @@ import {
 } from "@/components/ui";
 import { InboxIcon, LockIcon } from "@/components/ui/icons";
 import { cn } from "@/lib/cn";
-import { isTier2Enabled } from "@/lib/features";
 import { getOutcomeMeta } from "@/lib/result-view";
-import { formatDateTime, formatShortDate, type DirectOffer } from "@/lib/types";
-import { useOpenRequests, useWalletStore } from "@/lib/wallet/store";
+import { formatDateTime, formatShortDate } from "@/lib/types";
+import { useInbox } from "@/lib/wallet/inbox";
+import { inboxOfferPath } from "@/lib/wallet/links";
+import { useWalletStore } from "@/lib/wallet/store";
 import { claimLabel } from "@/lib/wallet/view";
 
 type ActivityTab = "inbox" | "history";
 
 export default function WalletActivityPage() {
-  const openRequests = useOpenRequests();
+  const { requests: activeRequests, offers: activeOffers } = useInbox();
   const receipts = useWalletStore((s) => s.receipts);
   const removeReceipt = useWalletStore((s) => s.removeReceipt);
   const clearReceipts = useWalletStore((s) => s.clearReceipts);
   const showToast = useWalletStore((s) => s.showToast);
 
-  const [tab, setTab] = useState<ActivityTab>(isTier2Enabled() ? "inbox" : "history");
+  const [tab, setTab] = useState<ActivityTab>("inbox");
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
+  /** An expired request leaves the list at once. */
+  const [, setExpired] = useState(0);
 
-  const activeRequests = openRequests.filter((r) => Date.parse(r.expiresAt) > Date.now());
-  // Direct offers (F-24, tier 2) have no API yet.
-  const activeOffers: DirectOffer[] = [];
   const inboxTotal = activeOffers.length + activeRequests.length;
 
   return (
@@ -63,7 +63,7 @@ export default function WalletActivityPage() {
         </div>
 
         {/* Centered Inbox | History SegmentedControl */}
-        {isTier2Enabled() && <div className="flex justify-center">
+        <div className="flex justify-center">
           <SegmentedControl
             ariaLabel="Activity section"
             value={tab}
@@ -74,14 +74,14 @@ export default function WalletActivityPage() {
             ]}
             className="w-full max-w-sm"
           />
-        </div>}
+        </div>
 
         {tab === "inbox" ? (
           inboxTotal === 0 ? (
             <EmptyState
               icon={<InboxIcon size={22} />}
               title="Nothing waiting for you."
-              description="Direct offers from linked issuers and unfinished verification requests will appear here."
+              description="New credentials from your college and verification requests appear here by themselves."
             />
           ) : (
             <div className="flex flex-col gap-8">
@@ -99,7 +99,7 @@ export default function WalletActivityPage() {
                   >
                     {activeOffers.map((offer) => (
                       <Card
-                        key={offer.id}
+                        key={offer.offerId}
                         surface="solid"
                         padded="xl"
                         className="flex flex-col gap-3.5 enter-soft shadow-[0_6px_24px_rgb(26_26_26/0.06)]"
@@ -110,7 +110,7 @@ export default function WalletActivityPage() {
                               {offer.issuerName}
                             </p>
                             <h3 className="mt-0.5 font-display text-[22px] font-semibold text-ink">
-                              {offer.title}
+                              {offer.vctDisplayName}
                             </h3>
                           </div>
                           <Pill tone="ok" size="sm">
@@ -121,7 +121,7 @@ export default function WalletActivityPage() {
                         <p className="text-[14px] leading-[20px] text-muted">
                           Can prove:{" "}
                           <span className="text-ink">
-                            {offer.provableClaims
+                            {offer.claimNames
                               .map(claimLabel)
                               .join(", ")}
                           </span>
@@ -133,7 +133,7 @@ export default function WalletActivityPage() {
 
                         <div className="mt-auto pt-1">
                           <LinkButton
-                            href={`/wallet/offer?iss=${encodeURIComponent(offer.issuerOrigin)}&direct=${encodeURIComponent(offer.directId ?? offer.id)}`}
+                            href={inboxOfferPath(offer.iss, offer.offerId)}
                             variant="primary"
                             size="lg"
                             fullWidth
@@ -147,11 +147,11 @@ export default function WalletActivityPage() {
                 </section>
               )}
 
-              {/* Requests you opened */}
+              {/* Requests that arrived or that you opened */}
               {activeRequests.length > 0 && (
                 <section className="flex flex-col gap-3">
                   <h2 className="font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-ink">
-                    Requests you opened
+                    Requests for you
                   </h2>
                   <div
                     className={cn(
@@ -183,7 +183,11 @@ export default function WalletActivityPage() {
                         <p className="text-[14.5px] text-ink">{req.purpose}</p>
 
                         <div className="rounded-[8px] border border-line/10 bg-bg px-3.5 py-2.5">
-                          <Countdown expiresAt={req.expiresAt} label="Expires in" />
+                          <Countdown
+                            expiresAt={req.expiresAt}
+                            label="Expires in"
+                            onExpire={() => setExpired((n) => n + 1)}
+                          />
                         </div>
 
                         <LinkButton

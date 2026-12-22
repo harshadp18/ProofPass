@@ -22,6 +22,7 @@ import {
   signPdf,
   type MarksheetText,
 } from './marksheet-pdf';
+import { drawLetter, encrypt, LETTER_PASSWORD, savePlain } from './aadhaar-letter';
 import { buildBody, buildText, signBody, tamper, toText, type Person } from './aadhaar-payload';
 import { qrPng } from './png';
 
@@ -71,6 +72,11 @@ for (const [name, text] of Object.entries(texts)) {
   writeFileSync(resolve(DEMO, `${name}.png`), qrPng(text));
   console.log(`${name}.png (${text.length} digits)`);
 }
+
+// A whole page with a small code, as people have it.
+const letter = await savePlain(await drawLetter(texts['aadhaar-holder-one']));
+writeFileSync(resolve(DEMO, 'aadhaar-letter.pdf'), await letter.save({ useObjectStreams: false }));
+writeFileSync(resolve(DEMO, 'aadhaar-letter-locked.pdf'), await encrypt(letter, LETTER_PASSWORD));
 
 /** Signed marksheets of the invented "Demo State Board". */
 const pkcs8 = (name: string) => testKey(name).export({ type: 'pkcs8', format: 'der' });

@@ -65,6 +65,20 @@ export function gateButton(doc: Document, claimLabel: string, onVerify: () => vo
   };
 }
 
+/** "Yes" alone no longer answers the gate; "No" stays as it is. */
+export function lockYes(yes: HTMLButtonElement): void {
+  yes.disabled = true;
+  yes.title = 'Verify with ProofPass to continue';
+  yes.style.opacity = '0.45';
+  yes.style.cursor = 'not-allowed';
+}
+export function unlockYes(yes: HTMLButtonElement): void {
+  yes.disabled = false;
+  yes.title = '';
+  yes.style.opacity = '';
+  yes.style.cursor = '';
+}
+
 const BADGE_MS = 8_000;
 export function showBadge(doc: Document, claimLabel: string, hint: string | null): void {
   const { element, root } = host(doc, 'proofpass-badge');

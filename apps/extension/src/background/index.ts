@@ -1,5 +1,6 @@
 /** The worker: listeners only. The rules are in flow.ts. */
 import type { JWK } from '@proofpass/core';
+import { isStrict } from '../shared/settings';
 import { createFlow } from './flow';
 
 /** Filled in by build.mjs. Neither is secret. */
@@ -12,6 +13,7 @@ const flow = createFlow({
   receiptKey: __RECEIPT_PUBLIC_JWK__,
   tabs: chrome.tabs,
   storage: chrome.storage.session,
+  strict: () => isStrict(chrome.storage.local),
   setTitle: (tabId, title) => void chrome.action.setTitle({ tabId, title }),
   fetch: (...args) => fetch(...args),
   now: Date.now,

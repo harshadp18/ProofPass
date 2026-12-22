@@ -31,6 +31,7 @@ import { credentials, members, offers, statusLists } from "@/db/schema";
 import { env } from "@/env";
 import { audit } from "./audit";
 import { ApiError } from "./http";
+import { memberOfMailbox } from "./inbox";
 import { getCurrentSigningKey } from "./keys";
 import { log } from "./log";
 import { buildClaims } from "./members";
@@ -160,17 +161,34 @@ type OpenOffer = {
   credential: typeof credentials.$inferSelect;
 };
 
+/** What opens an offer: the code of the invite link, or the mailbox of the member's wallet. */
+export interface OfferAuth {
+  code: string | null;
+  mailbox: string | null;
+}
+
+async function mayOpen(
+  tx: Tx,
+  offer: typeof offers.$inferSelect,
+  credential: typeof credentials.$inferSelect,
+  { code, mailbox }: OfferAuth,
+): Promise<boolean> {
+  // `code_hash` is NULL only for DIRECT offers (T2), which no code can open.
+  if (code !== null)
+    return offer.codeHash !== null && timingSafeEqualStr(await secretHashHex(code), offer.codeHash);
+  return mailbox !== null && (await memberOfMailbox(mailbox, tx)) === credential.memberId;
+}
+
 /**
- * Locks the offer, applies the expiry rule, checks state and offer code, then runs `action`.
+ * Locks the offer, applies the expiry rule, checks the state and the `auth`, then runs `action`.
  * A refusal is returned, not thrown, inside the transaction, so the failed-attempt counter and
  * the state change are committed (SPEC §9.3 `/redeem` steps 1 and 2).
  */
 async function withOffer<T>(
   offerId: string,
-  code: string | null,
+  auth: OfferAuth,
   action: (tx: Tx, open: OpenOffer) => Promise<T>,
 ): Promise<T> {
-  const codeHash = await secretHashHex(code ?? "");
   const result = await db().transaction(async (tx): Promise<{ value: T } | ApiError> => {
     await expireOffers(tx, offerId);
     const [offer] = await tx.select().from(offers).where(eq(offers.id, offerId)).for("update");
@@ -178,8 +196,11 @@ async function withOffer<T>(
     if (offer.failedAttempts >= MAX_FAILED_ATTEMPTS || offer.state === "LOCKED")
       return new ApiError("LOCKED");
 
-    // `code_hash` is NULL only for DIRECT offers (T2), which no code can open.
-    if (code === null || !offer.codeHash || !timingSafeEqualStr(codeHash, offer.codeHash)) {
+    const [credential] = await tx
+      .select()
+      .from(credentials)
+      .where(eq(credentials.id, offer.credentialId));
+    if (!(await mayOpen(tx, offer, credential!, auth))) {
       const failedAttempts = offer.failedAttempts + 1;
       const lock = failedAttempts >= MAX_FAILED_ATTEMPTS;
       await tx
@@ -196,18 +217,14 @@ async function withOffer<T>(
 
     if (offer.state === "REDEEMED") return new ApiError("ALREADY_REDEEMED");
     if (offer.state !== "OPEN") return new ApiError("OFFER_EXPIRED");
-    const [credential] = await tx
-      .select()
-      .from(credentials)
-      .where(eq(credentials.id, offer.credentialId));
     return { value: await action(tx, { offer, credential: credential! }) };
   });
   if (result instanceof ApiError) throw result;
   return result.value;
 }
 
-export const previewOffer = (offerId: string, code: string | null): Promise<OfferPreviewResponse> =>
-  withOffer(offerId, code, async (_tx, { offer, credential }) => ({
+export const previewOffer = (offerId: string, auth: OfferAuth): Promise<OfferPreviewResponse> =>
+  withOffer(offerId, auth, async (_tx, { offer, credential }) => ({
     issuer: { name: env().ISSUER_DISPLAY_NAME, origin: env().ISSUER_ORIGIN },
     vct: credential.vct as VctId,
     vctDisplayName: VCT_DISPLAY_NAMES[credential.vct as VctId],
@@ -218,9 +235,9 @@ export const previewOffer = (offerId: string, code: string | null): Promise<Offe
 
 export const createOfferNonce = (
   offerId: string,
-  code: string | null,
+  auth: OfferAuth,
 ): Promise<OfferNonceResponse> =>
-  withOffer(offerId, code, async (tx) => {
+  withOffer(offerId, auth, async (tx) => {
     const cNonce = randomB64u43();
     const expiresAt = new Date(Date.now() + NONCE_SECONDS * 1000);
     await tx
@@ -233,10 +250,10 @@ export const createOfferNonce = (
 /** The credential is returned only after the commit. */
 export const redeemOffer = (
   offerId: string,
-  code: string | null,
+  auth: OfferAuth,
   proof: string,
 ): Promise<RedeemResponse> =>
-  withOffer(offerId, code, async (tx, { offer, credential }) => {
+  withOffer(offerId, auth, async (tx, { offer, credential }) => {
     const now = Math.floor(Date.now() / 1000);
     if (!offer.cNonce || !offer.cNonceExpiresAt || offer.cNonceExpiresAt.getTime() <= Date.now())
       throw new ApiError("BAD_PROOF");

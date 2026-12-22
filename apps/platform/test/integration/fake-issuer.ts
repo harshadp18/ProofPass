@@ -107,6 +107,7 @@ export class FakeIssuer {
     claims: Record<string, ClaimValue>,
     key: TestKey = this.keys[0]!,
     evidence?: Evidence,
+    now = Math.floor(Date.now() / 1000),
   ) {
     const holder = (await generateP256()).privateJwk;
     const idx = this.nextIdx++;
@@ -119,7 +120,7 @@ export class FakeIssuer {
       statusUri: this.statusUri,
       issuerPrivateJwk: key.privateJwk,
       issuerKid: key.kid,
-      now: Math.floor(Date.now() / 1000),
+      now,
       evidence,
     });
     return { credential, holder, idx };

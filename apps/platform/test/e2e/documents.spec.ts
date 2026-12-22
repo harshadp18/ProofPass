@@ -1,7 +1,8 @@
-/** TE-24 to TE-26: a checked document becomes a credential, a changed one does not. */
+/** TE-24 to TE-26 and TE-31: a checked document becomes a credential, a changed one does not. */
 import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { BRIDGE, PLATFORM } from "./env";
+import QRCode from "qrcode";
 import { createWallet, openInWallet, openPage, signInVerifier, unlock } from "./helpers";
 
 test.describe.configure({ mode: "serial" });
@@ -26,7 +27,7 @@ test.afterAll(async () => {
   for (const page of [holder, verifier]) await page.context().close();
 });
 
-async function check(file: string, input = "Picture of the QR code"): Promise<void> {
+async function check(file: string, input = "Aadhaar document"): Promise<void> {
   await holder.getByLabel(input).setInputFiles(file);
   const consent = holder.getByRole("checkbox");
   await expect(consent).not.toBeChecked();
@@ -154,5 +155,71 @@ test("TE-26 a signed marksheet shares only that class 12 is passed", async () =>
   await expect(verifier.getByText("Passed class 12").first()).toBeVisible();
   for (const secret of ["Demo Holder Two", "81.50%", "2025"])
     await expect(verifier.getByText(secret)).toHaveCount(0);
+  expect(consoleErrors).toEqual([]);
+});
+
+test("TE-31 a whole e-Aadhaar, a photo and a pasted picture are read on the device", async () => {
+  await holder.goto("/wallet/document");
+  await unlock(holder);
+  const verified = holder.getByRole("heading", { name: "Signature verified" });
+  const again = async () => {
+    await holder.goto("/wallet/document");
+    await unlock(holder);
+  };
+  sent.length = 0;
+
+  await check("public/demo/aadhaar-letter.pdf");
+  await expect(verified).toBeVisible();
+  await expect(holder.getByText("Demo Holder One")).toBeVisible();
+
+  // The password opens the PDF here; a wrong one is refused.
+  await again();
+  await holder.getByLabel("Aadhaar document").setInputFiles("public/demo/aadhaar-letter-locked.pdf");
+  await holder.getByLabel("Password of the PDF").fill("WRONG2001");
+  await holder.getByRole("button", { name: "Open PDF" }).click();
+  await expect(holder.getByText(/password/i).filter({ hasText: /not|wrong/i }).first()).toBeVisible();
+  await holder.getByLabel("Password of the PDF").fill("DEMO2001");
+  await holder.getByRole("button", { name: "Open PDF" }).click();
+  await holder.getByRole("checkbox").check();
+  await holder.getByRole("button", { name: "Check document" }).click();
+  await expect(verified).toBeVisible();
+
+  // A picture from the clipboard.
+  await again();
+  const image = readFileSync(picture("aadhaar-holder-one")).toString("base64");
+  await holder.evaluate((data) => {
+    const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
+    const clipboardData = new DataTransfer();
+    clipboardData.items.add(new File([bytes], "qr.png", { type: "image/png" }));
+    document.dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true }));
+  }, image);
+  await holder.getByRole("checkbox").check();
+  await holder.getByRole("button", { name: "Check document" }).click();
+  await expect(verified).toBeVisible();
+
+  // Only the nonce and the digits of the code left the browser: no file and no password.
+  expect(new Set(sent.map((r) => r.url))).toEqual(
+    new Set([`${BRIDGE}/api/v1/attest/nonce`, `${BRIDGE}/api/v1/attest/aadhaar-qr`]),
+  );
+  for (const { body } of sent) {
+    expect(body.length).toBeLessThan(10_000);
+    for (const text of ["DEMO2001", "WRONG2001", "%PDF"]) expect(body.includes(text)).toBe(false);
+  }
+
+  // The old XML code has no signature.
+  await again();
+  sent.length = 0;
+  const xml = '<?xml version="1.0" encoding="UTF-8"?><PrintLetterBarcodeData uid="x" name="Demo"/>';
+  await holder.getByLabel("Aadhaar document").setInputFiles({
+    name: "old.png",
+    mimeType: "image/png",
+    buffer: await QRCode.toBuffer(xml, { scale: 8 }),
+  });
+  await expect(
+    holder.getByText(
+      "This is an older unsigned Aadhaar XML QR code without a UIDAI digital signature. Please download a fresh e-Aadhaar PDF from myaadhaar.uidai.gov.in and upload the PDF directly here.",
+    ),
+  ).toBeVisible();
+  expect(sent).toEqual([]);
   expect(consoleErrors).toEqual([]);
 });

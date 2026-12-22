@@ -6,7 +6,12 @@ import { z } from "zod";
 import { isTier2Enabled } from "@/lib/features";
 import { PENDING_OFFER_SESSION_KEY } from "@/lib/store-constants";
 
-const PendingOffer = z.object({ iss: z.string().max(253), offerId: Id22, code: OfferCodeHeader });
+/** An offer from the inbox has no code: the mailbox of its issuer opens it. */
+const PendingOffer = z.object({
+  iss: z.string().max(253),
+  offerId: Id22,
+  code: OfferCodeHeader.optional(),
+});
 export type PendingOffer = z.infer<typeof PendingOffer>;
 
 export type WalletLink =
@@ -22,10 +27,19 @@ export function parseOfferFragment(hash: string): PendingOffer | null {
   const params = new URLSearchParams(hash.replace(/^#/, ""));
   try {
     const target = JSON.parse(b64uDecodeString(params.get("o") ?? "")) as object;
-    return PendingOffer.safeParse({ ...target, code: params.get("c") }).data ?? null;
+    return PendingOffer.required().safeParse({ ...target, code: params.get("c") }).data ?? null;
   } catch {
     return null;
   }
+}
+
+/** The address of an inbox offer (SPEC §9.5). It holds no secret. */
+export const inboxOfferPath = (iss: string, offerId: string): string =>
+  `/wallet/offer?iss=${encodeURIComponent(iss)}&direct=${offerId}`;
+export function parseInboxOffer(search: string): PendingOffer | null {
+  const params = new URLSearchParams(search);
+  const offer = { iss: params.get("iss"), offerId: params.get("direct") };
+  return PendingOffer.safeParse(offer).data ?? null;
 }
 
 /** Null means `LINK_NOT_ALLOWED`. The issuer of an offer or paper link is resolved by the caller. */

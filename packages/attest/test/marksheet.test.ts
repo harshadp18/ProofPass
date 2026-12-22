@@ -14,7 +14,15 @@ import {
   type MarksheetText,
   type SignOptions,
 } from '../scripts/marksheet-pdf';
-import { loadPdfRoots, PDF_SIGNERS, verifyMarksheetPdf, type PdfRoot } from '../src/index';
+import { maskText } from '../scripts/mask-text';
+import {
+  loadPdfRoots,
+  PDF_SIGNERS,
+  verifyMarksheetPdf,
+  type PdfRoot,
+  type PdfSigner,
+} from '../src/index';
+import { fingerprintOf } from '../src/marksheet/chain';
 
 const CERTS = resolve(import.meta.dirname, '../certs');
 const DEMO = resolve(import.meta.dirname, '../../../apps/platform/public/demo');
@@ -239,6 +247,91 @@ describe('TA-12 signers that are not trusted', () => {
     expect(official.every((r) => r.evidence === 'OFFICIAL')).toBe(true);
     expect((await verifyMarksheetPdf(fixture('good'), official, AT)).reason).toBe(
       'CHAIN_NOT_TRUSTED',
+    );
+  });
+});
+
+describe('TA-21 a signer without its chain, pinned by its certificate (DigiLocker)', () => {
+  const NAME = {
+    organisation: 'DIGITAL INDIA CORPORATION',
+    commonName: 'DS DIGITAL INDIA CORPORATION',
+  };
+  let authority: Identity;
+  let signer: Identity;
+  let pinned: PdfSigner[];
+  beforeAll(async () => {
+    authority = await makeCertificate({
+      commonName: 'Sub CA that is not in the file',
+      serial: 20,
+      keys: await newKeys(),
+      ca: true,
+    });
+    const to = '2027-01-01T00:00:00Z';
+    signer = await makeCertificate({
+      ...NAME,
+      serial: 21,
+      keys: await newKeys(),
+      issuer: authority,
+      to,
+    });
+    const digilocker = PDF_SIGNERS.find((s) => s.id === 'digilocker')!;
+    pinned = [{ ...digilocker, sha256: await fingerprintOf(signer.certificate) } as PdfSigner];
+  });
+
+  it('the real entry is pinned to the certificate of the genuine file', () => {
+    expect(PDF_SIGNERS.find((s) => s.id === 'digilocker')).toEqual({
+      id: 'digilocker',
+      label: 'DigiLocker (Digital India Corporation)',
+      ...NAME,
+      sha256: '66bd3cc8a352af6210bdfb3f9a7d94b963d3e467327095b26312a8eac7ecce9a',
+    });
+  });
+  it('is official evidence, never a test, and an unknown layout gives no claims', async () => {
+    const pdf = await signed({}, {}, signer);
+    for (const known of [demoRoots, roots, []])
+      expect(await verifyMarksheetPdf(pdf, known, AT, pinned)).toEqual({
+        verdict: 'CRYPTO_VERIFIED',
+        reason: 'LAYOUT_NOT_SUPPORTED',
+        evidence: 'OFFICIAL',
+        signerLabel: 'DigiLocker (Digital India Corporation)',
+      });
+  });
+  it('a changed file is still refused', async () => {
+    const pdf = await signed({}, {}, signer);
+    const reason = async (file: Uint8Array) =>
+      (await verifyMarksheetPdf(file, roots, AT, pinned)).reason;
+    const changed = Uint8Array.from(pdf);
+    changed[300]! ^= 1;
+    expect(await reason(changed)).toBe('DIGEST_MISMATCH');
+    expect(await reason(append(pdf, '\n%'))).toBe('BYTES_OUTSIDE_SIGNATURE');
+  });
+  it('the same name on another certificate is refused', async () => {
+    const other = await makeCertificate({ ...NAME, serial: 21, keys: await newKeys() });
+    const result = await verifyMarksheetPdf(await signed({}, {}, other), roots, AT, pinned);
+    expect(result).toEqual({
+      verdict: 'UNTRUSTED_OR_UNSIGNED',
+      reason: 'CHAIN_NOT_TRUSTED',
+      ...NOTHING_KNOWN,
+    });
+  });
+  it('signed outside the validity of the certificate', async () => {
+    const late = { signingTime: new Date('2027-02-01T00:00:00Z') };
+    const pdf = await signed({}, late, signer);
+    const at = new Date('2027-03-01T00:00:00Z');
+    expect((await verifyMarksheetPdf(pdf, roots, at, pinned)).reason).toBe('CHAIN_NOT_TRUSTED');
+  });
+  it('a demo board with the DigiLocker label is impossible', () => {
+    // Only an entry under the demo root can give TEST evidence, and DigiLocker has no root.
+    for (const s of PDF_SIGNERS)
+      expect([s.id, s.rootId === 'demo-root']).toEqual([s.id, s.id === 'demo-board']);
+  });
+});
+
+describe('the layout print-out for TA-13', () => {
+  it('shows no value', () => {
+    const text = 'Name: Asha Example-Rao\nRoll No: 1234567\nResult: PASS\nयह MARKS 091 NINETY ONE';
+    expect(maskText(text)).toBe(
+      'Name: xxx xxx-xxx\nRoll No: 9999999\nResult: <result>\nxxx MARKS 999 xxx xxx',
     );
   });
 });

@@ -11,7 +11,7 @@ import { useSignIn } from "@/lib/session";
 
 export default function IssuerLoginPage() {
   const router = useRouter();
-  const { kind, displayName, origin } = useIssuer();
+  const { kind, displayName, origin, platformOrigin } = useIssuer();
   const signIn = useSignIn();
 
   const [email, setEmail] = useState("");
@@ -37,10 +37,11 @@ export default function IssuerLoginPage() {
       <Backdrop />
 
       <header className="relative z-20 mx-auto flex h-[76px] w-full max-w-[1440px] items-center justify-between px-5 md:px-10">
-        <Link href="/" className="inline-flex min-h-[44px] items-center gap-2 text-[13px] font-bold uppercase tracking-[0.12em] text-ink">
+        {/* Signed out, "/" only leads back here, so the brand opens the main platform. */}
+        <a href={platformOrigin} className="inline-flex min-h-[44px] items-center gap-2 text-[13px] font-bold uppercase tracking-[0.12em] text-ink">
           <BrandMark size={19} />
           <span>ProofPass Issuer</span>
-        </Link>
+        </a>
         {isTier2Enabled() && (
           <Link href="/d/doc-dce-deg-2026" className="inline-flex min-h-[44px] items-center text-[13.5px] font-medium text-ink hover:text-accent">
             Public paper check →

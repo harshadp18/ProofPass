@@ -1,4 +1,7 @@
-/** Schema `platform` (SPEC §7.2). Mirrors the DDL exactly. No holder identifier anywhere (D-09). */
+/**
+ * Schema `platform` (SPEC §7.2). Mirrors the DDL exactly. The only holder identifiers are the demo
+ * wallet accounts; a request points to one only while it is open (D-09, DV-52).
+ */
 import { sql } from "drizzle-orm";
 import {
   boolean,
@@ -145,6 +148,16 @@ export interface StoredCheck {
   passed: boolean | null;
 }
 
+/** Wallet accounts that verifiers can send a request to. The server never sees the password. */
+export const walletAccounts = platform.table("wallet_accounts", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  email: text("email").notNull().unique(),
+  /** `mailboxHash` of a secret that only the wallet can derive. */
+  secretHash: text("secret_hash").notNull().unique(),
+  issuerOrigin: text("issuer_origin").notNull(),
+  createdAt: createdAt(),
+});
+
 export const verificationRequests = platform.table(
   "verification_requests",
   {
@@ -183,6 +196,10 @@ export const verificationRequests = platform.table(
     siteOrigin: text("site_origin"),
     assurance: text("assurance", { enum: ["ISSUED_BY_INSTITUTION", "DOCUMENT_ATTESTED"] }),
     evidence: text("evidence", { enum: ["OFFICIAL", "TEST"] }),
+    /** Set only while the request is open, so no history of a holder stays here. */
+    walletAccountId: uuid("wallet_account_id").references(() => walletAccounts.id, {
+      onDelete: "set null",
+    }),
     createdAt: createdAt(),
   },
   (t) => [
@@ -217,8 +234,13 @@ export const verificationRequests = platform.table(
       "verification_requests_redirect_check",
       sql`(${t.channel} = 'REDIRECT') = (${t.returnUrl} IS NOT NULL)`,
     ),
+    check(
+      "verification_requests_wallet_check",
+      sql`${t.walletAccountId} IS NULL OR ${t.state} IN ('PENDING','VERIFYING')`,
+    ),
     index("vr_verifier_created_idx").on(t.verifierId, t.createdAt.desc().nullsFirst()),
     index("vr_state_expires_idx").on(t.state, t.expiresAt),
+    index("vr_wallet_account_idx").on(t.walletAccountId),
   ],
 );
 

@@ -3,7 +3,6 @@
 /** Wallet state (SPEC §9.4). The key and the decrypted vault live only here, in memory. */
 import { createPresentation } from "@proofpass/core";
 import { create } from "zustand";
-import { isTier2Enabled } from "@/lib/features";
 import {
   AUTO_LOCK_HIDDEN_MS,
   AUTO_LOCK_IDLE_MS,
@@ -34,13 +33,16 @@ interface WalletState {
   toastMessage: string | null;
 
   init: () => Promise<void>;
-  create: (passphrase: string, username: string) => Promise<void>;
+  /** `mailboxes` come with a wallet account (DV-52). */
+  create: (passphrase: string, username: string, mailboxes?: Record<string, string>) => Promise<void>;
   unlock: (passphrase: string, username: string) => Promise<{ ok: true } | { ok: false; error: string }>;
   lock: () => void;
   reset: () => Promise<void>;
   addCredential: (credential: VaultCredential) => Promise<void>;
   removeCredential: (id: string) => Promise<void>;
   addOpenRequest: (request: OpenRequest) => Promise<void>;
+  /** The request was closed somewhere else, so it leaves the inbox without a receipt. */
+  dropOpenRequest: (requestId: string) => Promise<void>;
   /** Ends a request: the receipt is written and the request leaves the inbox. */
   finishRequest: (receipt: Omit<Receipt, "id" | "createdAt">) => Promise<void>;
   present: (credentialId: string, proof: ProofInput) => Promise<string>;
@@ -120,8 +122,8 @@ export const useWalletStore = create<WalletState>((set, get) => {
       }
     },
 
-    create: async (passphrase, username) => {
-      const wallet = await disk.createVault(passphrase);
+    create: async (passphrase, username, mailboxes) => {
+      const wallet = await disk.createVault(passphrase, mailboxes);
       await disk.saveUsername(username);
       const persisted = (await navigator.storage?.persist().catch(() => false)) ?? false;
       set({ ...opened(wallet), username, persisted, receipts: [] });
@@ -175,14 +177,17 @@ export const useWalletStore = create<WalletState>((set, get) => {
         ].slice(0, MAX_OPEN_REQUESTS),
       }));
     },
+    dropOpenRequest: async (requestId) => {
+      if (!get().vault?.openRequests.some((r) => r.requestId === requestId)) return;
+      await update((v) => ({
+        ...v,
+        openRequests: v.openRequests.filter((r) => r.requestId !== requestId),
+      }));
+    },
     finishRequest: async (receipt) => {
       await disk.saveReceipt(receipt);
       set({ receipts: await disk.listReceipts() });
-      if (get().vault?.openRequests.some((r) => r.requestId === receipt.requestId))
-        await update((v) => ({
-          ...v,
-          openRequests: v.openRequests.filter((r) => r.requestId !== receipt.requestId),
-        }));
+      await get().dropOpenRequest(receipt.requestId);
     },
 
     // The only place that uses a holder key. The key is imported as non-extractable, signs once
@@ -216,13 +221,6 @@ const NO_CREDENTIALS: VaultCredential[] = [];
 const NO_REQUESTS: OpenRequest[] = [];
 export const useCredentials = () => useWalletStore((s) => s.vault?.credentials ?? NO_CREDENTIALS);
 export const useOpenRequests = () => useWalletStore((s) => s.vault?.openRequests ?? NO_REQUESTS);
-/** The inbox is tier 2, and so is its badge. */
-export const useInboxCount = () =>
-  useWalletStore((s) =>
-    isTier2Enabled()
-      ? (s.vault?.openRequests ?? NO_REQUESTS).filter((r) => Date.parse(r.expiresAt) > Date.now()).length
-      : 0,
-  );
 
 /** Locks after 5 idle minutes or 60 seconds in a hidden tab, on whichever page the user is. */
 function startAutoLock(): void {

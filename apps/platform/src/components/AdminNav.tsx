@@ -8,7 +8,7 @@ import { useSession } from "@/lib/session";
 
 export function AdminNav({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-  const { user, error, signOut } = useSession("ADMIN");
+  const { user, signedOut, error, signOut } = useSession("ADMIN");
 
   const links = [
     { href: "/admin", label: "Approvals", active: pathname === "/admin" },
@@ -18,7 +18,7 @@ export function AdminNav({ children }: { children: ReactNode }) {
   return (
     <PortalShell
       wordmark="ProofPass Admin"
-      wordmarkHref="/admin"
+      wordmarkHref={signedOut ? "/" : "/admin"}
       links={links}
       userEmail={user?.email}
       onSignOut={() => void signOut()}

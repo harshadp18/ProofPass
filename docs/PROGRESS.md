@@ -9,13 +9,13 @@ After a context reset: read `CLAUDE.md`, `docs/BUILD_PLAN.md` and this file, the
 | 2 Issuer backend | done |
 | 3 Platform backend | done |
 | 4 Connect the UI | done, tag `m1-local` |
-| 5 Extension and Demo Cinema | done; V-15 (live site) is a test by the user |
+| 5 Extension and Demo Cinema | done; V-15 (live site) passed by the user |
 | 5b First deployment | done, live since 22 December |
-| 6 Aadhaar QR | done; seven official UIDAI certificates pinned; no real card tried (TA-05) |
-| 7 Marksheet PDF | done with the demo board; no real board yet (TA-13) |
-| 8 Final check, deploy, rehearse | not started |
+| 6 Aadhaar QR | done; seven official UIDAI certificates pinned; a real card passed (TA-05, by the user) |
+| 7 Marksheet PDF | done with the demo board; the DigiLocker signer is pinned, its layout is not known yet (TA-13) |
+| 8 Fixes and release `v1.0.0` | part 1 (DigiLocker signer, document upload, wallet email and Inbox, strict mode) done; part 2 (CSP, test debt, release) in progress |
 
-**Next step:** Phase 8: enforcing CSP (D-15, TE-16), security items of TEST-DEBT, README and the documents of SPEC Phase 9, final deployment, two rehearsals, tag `v1.0.0`.
+**Next step:** part 2 of `phase-8`: enforcing CSP on all apps (D-15, TE-16), the rest of TEST-DEBT, dependency audit, final deployment with migration `0001_wallet_accounts`, tag `v1.0.0`. The scope is engineering, security, tests, documents and deployment.
 
 **Known problems:** none open. Fonts are self-hosted (`public/fonts`, `src/app/fonts.css`), so a build needs no download.
 

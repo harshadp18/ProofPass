@@ -4,7 +4,7 @@ import { CLAIM_LABELS } from '@proofpass/core/vct';
 import type { GateAdapter } from '../adapters/types';
 import { unsobered } from '../adapters/unsobered';
 import { CANCELLED, FLOW_MS, HelloAnswer, ToContent, type ToWorker } from '../shared/messages';
-import { gateButton, showBadge } from './ui';
+import { gateButton, lockYes, showBadge, unlockYes } from './ui';
 
 const WATCH_MS = 10_000;
 const ADAPTERS: readonly GateAdapter[] = [unsobered];
@@ -24,20 +24,28 @@ function run(gateAdapter: GateAdapter, claimLabel: string): void {
     void send({ t: 'PP_START', adapterId: gateAdapter.id });
   });
 
-  /** The site may redraw its gate, which drops the button. */
+  /** The site may redraw its gate, which drops our button and gives a new, enabled Yes. */
   const mount = (): boolean => {
     const gate = gateAdapter.detect(document);
-    if (gate && !gate.root.contains(button.element)) gate.mountPoint.append(button.element);
-    return gate !== null;
+    if (!gate) return false;
+    if (!gate.root.contains(button.element)) gate.mountPoint.append(button.element);
+    if (!gate.yes.disabled) lockYes(gate.yes);
+    return true;
   };
   let found = mount();
   const observer = new MutationObserver(() => {
     found = mount() || found;
   });
-  observer.observe(document.documentElement, { childList: true, subtree: true });
+  observer.observe(document.documentElement, {
+    childList: true,
+    subtree: true,
+    attributeFilter: ['disabled'],
+  });
+  // A gate that was found stays locked, so it is watched until the proof is there.
   setTimeout(() => {
+    if (found) return;
     observer.disconnect();
-    if (!found) void send({ t: 'PP_NO_GATE' });
+    void send({ t: 'PP_NO_GATE' });
   }, WATCH_MS);
 
   chrome.runtime.onMessage.addListener((raw: unknown, sender) => {
@@ -52,7 +60,8 @@ function run(gateAdapter: GateAdapter, claimLabel: string): void {
     if (!gate) return;
     button.element.remove();
     observer.disconnect();
-    gate.confirm();
+    unlockYes(gate.yes);
+    gate.yes.click();
     showBadge(document, claimLabel, gate.afterConfirmHint);
   });
 

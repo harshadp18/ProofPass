@@ -9,7 +9,7 @@ import { DocumentConsent } from "@/components/DocumentConsent";
 import { QrCamera } from "@/components/QrCamera";
 import { VerdictCard } from "@/components/VerdictCard";
 import { WalletShell } from "@/components/WalletShell";
-import { Banner, Button, Card, LinkButton, Pill, SegmentedControl } from "@/components/ui";
+import { Banner, Button, Card, Field, LinkButton, Pill, SegmentedControl } from "@/components/ui";
 import { messageOf } from "@/lib/api-client";
 import { cn } from "@/lib/cn";
 import { formatDisclosedValue } from "@/lib/share-summary";
@@ -21,9 +21,10 @@ import {
   DocumentError,
   hasDemoFixtures,
   MARKSHEET_FIXTURES,
-  QR_IMAGE_TYPES,
+  PasswordNeeded,
+  readAadhaarFile,
   readPdf,
-  readQrImage,
+  refuseLegacyQr,
   type CheckedDocument,
   type DocumentKind,
 } from "@/lib/wallet/documents";
@@ -55,6 +56,9 @@ export default function WalletDocumentPage() {
   const [mode, setMode] = useState<Mode>("upload");
   const [reading, setReading] = useState(false);
   const [dragActive, setDragActive] = useState(false);
+  /** A PDF that needs its password. The file and the password stay in this tab's memory. */
+  const [locked, setLocked] = useState<{ file: Blob; wrong: boolean } | null>(null);
+  const [password, setPassword] = useState("");
   const [chosen, setChosen] = useState<Chosen | null>(null);
   const [agreed, setAgreed] = useState(false);
   const [checking, setChecking] = useState(false);
@@ -90,29 +94,71 @@ export default function WalletDocumentPage() {
 
   const isMarksheet = kind === "MARKSHEET";
 
+  function forgetLocked() {
+    setLocked(null);
+    setPassword("");
+  }
+
   function startOver() {
+    forgetLocked();
     setChosen(null);
     setChecked(null);
     setAgreed(false);
     setError(null);
   }
 
-  async function read(source: () => Promise<Blob>) {
+  async function read(source: () => Promise<Blob>, secret?: string) {
+    if (reading) return;
     setError(null);
     setReading(true);
+    let file: Blob | undefined;
     try {
-      const file = await source();
+      file = await source();
       setChosen(
         isMarksheet
           ? { kind: "MARKSHEET", pdf: await readPdf(file) }
-          : { kind: "AADHAAR", qr: await readQrImage(file) },
+          : { kind: "AADHAAR", qr: await readAadhaarFile(file, secret) },
       );
+      forgetLocked();
     } catch (e) {
-      setError(errorText(e));
+      setPassword("");
+      if (e instanceof PasswordNeeded && file) setLocked({ file, wrong: e.wrong });
+      else {
+        forgetLocked();
+        setError(errorText(e));
+      }
     }
     setReading(false);
   }
   const readFile = (file: File | null | undefined) => file && void read(async () => file);
+  const unlockPdf = () => locked && password && void read(async () => locked.file, password);
+
+  // A copied screenshot or file can be pasted anywhere on the page.
+  const pasting = useRef<(file: File) => void>(() => {});
+  useEffect(() => {
+    pasting.current = (file) => {
+      if (bridge && !chosen && !checked && mode === "upload") readFile(file);
+    };
+  });
+  useEffect(() => {
+    const paste = (e: ClipboardEvent) => {
+      const file = e.clipboardData?.files[0];
+      if (!file) return;
+      e.preventDefault();
+      pasting.current(file);
+    };
+    window.addEventListener("paste", paste);
+    return () => window.removeEventListener("paste", paste);
+  }, []);
+
+  function readCamera(text: string) {
+    try {
+      setChosen({ kind: "AADHAAR", qr: refuseLegacyQr(text) });
+    } catch (e) {
+      setMode("upload");
+      setError(errorText(e));
+    }
+  }
   const readFixture = (name: string) =>
     void read(async () => {
       const res = await fetch(`/demo/${name}`);
@@ -229,6 +275,7 @@ export default function WalletDocumentPage() {
               value={kind}
               onChange={(next) => {
                 setKind(next);
+                forgetLocked();
                 setMode(next === "AADHAAR" && isPhone ? "camera" : "upload");
                 setError(null);
               }}
@@ -242,6 +289,7 @@ export default function WalletDocumentPage() {
               value={mode}
               onChange={(next) => {
                 setMode(next);
+                forgetLocked();
                 setError(null);
               }}
               options={
@@ -249,7 +297,35 @@ export default function WalletDocumentPage() {
               }
             />
 
-            {mode === "upload" && (
+            {mode === "upload" && locked && (
+              <div className="flex flex-col gap-3 rounded-[12px] border border-line/14 bg-bg/70 p-6">
+                <Field
+                  label="Password of the PDF"
+                  type="password"
+                  autoComplete="off"
+                  autoFocus
+                  value={password}
+                  disabled={reading}
+                  onChange={(e) => setPassword(e.target.value)}
+                  onKeyDown={(e) => e.key === "Enter" && unlockPdf()}
+                  error={locked.wrong ? "That password does not open this PDF." : undefined}
+                  helper="For an e-Aadhaar: the first four letters of your name in capitals and your year of birth."
+                />
+                <p className="text-[13px] leading-[19px] text-muted">
+                  The PDF is opened on this device. The file and its password are never sent or stored.
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <Button variant="primary" loading={reading} disabled={!password} onClick={unlockPdf}>
+                    {reading ? "Reading the document…" : "Open PDF"}
+                  </Button>
+                  <Button variant="secondary" disabled={reading} onClick={forgetLocked}>
+                    Cancel
+                  </Button>
+                </div>
+              </div>
+            )}
+
+            {mode === "upload" && !locked && (
               <div
                 onDragOver={(e) => {
                   e.preventDefault();
@@ -268,14 +344,14 @@ export default function WalletDocumentPage() {
               >
                 <p className="text-[13.5px] text-muted">
                   {isMarksheet
-                    ? "Drag and drop the signed PDF here, or choose a file (up to 4.4 MB). Use the original file exactly as you downloaded it."
-                    : "Drag and drop a picture of the QR code here, or choose a file (up to 5 MB). The picture is read on this device and never uploaded."}
+                    ? "Drag and drop the signed PDF here, or choose a file. Use the original file exactly as you downloaded it."
+                    : "Drag and drop, paste or choose the whole document: the PDF, a photo or a screenshot. No cropping needed. It is read on this device and never uploaded."}
                 </p>
                 <input
                   ref={fileInputRef}
                   type="file"
-                  aria-label={isMarksheet ? "Signed PDF" : "Picture of the QR code"}
-                  accept={isMarksheet ? "application/pdf" : QR_IMAGE_TYPES.join(",")}
+                  aria-label={isMarksheet ? "Signed PDF" : "Aadhaar document"}
+                  accept={isMarksheet ? "application/pdf" : "image/*,application/pdf"}
                   onChange={(e) => {
                     readFile(e.target.files?.[0]);
                     // The same file can be chosen again.
@@ -293,9 +369,15 @@ export default function WalletDocumentPage() {
                       ? "Reading the file…"
                       : "Choose PDF"
                     : reading
-                      ? "Reading the QR code…"
-                      : "Choose picture"}
+                      ? "Reading the document…"
+                      : "Upload document"}
                 </Button>
+                {isMarksheet && (
+                  <p className="text-[13px] leading-[19px] text-muted">
+                    Upload the original digitally signed PDF (max 4.4 MB live). Camera photos cannot be
+                    used because they strip the board&apos;s cryptographic signature.
+                  </p>
+                )}
               </div>
             )}
 
@@ -325,10 +407,10 @@ export default function WalletDocumentPage() {
             {mode === "camera" && (
               <>
                 <QrCamera
-                  onRead={(qr) => setChosen({ kind: "AADHAAR", qr })}
+                  onRead={readCamera}
                   onBlocked={() => {
                     setMode("upload");
-                    setError("Camera blocked. Upload a picture of the QR code instead.");
+                    setError("Camera blocked. Upload the document instead.");
                   }}
                 />
                 <p className="text-[13px] text-muted">

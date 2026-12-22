@@ -182,14 +182,9 @@ function RequestDetail() {
               <p className="max-w-[260px] break-all text-center font-mono text-[11.5px] leading-[17px] text-muted">
                 {walletUrl}
               </p>
-              <div className="flex w-full gap-2">
-                <Button variant="secondary" fullWidth onClick={() => void handleCopy()}>
-                  Copy link
-                </Button>
-                <LinkButton href={`/wallet/r/${encodeURIComponent(requestId)}`} variant="obsidian" fullWidth>
-                  Open wallet
-                </LinkButton>
-              </div>
+              <Button variant="secondary" fullWidth onClick={() => void handleCopy()}>
+                Copy link
+              </Button>
             </Card>
 
             {/* Live polling status panel */}
@@ -207,7 +202,7 @@ function RequestDetail() {
                     : "Waiting for a response…"}
                 </h2>
                 <p className="mt-1.5 text-[14.5px] leading-[21px] text-muted">
-                  Ask the holder to scan the QR with their ProofPass wallet, or send them the link. This page updates by itself.
+                  If you entered a wallet email, the request is in the Activity of that wallet. Otherwise ask the holder to scan the QR with their ProofPass wallet, or send them the link. This page updates by itself.
                 </p>
               </div>
 

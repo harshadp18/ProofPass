@@ -34,7 +34,7 @@ test("TE-20 the cinema unlocks the booking and learns only the age fact", async 
   await expect(page.getByText("You will share 1 item: Over 18")).toBeVisible();
   const requestId = new URL(page.url()).pathname.split("/").pop()!;
   await page.getByRole("button", { name: "Approve and share" }).click();
-  await expect(page.getByRole("button", { name: "Return now" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Return to site" })).toBeVisible();
   await expect(page.getByText("Age verified. Booking unlocked.")).toBeVisible();
   await expect(page).toHaveURL(`${PARTNER}/`);
   expect(page.context().pages()).toHaveLength(1);
@@ -74,4 +74,54 @@ test("TE-20 the cinema unlocks the booking and learns only the age fact", async 
   expect(leaks).toEqual([]);
   expect(consoleErrors).toEqual([]);
   await sql.end();
+});
+
+test("a declined website request leaves the wallet usable, and leaving is not declining", async ({ browser }) => {
+  test.setTimeout(180_000);
+  const page = await openPage(browser);
+  const issuer = await openPage(browser);
+  await signInIssuer(issuer);
+  await receiveCredential(page, issuer, "004");
+  const start = async () => {
+    await page.goto(PARTNER);
+    await page.getByRole("button", { name: "Verify age with ProofPass" }).click();
+    await page.waitForURL(`${PLATFORM}/wallet/**`);
+    await unlock(page);
+    await expect(page.getByText("You will share 1 item: Over 18")).toBeVisible();
+  };
+
+  // Decline: nothing moves by itself, and the wallet works at once.
+  await start();
+  await page.getByRole("button", { name: "Decline" }).click();
+  await expect(page.getByRole("heading", { name: "Declined" })).toBeVisible();
+  await page.waitForTimeout(2_500);
+  await expect(page).toHaveURL(new RegExp(`${PLATFORM}/wallet/r/`));
+  await page.getByRole("link", { name: "Back to Wallet" }).click();
+  await expect(page.getByRole("heading", { name: "My credentials" })).toBeVisible();
+  await page.waitForTimeout(2_000);
+  await expect(page).toHaveURL(`${PLATFORM}/wallet`);
+  await page.getByRole("link", { name: "Activity" }).first().click();
+  await expect(page.getByText("Nothing waiting for you.")).toBeVisible();
+  await page.getByRole("tab", { name: "History" }).or(page.getByRole("button", { name: "History" })).click();
+  await expect(page.getByRole("cell", { name: /Demo Cinema/ }).first()).toBeVisible();
+
+  // Decline and go back to the website; the browser's Back button shows a working wallet.
+  await start();
+  await page.getByRole("button", { name: "Decline" }).click();
+  await page.getByRole("button", { name: "Return to site" }).click();
+  await expect(page).toHaveURL(`${PARTNER}/`);
+  await expect(page.getByRole("heading", { name: "Could not verify age" })).toBeVisible();
+  await page.goto(`${PLATFORM}/wallet`);
+  await unlock(page);
+  await expect(page.getByRole("heading", { name: "My credentials" })).toBeVisible();
+
+  // Leaving keeps the request open: it waits in Activity and can still be answered.
+  await start();
+  await page.getByRole("link", { name: "Back to Wallet" }).click();
+  await expect(page.getByRole("heading", { name: "My credentials" })).toBeVisible();
+  await page.getByRole("link", { name: "Activity" }).first().click();
+  await expect(page.getByText("Expires in")).toBeVisible();
+  await page.getByRole("link", { name: "Review" }).click();
+  await page.getByRole("button", { name: "Approve and share" }).click();
+  await expect(page.getByText("Age verified. Booking unlocked.")).toBeVisible();
 });

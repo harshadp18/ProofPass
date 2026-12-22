@@ -10,6 +10,7 @@ export interface IssuerIdentity {
   kind: IssuerKind;
   displayName: string;
   origin: string;
+  platformOrigin: string;
 }
 
 const Context = createContext<IssuerIdentity | null>(null);

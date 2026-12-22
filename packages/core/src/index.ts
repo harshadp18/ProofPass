@@ -2,6 +2,7 @@ export * from './vct';
 export * from './outcome';
 export * from './encoding';
 export * from './hash';
+export * from './mailbox';
 export * from './keys';
 export * from './api/errors';
 export * from './api/common';

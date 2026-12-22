@@ -1,17 +1,30 @@
 /** Demo seed (SPEC §9.20). Idempotent. Prints no password and no API key. */
 import { pathToFileURL } from "node:url";
-import { EXTENSION_VERIFIER_DOMAIN, policyHash, randomB64u43, secretHashHex, SEED_POLICIES } from "@proofpass/core";
+import {
+  DEMO_STUDENT_REFS,
+  demoStudentEmail,
+  deriveMailboxSecret,
+  EXTENSION_VERIFIER_DOMAIN,
+  mailboxHash,
+  policyHash,
+  randomB64u43,
+  secretHashHex,
+  SEED_POLICIES,
+} from "@proofpass/core";
 import { ApiKeyString } from "@proofpass/core/api/platform";
 import { eq } from "drizzle-orm";
+import { env } from "@/env";
 import { hashPassword, passwordProblem, verifyPassword } from "@/server/password";
 import { closeDb, db } from "./client";
-import { policies, sessions, users, verifierApiKeys, verifiers } from "./schema";
+import { policies, sessions, users, verifierApiKeys, verifiers, walletAccounts } from "./schema";
 
 export interface SeedInput {
   adminPassword: string;
   verifierPassword: string;
   partnerDomain: string;
   partnerApiKey: string;
+  /** Without it the demo students get no wallet account. */
+  studentPassword?: string;
 }
 
 /** An existing verifier keeps its state: an admin may have suspended it. */
@@ -53,6 +66,23 @@ async function seedUser(
     .set({ passwordHash: await hashPassword(password) })
     .where(eq(users.id, user.id));
   await db().delete(sessions).where(eq(sessions.userId, user.id));
+}
+
+/** One wallet account per demo student (DV-52). The college is the first of ISSUER_ORIGINS. */
+async function seedWalletAccounts(password: string): Promise<void> {
+  for (const ref of DEMO_STUDENT_REFS) {
+    const email = demoStudentEmail(ref);
+    const problem = passwordProblem(email, password);
+    if (problem) throw new Error(`SEED_STUDENT_PASSWORD ${problem}`);
+    const values = {
+      secretHash: await mailboxHash(await deriveMailboxSecret(password, env().PLATFORM_ORIGIN, email)),
+      issuerOrigin: env().ISSUER_ORIGINS[0]!,
+    };
+    await db()
+      .insert(walletAccounts)
+      .values({ email, ...values })
+      .onConflictDoUpdate({ target: walletAccounts.email, set: values });
+  }
 }
 
 export async function seed(input: SeedInput): Promise<{ policies: number }> {
@@ -104,6 +134,7 @@ export async function seed(input: SeedInput): Promise<{ policies: number }> {
     state: "ACTIVE",
     domainVerifiedAt: null,
   });
+  if (input.studentPassword) await seedWalletAccounts(input.studentPassword);
   return { policies: SEED_POLICIES.length };
 }
 
@@ -114,6 +145,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     verifierPassword: e.SEED_VERIFIER_PASSWORD ?? "",
     partnerDomain: e.SEED_PARTNER_DOMAIN || "localhost",
     partnerApiKey: e.SEED_PARTNER_API_KEY ?? "",
+    studentPassword: e.SEED_STUDENT_PASSWORD,
   })
     .then((r) =>
       console.log(`Seeded the platform: admin, 4 verifiers, 2 verifier users, ${r.policies} policies`),

@@ -1,0 +1,57 @@
+# Known limitations
+
+From SPEC §11.5, as built. Every deviation from the specification is in `DEVIATIONS.md`.
+
+## Wallet
+
+- The wallet lives in one browser profile. Its keys are encrypted in software, not in hardware, and nothing is synchronised: a credential received on one device is not on another one.
+- There is no recovery. If the password is forgotten or the browser storage is cleared, the credentials must be issued again. Password change and reset are not built.
+- A person with a copy of the browser storage can try passwords offline. The key derivation makes each guess slow; a weak password stays weak.
+- While the wallet is unlocked, a script that runs on the platform's own pages could use it. The enforced content security policy, and the absence of raw HTML in the code, are the protection against that.
+- Two verifiers can recognise that they saw the same credential: its public key, dates and status index are always visible.
+
+## Wallet email and Inbox
+
+- Wallet emails exist for the five demo students only (`student001@demo.proofpass` to `student005@demo.proofpass`). There is no public registration, and no mail is sent to these addresses.
+- New items appear while the wallet is open and unlocked: every 5 seconds, and at once when the tab gets the focus. There is no push notification.
+- The platform knows for which demo account an open request is. This link is removed when the request closes (DV-52).
+- An offer can be redeemed once. If the same student account is open in two browsers, the one that accepts first gets the credential.
+- A wallet that was created without a wallet email must be reset before it can use one.
+
+## Documents
+
+- A checked document is proven to be authentic. It is **not** proven to belong to the person who uploads it; the app says so on every such credential. A face match or a one-time password would be needed.
+- One document can be used to create several credentials.
+- **Aadhaar:** the signed Secure QR code is supported, from a photo, a screenshot or the e-Aadhaar PDF. The old XML code on older letters has no signature and is refused. A picture that was compressed by a messenger can be unreadable; the PDF is the reliable way.
+- **Marksheets:** only the original signed PDF works. A photo or a scan has no signature.
+- **DigiLocker:** files signed with the DigiLocker certificate that is pinned in `packages/attest/src/trust/signers.ts` are recognised as genuine. The text layout of the boards is not known to the parser yet, so such a file ends with "layout not supported" and **nothing is issued**. A new layout needs the masked output of `pnpm --filter @proofpass/attest inspect <file.pdf> --layout`. The file holds only the certificate of the signer; if DigiLocker changes this certificate, the new one must be pinned.
+- Certificate revocation (CRL, OCSP) and time stamps are not checked. The DigiLocker API is not used, and there is no text recognition.
+- In production a marksheet can have at most 4.4 MB (DV-45).
+- The demo deployment also accepts the project's own test documents. They are marked "Test document" everywhere, and the evidence `TEST` is signed into the credential.
+
+## Extension
+
+- It works on the listed website only, and only while the markup of its age gate stays the same. The website has not approved it and receives no proof.
+- The switch in the popup selects the evidence that is accepted. In demo mode, the default, a test credential opens the gate; in strict mode only a document signed by UIDAI does.
+- "Yes" is disabled while the extension runs. A person who removes or switches off the extension can use the website as before: it helps a user to answer a gate, it does not protect the website.
+- The legal drinking age differs by state and can be higher than 21.
+
+## Issuers, verifiers and administration
+
+- Admin accounts have no second factor. The platform admin key cannot be recovered.
+- A retired signing key is accepted for credentials issued before its retirement. The issue time in a credential holds only the day, for privacy, so credentials from the day of the retirement count as earlier. A stolen key must be marked as compromised, not retired.
+- A compromised platform could show a false result to a verifier. It cannot create credentials.
+- Age facts are fixed when a credential is issued. A person who turns 18 later needs a new one.
+- A new issuer origin needs a redeployment of the platform, because the content security policy lists the origins.
+- Status lists are not anchored on the blockchain in this release (F-22).
+- The request protocol is ProofPass's own and not OpenID4VP.
+
+## Not in this release (tier 2)
+
+Paper certificates, linking a wallet to an issuer by the holder, key rotation from the portal, self-registration of verifiers with domain proof, the history page of verifiers, an installable app, and the employer and community issuers. Their finished screens stay in the repository; the links are hidden and the routes are closed.
+
+## Operation
+
+- Everything runs on free plans: the first request after a pause can take some seconds.
+- The registry is on Base Sepolia, a test network. The demo data is invented.
+- Before real people use such a service in India, the Digital Personal Data Protection Act, 2023, the Aadhaar Act and UIDAI's rules for offline verification need legal advice.

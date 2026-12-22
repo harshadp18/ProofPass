@@ -1,6 +1,6 @@
 # ProofPass Chrome extension (F-29)
 
-Adds "Verify with ProofPass (21+)" to the Yes/No age gate of <https://unsobered.com>. The wallet opens in a tab of the same window; the gate is answered only for a signed receipt that says "Over 21: true". Everything else leaves the gate closed.
+Adds "Verify with ProofPass (21+)" to the Yes/No age gate of <https://unsobered.com>. The wallet opens in a tab of the same window; the gate is answered only for a signed receipt that says "Over 21: true". Everything else leaves the gate closed. While the extension runs, the website's own "Yes" is disabled, so the gate opens only through ProofPass.
 
 Fixed rules: `permissions` is exactly `["storage"]`, no secret in the bundle, tabs only (never windows), default deny.
 
@@ -23,7 +23,16 @@ The platform must have `EXTENSION_ID` set to the id that Chrome shows. The id co
 
 After a new build, click the reload arrow on the extension's card and reload the website.
 
-## Reset between rehearsals
+## Strict mode
+
+Click the ProofPass icon in the toolbar. The popup has one switch:
+
+- **Off (default, demo mode):** a credential made from the project's own test documents opens the gate.
+- **On (strict mode):** only a credential from an Aadhaar code with a genuine UIDAI signature opens it. A test credential is refused with a message on the page.
+
+The setting is kept in `chrome.storage.local` as `acceptTestEvidence`. It can only make the rule stricter; every other check stays as it is.
+
+## See the gate again
 
 1. On the website: DevTools → Application → Storage → "Clear site data", then reload. The gate is back.
 2. Close the tab to forget the "ProofPass checked" badge, or reload the extension.

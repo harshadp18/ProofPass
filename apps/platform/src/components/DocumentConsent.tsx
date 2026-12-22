@@ -9,7 +9,7 @@ const TEXT: Record<DocumentKind, { consent: string; sent: string; stored: string
   AADHAAR: {
     consent:
       'ProofPass will check the digital signature and read your name, gender, state and birth date. The birth date is turned into "over 18" and "over 21" and dropped. The address, photo, reference number and QR code are not kept. Only use your own document.',
-    sent: "The picture stays on this device. Only the digits of the QR code are sent.",
+    sent: "The document stays on this device. Only the digits of the QR code are sent.",
     stored:
       "Your name, gender, state and age facts are stored only in your encrypted wallet. A verifier sees only what you approve.",
   },

@@ -10,7 +10,8 @@ export interface Person {
   /** Digits of the invented reference ID. */
   reference?: string;
 }
-export type Marker = 'V1' | 'V2' | 'V5';
+/** `V1` is the layout without a marker. */
+export type Marker = `V${number}`;
 
 const DELIMITER = Buffer.from([0xff]);
 

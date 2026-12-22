@@ -29,6 +29,8 @@ export interface FlowDeps {
   receiptKey: JWK;
   tabs: Pick<typeof chrome.tabs, 'create' | 'get' | 'update' | 'remove' | 'sendMessage'>;
   storage: Pick<chrome.storage.StorageArea, 'get' | 'set' | 'remove'>;
+  /** Strict mode: only a genuine document clears (DV-55). Read at the decision. */
+  strict: () => Promise<boolean>;
   setTitle: (tabId: number, title: string) => void;
   fetch: typeof fetch;
   now: () => number;
@@ -172,7 +174,7 @@ export function createFlow(deps: FlowDeps) {
         { nonce: flow.nonce },
         ExtResultResponse,
       );
-      return await decide(receipt, site.claim, {
+      return await decide(receipt, site.claim, await deps.strict(), {
         jwks: { keys: [deps.receiptKey] },
         iss: platformOrigin,
         aud: flow.siteOrigin,

@@ -59,7 +59,7 @@ export async function suspendVerifier(actorId: string, id: string) {
     if (!row) return undefined;
     const cancelled = await tx
       .update(verificationRequests)
-      .set({ state: "CANCELLED", nonce: null })
+      .set({ state: "CANCELLED", nonce: null, walletAccountId: null })
       .where(and(eq(verificationRequests.verifierId, id), eq(verificationRequests.state, "PENDING")))
       .returning({ requestId: verificationRequests.id });
     if (cancelled.length > 0)

@@ -49,6 +49,13 @@ DV-01 to DV-10 were recorded under v4.2 (`git show ab35bf4:docs/DEVIATIONS.md`) 
 | DV-47 | 2026-12-22 | §5.14.4 item 1 | `isEvalSupported: false` is not set. | pdf.js 6.5 has no such option and no `eval` in its code. |
 | DV-48 | 2026-12-22 | §5.14.3 | More is refused than the steps say: content inside the CMS and SHA-1 as signature algorithm (`UNSUPPORTED_SIGNATURE`), and a certificate that is no authority but signed another one (`CHAIN_NOT_TRUSTED`). | `pkijs` would check the content inside the CMS and not the file. A personal certificate must not create a board. |
 | DV-49 | 2026-12-22 | §15 | Production uses `sslmode=verify-full` and the pooled address of Neon at run time. `scripts/prod.ts` creates the secrets on this computer in `%USERPROFILE%\.proofpass\prod`; `scripts/neon-dns.mjs` asks a public resolver for `*.neon.tech`. | Stricter than `require`. The home router refuses to resolve Neon. |
+| DV-50 | 2026-12-23 | §5.14.3, §5.14.5 | One signer is pinned by its certificate: DigiLocker (`DIGITAL INDIA CORPORATION`, SHA-256 in `packages/attest/src/trust/signers.ts`), because its files hold no chain. The signature, the digest and the coverage of the whole file are checked as for every other PDF. Only the marksheet step uses it, and a layout that is not known still issues nothing. | A signer on this list is trusted for as long as its certificate is valid; there is no revocation check of it, because no issuer certificate is in the file. |
+| DV-51 | 2026-12-23 | §9.21, §2.4.2 | `/wallet/document` reads a photo, a screenshot, a pasted picture or an Aadhaar PDF in the browser and sends only the digits of the QR code. New in the wallet: `zxing-wasm` and `pdfjs-dist`, both served by the platform itself. The password of a PDF stays in memory of the worker and is never stored or sent. | Requested by the project owner: people have the e-Aadhaar PDF, not a cropped code. The camera library does not read dense codes. |
+| DV-52 | 2026-12-23 | D-09, D-09a, §7.3 | New table `wallet_accounts` and `verification_requests.wallet_account_id`: a holder can have a wallet email, and requests and offers for it appear in the wallet. The servers store the hash of a secret that the wallet derives from the password (PBKDF2, 600,000 rounds, own salt per server), never the password. The link between request and account is removed when the request closes. Offers are read from the college, which the platform never sees. Accounts exist for the five demo students only. | Requested by the project owner: no copying of links. The vault, the keys and the credentials stay on the device as before; the email moves no credential. |
+| DV-53 | 2026-12-23 | §9.14, §9.9, UI | Activity shows "Inbox" with open requests and their time left, also without T2. The request page of the verifier has no "Open wallet" button and never opens the wallet; the link and the QR code stay for people without a wallet email. | Requested by the project owner. The button opened the wallet of the verifier, not of the person. |
+| DV-54 | 2026-12-23 | §9.10, §9.25, UI | After "Decline" nothing moves by itself: the page shows "Return to site" and "Back to Wallet". Leaving a request does not decline it; it stays in the Inbox until it expires. The name in the header opens the home of the portal, or the platform when nobody is signed in. | Requested by the project owner. The automatic return after 1.5 s took people out of the wallet. |
+| DV-55 | 2026-12-23 | §5.15, §9.23 | The extension has a popup with one switch, "strict mode": only a document with a real UIDAI signature opens the gate. It can only make the rule stricter. "Yes" on the website is disabled while the extension is active; only a signed receipt opens the gate. `storage` stays the only permission. | Requested by the project owner. Without it one click on "Yes" skips the check. |
+| DV-56 | 2026-12-23 | §4.4 | The pattern of the logger also removes fields with `jwk` or `mail` in the name. | A field `privateJwk` was not removed. No code logged one; the new test found it. |
 
 ## Closed
 
@@ -61,10 +68,10 @@ DV-01 to DV-10 were recorded under v4.2 (`git show ab35bf4:docs/DEVIATIONS.md`) 
 
 Client IP on Vercel (§4.5), checked on 22 December: 26 requests with an invented `x-forwarded-for` and `x-real-ip` each; the limit of 20 per minute still applied, so the edge overwrites the header ([Vercel documentation](https://vercel.com/docs/headers/request-headers#x-forwarded-for)).
 
-## Still to record
+## Real documents
 
-| Item | When |
+| Item | State |
 |---|---|
-| Live check of `unsobered.com` and `sulavineyards.com` from India (V-15). 22 Dec, `unsobered.com`: the gate is a Yes/No question and the button appears once; the complete flow is not tested there | 24 and 25 December |
-| TA-05 (real Aadhaar QR): not done. All seven UIDAI certificates of §5.14.5 are pinned (no deviation: UIDAI still serves every one, also the two of 2017 and 2018) | by a team member, privately |
-| TA-13 (real marksheet): not done; needs a genuine signed file: `pnpm --filter @proofpass/attest inspect <file.pdf>` | V-20 |
+| Live website `unsobered.com` (V-15) | Passed by the project owner in Chrome, 22 December |
+| Real Aadhaar QR (TA-05) | Passed by the project owner, on their own computer |
+| Real marksheet (TA-13) | The signature of a genuine DigiLocker file is accepted. Its page layout is not known yet, so nothing is issued (KNOWN-LIMITATIONS) |

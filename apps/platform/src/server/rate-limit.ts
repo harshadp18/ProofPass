@@ -16,6 +16,7 @@ export const LIMITS = {
   "presentation": { limit: 10, windowSeconds: MINUTE },
   "presentation-per-request": { limit: 6, windowSeconds: 10 * MINUTE },
   "presentation-global": { limit: 600, windowSeconds: MINUTE },
+  "wallet-inbox": { limit: 120, windowSeconds: MINUTE },
   "create-request": { limit: 30, windowSeconds: MINUTE },
   "api-key-fail": { limit: 20, windowSeconds: MINUTE },
   "demo-reset": { limit: 3, windowSeconds: 60 * MINUTE },

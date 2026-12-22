@@ -11,6 +11,8 @@ import { Banner, Button, Card, Field } from "@/components/ui";
 import { BrandMark } from "@/components/ui/icons";
 import { evaluatePassphrase } from "@/lib/passphrase";
 import { safeNextPath } from "@/lib/safe-next";
+import { ApiError } from "@/lib/api-client";
+import { isAccountEmail, openAccount } from "@/lib/wallet/inbox";
 import { readPendingOffer } from "@/lib/wallet/links";
 import { useWalletStore } from "@/lib/wallet/store";
 import { cn } from "@/lib/cn";
@@ -52,14 +54,33 @@ function WalletSetupInner() {
     }
   }, [status, nextTarget, router]);
 
+  const hasAccount = isAccountEmail(username.trim().replace(/^@/, ""));
   const strength = evaluatePassphrase(passphrase);
   const repeatError =
     repeat.length > 0 && repeat !== passphrase ? "Passphrases do not match." : undefined;
+
+  /** A wallet account: the server knows whether the passphrase is right, so nothing is repeated. */
+  async function openWithAccount(email: string) {
+    setSubmitting(true);
+    try {
+      await createWallet(passphrase, email, await openAccount(email, passphrase));
+    } catch (e) {
+      setError(
+        !(e instanceof ApiError)
+          ? "Could not create your wallet on this browser."
+          : e.code === "BAD_MAILBOX"
+            ? "The wallet email or the passphrase is not right."
+            : e.message,
+      );
+      setSubmitting(false);
+    }
+  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
     const cleanUsername = username.trim().replace(/^@/, "");
+    if (hasAccount) return openWithAccount(cleanUsername.toLowerCase());
     if (!/^[a-zA-Z0-9._-]{3,32}$/.test(cleanUsername)) {
       setError("Choose a username (3–32 characters: letters, numbers, . _ -).");
       return;
@@ -138,7 +159,7 @@ function WalletSetupInner() {
               value={username}
               onChange={(e) => setUsername(e.target.value)}
               placeholder="alex"
-              helper="Shown when you tap your profile icon on this device."
+              helper="Shown only on this device. If your college gave you a wallet email, enter it here."
               required
             />
 
@@ -176,14 +197,16 @@ function WalletSetupInner() {
               </div>
             </div>
 
-            <Field
-              label="Repeat passphrase"
-              type="password"
-              autoComplete="new-password"
-              value={repeat}
-              onChange={(e) => setRepeat(e.target.value)}
-              error={repeatError}
-            />
+            {!hasAccount && (
+              <Field
+                label="Repeat passphrase"
+                type="password"
+                autoComplete="new-password"
+                value={repeat}
+                onChange={(e) => setRepeat(e.target.value)}
+                error={repeatError}
+              />
+            )}
 
             <div className="rounded-[10px] border border-dashed border-ink/25 bg-card/90 p-3.5 text-[13px] leading-[19px] text-ink/90">
               <strong className="font-semibold">No recovery.</strong> If you forget this
