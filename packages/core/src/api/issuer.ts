@@ -244,19 +244,4 @@ export type InboxResponse = z.infer<typeof InboxResponse>;
 export const DemoResetRequest = z.object({ confirm: z.literal('RESET DEMO') });
 export const IssuerKindResponse = z.object({ kind: IssuerKindSchema });
 
-/* ---------- Audit actions (P-6): must equal the CHECK constraint in §7.1 ---------- */
-export const ISSUER_AUDIT_ACTIONS = [
-  'OFFER_CREATED',
-  'OFFER_CANCELLED',
-  'CERTIFICATE_GENERATED',
-  'CREDENTIAL_REVOKED',
-  'CREDENTIAL_SUSPENDED',
-  'CREDENTIAL_REINSTATED',
-  'KEY_GENERATED',
-  'KEY_ROTATED',
-  'KEY_RETIRED',
-  'KEY_MARKED_COMPROMISED',
-  'DEMO_RESET',
-  'HOUSEKEEPING',
-] as const;
-export type IssuerAuditAction = (typeof ISSUER_AUDIT_ACTIONS)[number];
+export { ISSUER_AUDIT_ACTIONS, type IssuerAuditAction } from './audit';

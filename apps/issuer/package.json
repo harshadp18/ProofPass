@@ -4,6 +4,9 @@
   "private": true,
   "scripts": {
     "dev": "next dev -p 3001",
+    "dev:bridge": "node --env-file=../../.env.bridge ./node_modules/next/dist/bin/next dev -p 3005",
+    "dev:corp": "node --env-file=../../.env.corp ./node_modules/next/dist/bin/next dev -p 3003",
+    "dev:club": "node --env-file=../../.env.club ./node_modules/next/dist/bin/next dev -p 3004",
     "build": "next build",
     "start": "next start -p 3001",
     "typecheck": "tsc --noEmit",

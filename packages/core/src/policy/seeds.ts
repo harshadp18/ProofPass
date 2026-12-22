@@ -2,10 +2,15 @@ import { CLAIM_NAMES, VCT, VCT_DISPLAY_NAMES, type VctId } from '../vct';
 import type { PolicyDefinition } from './types';
 
 const AGE_TYPES: readonly VctId[] = [VCT.STUDENT_ENROLMENT, VCT.EMPLOYMENT, VCT.MEMBERSHIP];
-const allAgeTypeClaims = [...new Set(AGE_TYPES.flatMap((v) => CLAIM_NAMES[v]))];
-const otherThan = (keep: string) => allAgeTypeClaims.filter((c) => c !== keep);
+const AGE_TYPES_V2: readonly VctId[] = [...AGE_TYPES, VCT.AADHAAR_QR];
+/** Every claim of the listed types except `keep`. */
+const otherThan = (keep: string, types: readonly VctId[] = AGE_TYPES) =>
+  [...new Set(types.flatMap((v) => CLAIM_NAMES[v]))].filter((c) => c !== keep);
 
-/** Nine seeded policies, version 1 (SPEC §9.8). The seed computes `policy_hash` (§5.11). */
+/**
+ * Thirteen seeded policy rows (SPEC §9.8). The seed computes `policy_hash` (§5.11). The nine v1
+ * rows of v4.2 are never edited: their hashes are in test vectors and stored requests.
+ */
 export const SEED_POLICIES: readonly PolicyDefinition[] = [
   {
     id: 'student-discount',
@@ -97,7 +102,63 @@ export const SEED_POLICIES: readonly PolicyDefinition[] = [
     optionalClaims: ['communityName', 'membershipTier'],
     forbiddenClaims: ['memberSince', 'ageOver18', 'ageOver21'],
   },
+  {
+    id: 'age-over-18',
+    version: 2,
+    purpose: 'Age check (18+)',
+    description: 'Asks only whether the person is over 18.',
+    vcts: AGE_TYPES_V2,
+    requiredClaims: ['ageOver18'],
+    optionalClaims: [],
+    forbiddenClaims: otherThan('ageOver18', AGE_TYPES_V2),
+  },
+  {
+    id: 'age-over-21',
+    version: 2,
+    purpose: 'Age check (21+)',
+    description: 'Asks only whether the person is over 21.',
+    vcts: AGE_TYPES_V2,
+    requiredClaims: ['ageOver21'],
+    optionalClaims: [],
+    forbiddenClaims: otherThan('ageOver21', AGE_TYPES_V2),
+  },
+  {
+    id: 'class12-pass',
+    version: 1,
+    purpose: 'Proof of passing class 12',
+    description: 'Confirms the person passed class 12 without revealing marks.',
+    vcts: [VCT.MARKSHEET],
+    requiredClaims: ['passedClass12'],
+    optionalClaims: ['institutionOrBoard', 'passingYear'],
+    forbiddenClaims: [
+      'graduationVerified',
+      'studentName',
+      'examTitle',
+      'resultStatus',
+      'percentageOrCgpa',
+    ],
+  },
+  {
+    id: 'graduation-check',
+    version: 1,
+    purpose: 'Proof of graduation',
+    description: 'Confirms the person graduated without revealing marks.',
+    vcts: [VCT.MARKSHEET],
+    requiredClaims: ['graduationVerified'],
+    optionalClaims: ['institutionOrBoard', 'examTitle', 'passingYear'],
+    forbiddenClaims: ['passedClass12', 'studentName', 'resultStatus', 'percentageOrCgpa'],
+  },
 ];
+
+/** Highest version of a policy id; new requests always use it (§9.8). Pass active rows only. */
+export function latestPolicy<P extends Pick<PolicyDefinition, 'id' | 'version'>>(
+  policies: readonly P[],
+  id: string,
+): P | undefined {
+  return policies
+    .filter((p) => p.id === id)
+    .reduce<P | undefined>((best, p) => (best && best.version > p.version ? best : p), undefined);
+}
 
 export const policyVctDisplayNames = (p: PolicyDefinition): string[] =>
   p.vcts.map((v) => VCT_DISPLAY_NAMES[v]);

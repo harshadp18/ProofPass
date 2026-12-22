@@ -16,6 +16,8 @@ const EXPECTED_DISCLOSURES = {
   [VCT.DEGREE]: 4,
   [VCT.EMPLOYMENT]: 7,
   [VCT.MEMBERSHIP]: 6,
+  [VCT.AADHAAR_QR]: 5,
+  [VCT.MARKSHEET]: 8,
 } as const;
 
 describe('TC-03 / TC-04 issuance', () => {

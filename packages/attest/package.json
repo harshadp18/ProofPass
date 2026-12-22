@@ -1,0 +1,31 @@
+{
+  "name": "@proofpass/attest",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "lint": "prettier --check src test"
+  },
+  "dependencies": {
+    "@proofpass/core": "workspace:*",
+    "asn1js": "4.1.0",
+    "pdfjs-dist": "6.5.438",
+    "pkijs": "4.0.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "pdf-lib": "1.17.1",
+    "qrcode": "1.5.4",
+    "tsx": "^4.23.16",
+    "typescript": "^5.9.3",
+    "vitest": "^3.2.7"
+  }
+}

@@ -1,15 +1,18 @@
 /**
  * Generates packages/core/test/vectors/vectors.json (SPEC §5.12).
  * Run: pnpm exec tsx scripts/gen-vectors.ts
+ * Append mode: credentials and vectors already in the file are kept byte for byte; only missing
+ * ones are added.
  * The keys below are TEST-ONLY fixtures, never used outside the vector file.
  */
-import { writeFileSync, mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CompactSign, type JWK } from 'jose';
 import {
   SEED_POLICIES,
   VCT,
+  VCTS_BY_KIND,
   b64uEncodeString,
   createDisclosure,
   createPresentation,
@@ -19,6 +22,7 @@ import {
   sha256B64uAscii,
   thumbprint,
   utf8Encode,
+  type IssuerKind,
   type VctId,
 } from '../packages/core/src/index';
 
@@ -91,6 +95,23 @@ const CLAIMS: Record<VctId, Record<string, string | number | boolean>> = {
     ageOver18: false,
     ageOver21: false,
   },
+  [VCT.AADHAAR_QR]: {
+    ageOver18: true,
+    ageOver21: true,
+    name: 'Demo Holder One',
+    gender: 'F',
+    state: 'Maharashtra',
+  },
+  [VCT.MARKSHEET]: {
+    passedClass12: true,
+    graduationVerified: false,
+    studentName: 'Demo Holder One',
+    institutionOrBoard: 'Demo State Board',
+    examTitle: 'Higher Secondary Certificate',
+    passingYear: 2019,
+    resultStatus: 'PASS',
+    percentageOrCgpa: '78.40%',
+  },
 };
 
 interface Req {
@@ -106,6 +127,17 @@ interface Vector {
   request: Req;
   now: number;
   expected: { outcome: string; code: string };
+  /** Verifier deps (v5.0); absent = the dep is not passed. */
+  issuerKind?: IssuerKind;
+  acceptTestEvidence?: boolean;
+}
+interface VectorFile {
+  description: string;
+  generatedAt: string;
+  issuer: object;
+  holderPublicJwk: JWK;
+  credentials: Record<string, string>;
+  vectors: Vector[];
 }
 
 const sign = async (header: object, payload: object, jwk: JWK) =>
@@ -115,8 +147,10 @@ const sign = async (header: object, payload: object, jwk: JWK) =>
 
 async function main() {
   const kid = await thumbprint(publicJwkFrom(KEYS.issuer));
+  const isBridge = (vct: VctId) => (VCTS_BY_KIND.BRIDGE as readonly VctId[]).includes(vct);
   const issue = (vct: VctId, now = NOW) =>
     issueSdJwtVc({
+      ...(isBridge(vct) ? { evidence: 'TEST' as const } : {}),
       issuer: ISS,
       vct,
       claims: CLAIMS[vct],
@@ -160,14 +194,16 @@ async function main() {
   const vectors: Vector[] = [];
   // One valid presentation per seeded policy (required + all optional claims).
   for (const p of SEED_POLICIES) {
-    const vct = p.vcts[0]!;
+    // v1 policies use their first type; the v5.0 rows are shown with their bridge type.
+    const vct = p.vcts.find(isBridge) ?? p.vcts[0]!;
     const disclose = [...p.requiredClaims, ...p.optionalClaims];
     vectors.push({
-      name: `valid:${p.id}`,
+      name: p.version === 1 ? `valid:${p.id}` : `valid:${p.id}@v${p.version}`,
       presentation: await present(credentials[vct]!, disclose),
       request: req([...p.vcts], [...p.requiredClaims], [...p.optionalClaims]),
       now: NOW,
       expected: { outcome: 'VERIFIED', code: 'OK' },
+      ...(isBridge(vct) ? { issuerKind: 'BRIDGE' as const, acceptTestEvidence: true } : {}),
     });
   }
 
@@ -269,24 +305,45 @@ async function main() {
     'INCOMPLETE',
   );
   void createDisclosure;
+  vectors.push(
+    {
+      name: 'step11b:vct-not-allowed-for-kind',
+      presentation: good,
+      request: enrReq,
+      now: NOW,
+      expected: { outcome: 'REJECTED', code: 'VCT_NOT_ALLOWED_FOR_ISSUER' },
+      issuerKind: 'COMMUNITY',
+    },
+    {
+      name: 'step11c:test-evidence',
+      presentation: await present(credentials[VCT.AADHAAR_QR]!, ['ageOver21']),
+      request: req([VCT.AADHAAR_QR], ['ageOver21']),
+      now: NOW,
+      expected: { outcome: 'REJECTED', code: 'TEST_EVIDENCE_NOT_ACCEPTED' },
+      issuerKind: 'BRIDGE',
+      acceptTestEvidence: false,
+    },
+  );
 
-  const out = {
-    description:
-      'ProofPass SD-JWT VC test vectors (SPEC §5.12). Status of every credential is 0 (VALID). TEST KEYS ONLY.',
-    generatedAt: new Date().toISOString(),
-    issuer: { iss: ISS, kid, publicJwk: publicJwkFrom(KEYS.issuer) },
-    holderPublicJwk: publicJwkFrom(KEYS.holder),
-    credentials,
-    vectors,
-  };
   const file = resolve(
     dirname(fileURLToPath(import.meta.url)),
     '../packages/core/test/vectors/vectors.json',
   );
+  const old = existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')) as VectorFile) : undefined;
+  const known = new Set(old?.vectors.map((v) => v.name));
+  const out: VectorFile = {
+    description:
+      'ProofPass SD-JWT VC test vectors (SPEC §5.12). Status of every credential is 0 (VALID). TEST KEYS ONLY.',
+    generatedAt: old?.generatedAt ?? new Date().toISOString(),
+    issuer: { iss: ISS, kid, publicJwk: publicJwkFrom(KEYS.issuer) },
+    holderPublicJwk: publicJwkFrom(KEYS.holder),
+    credentials: { ...credentials, ...old?.credentials },
+    vectors: [...(old?.vectors ?? []), ...vectors.filter((v) => !known.has(v.name))],
+  };
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, JSON.stringify(out, null, 2) + '\n');
   console.log(
-    `wrote ${vectors.length} vectors and ${Object.keys(credentials).length} credentials to ${file}`,
+    `wrote ${out.vectors.length} vectors (${known.size} kept) and ${Object.keys(out.credentials).length} credentials to ${file}`,
   );
 }
 

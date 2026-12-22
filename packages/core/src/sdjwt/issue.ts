@@ -1,5 +1,5 @@
 import { CompactSign, type JWK } from 'jose';
-import type { ClaimValue } from '../api/common';
+import { EvidenceSchema, type ClaimValue, type Evidence } from '../api/common';
 import { utf8Encode } from '../encoding';
 import { assertP256PublicJwk, importEs256, publicJwkFrom } from '../keys';
 import { CLAIM_NAMES, SD_JWT_VC_TYP, VALIDITY_DAYS, validateClaims, type VctId } from '../vct';
@@ -17,6 +17,8 @@ export interface IssueInput {
   issuerKid: string;
   /** Seconds since epoch. */
   now: number;
+  /** BRIDGE issuers only (§5.3): signed into the always-visible member `pp_evidence`. */
+  evidence?: Evidence;
 }
 
 export const DAY = 86400;
@@ -29,10 +31,15 @@ export async function issueSdJwtVc(input: IssueInput): Promise<string> {
   if (!Number.isInteger(input.statusIdx) || input.statusIdx < 0 || input.statusIdx > 16383) {
     throw new SdJwtError('INVALID_STATUS_IDX');
   }
+  if (input.evidence !== undefined && !EvidenceSchema.safeParse(input.evidence).success) {
+    throw new SdJwtError('INVALID_EVIDENCE');
+  }
 
   const disclosures = [];
   for (const name of CLAIM_NAMES[input.vct]) {
-    disclosures.push(await createDisclosure(name, input.claims[name] as ClaimValue));
+    const value = input.claims[name];
+    if (value === undefined) continue; // an absent optional claim gets no disclosure
+    disclosures.push(await createDisclosure(name, value));
   }
   const digests = disclosures.map((d) => d.digest);
   for (let i = 0; i < DECOY_COUNT; i++) digests.push(await decoyDigest());
@@ -49,6 +56,7 @@ export async function issueSdJwtVc(input: IssueInput): Promise<string> {
     status: { status_list: { idx: input.statusIdx, uri: input.statusUri } },
     _sd: digests,
     _sd_alg: 'sha-256',
+    ...(input.evidence ? { pp_evidence: input.evidence } : {}),
   };
   const jwt = await new CompactSign(utf8Encode(JSON.stringify(payload)))
     .setProtectedHeader({ alg: 'ES256', typ: SD_JWT_VC_TYP, kid: input.issuerKid })

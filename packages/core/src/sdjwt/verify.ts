@@ -1,8 +1,16 @@
 import { compactVerify, type JWK } from 'jose';
-import type { ClaimValue } from '../api/common';
+import { EvidenceSchema, type ClaimValue, type Evidence } from '../api/common';
 import { sha256B64uAscii, timingSafeEqualStr } from '../hash';
 import { importEs256, isP256PublicJwk } from '../keys';
-import { CLAIM_NAMES, SD_JWT_VC_TYP, VCT_IDS, isReservedClaimName, type VctId } from '../vct';
+import {
+  CLAIM_NAMES,
+  SD_JWT_VC_TYP,
+  VCT_IDS,
+  isReservedClaimName,
+  isVctAllowedForKind,
+  type IssuerKind,
+  type VctId,
+} from '../vct';
 import { decodeDisclosure } from './disclosure';
 import { rejected, type VerifyFailure } from './errors';
 import { parseCompactJwt, splitPresentation } from './parse';
@@ -30,6 +38,7 @@ export interface CredentialPayload {
   status: { status_list: { idx: number; uri: string } };
   _sd: string[];
   _sd_alg: 'sha-256';
+  pp_evidence?: Evidence;
 }
 
 /** Steps 5–8: issuer registered and active (DB + chain), metadata key, onchain key state. */
@@ -48,7 +57,16 @@ export type ResolveStatus = (
 export interface VerifyDeps {
   resolveIssuerKey: ResolveIssuerKey;
   resolveStatus: ResolveStatus;
+  /**
+   * Kind of the ACTIVE issuer registered for `iss`, or undefined when there is none. Enables the
+   * evidence rule of step 5 and step 11b. The platform MUST pass it; without it both are skipped.
+   */
+  issuerKind?: (iss: string) => IssuerKind | undefined | Promise<IssuerKind | undefined>;
+  /** Step 11c: true only when the platform runs with `DEMO_MODE=true`. Default: reject `TEST`. */
+  acceptTestEvidence?: boolean;
 }
+
+type CoreDeps = Pick<VerifyDeps, 'resolveIssuerKey' | 'issuerKind' | 'acceptTestEvidence'>;
 
 export interface CheckedPresentation {
   ok: true;
@@ -56,6 +74,8 @@ export interface CheckedPresentation {
   kid: string;
   vct: VctId;
   payload: CredentialPayload;
+  /** `pp_evidence`, null for every issuer kind except BRIDGE. */
+  evidence: Evidence | null;
   disclosedClaims: Record<string, ClaimValue>;
 }
 
@@ -76,6 +96,7 @@ function checkPayload(
   const sl = status.status_list;
   if (!isInt(sl.idx) || sl.idx < 0 || sl.idx > 16383 || typeof sl.uri !== 'string') return false;
   if (!Array.isArray(p._sd) || !p._sd.every((d) => typeof d === 'string')) return false;
+  if ('pp_evidence' in p && !EvidenceSchema.safeParse(p.pp_evidence).success) return false;
   return p._sd_alg === 'sha-256';
 }
 
@@ -86,7 +107,7 @@ function checkPayload(
 export async function verifyPresentationCore(
   presentation: string,
   request: VerificationRequest,
-  deps: Pick<VerifyDeps, 'resolveIssuerKey'>,
+  deps: CoreDeps,
   now: number,
 ): Promise<CheckedPresentation | VerifyFailure> {
   // 1
@@ -117,9 +138,16 @@ export async function verifyPresentationCore(
   // 4
   const payload = jwt.payload;
   if (!checkPayload(payload)) return rejected('BAD_CREDENTIAL_PAYLOAD');
+  const evidence = payload.pp_evidence ?? null;
+  // 5 (evidence rule): exactly the BRIDGE kind carries `pp_evidence`. An unregistered issuer has no
+  // kind and is rejected by resolveIssuerKey below.
+  const kind = await deps.issuerKind?.(payload.iss);
+  if (kind !== undefined && (kind === 'BRIDGE') !== (evidence !== null))
+    return rejected('BAD_CREDENTIAL_PAYLOAD');
   // 5–8
   const key = await deps.resolveIssuerKey(payload.iss, h.kid, payload);
   if (!key.ok) return key;
+  if (deps.issuerKind && kind === undefined) return rejected('ISSUER_NOT_REGISTERED');
   // 9
   try {
     await compactVerify(split.issuerJwt, await importEs256(key.publicJwk), {
@@ -132,7 +160,7 @@ export async function verifyPresentationCore(
   if (payload.nbf !== undefined && payload.nbf > now + SKEW)
     return rejected('CREDENTIAL_NOT_YET_VALID');
   if (payload.exp <= now - SKEW) return rejected('CREDENTIAL_EXPIRED');
-  // 11
+  // 11a
   if (
     !request.vcts.includes(payload.vct) ||
     !(VCT_IDS as readonly string[]).includes(payload.vct)
@@ -140,6 +168,12 @@ export async function verifyPresentationCore(
     return rejected('WRONG_CREDENTIAL_TYPE');
   }
   const vct = payload.vct as VctId;
+  // 11b
+  if (kind !== undefined && !isVctAllowedForKind(kind, vct))
+    return rejected('VCT_NOT_ALLOWED_FOR_ISSUER');
+  // 11c
+  if (evidence === 'TEST' && deps.acceptTestEvidence !== true)
+    return rejected('TEST_EVIDENCE_NOT_ACCEPTED');
   // 12
   const allowed = new Set(CLAIM_NAMES[vct]);
   const sd = new Set(payload._sd);
@@ -190,7 +224,7 @@ export async function verifyPresentationCore(
   if (kp.sd_hash !== (await sha256B64uAscii(split.presentedSdJwt)))
     return rejected('SD_HASH_MISMATCH');
 
-  return { ok: true, iss: payload.iss, kid: h.kid, vct, payload, disclosedClaims };
+  return { ok: true, iss: payload.iss, kid: h.kid, vct, payload, evidence, disclosedClaims };
 }
 
 export interface VerifiedPresentation {
@@ -199,6 +233,7 @@ export interface VerifiedPresentation {
   code: 'OK';
   iss: string;
   vct: VctId;
+  evidence: Evidence | null;
   disclosedClaims: Record<string, ClaimValue>;
 }
 
@@ -240,6 +275,7 @@ export async function checkStatusAndClaims(
     code: 'OK',
     iss: checked.iss,
     vct: checked.vct,
+    evidence: checked.evidence,
     disclosedClaims: checked.disclosedClaims,
   };
 }

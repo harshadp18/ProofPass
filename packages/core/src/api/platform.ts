@@ -1,5 +1,17 @@
 import { z } from 'zod';
-import { ClaimValue, Email, EvmAddress, Id22, Iso, Password, TxHash, Uuid } from './common';
+import {
+  AssuranceSchema,
+  B64u43,
+  ClaimValue,
+  Email,
+  EvidenceSchema,
+  EvmAddress,
+  Id22,
+  Iso,
+  Password,
+  TxHash,
+  Uuid,
+} from './common';
 import { IssuerKindSchema, VctIdSchema } from '../vct';
 import { OutcomeSchema, VerificationCodeSchema } from '../outcome';
 
@@ -144,10 +156,18 @@ export const PolicyValidateResponse = z.object({
   missingRequired: z.array(z.string()),
 });
 
-export const CreateRequestBody = z.object({
-  policyId: z.string().min(1),
-  optionalClaims: z.array(z.string()),
-});
+/** `returnUrl` and `state` come together or not at all (F-28). Host rules: §9.28 rule 1, server. */
+export const CreateRequestBody = z
+  .object({
+    policyId: z.string().min(1),
+    optionalClaims: z.array(z.string()),
+    returnUrl: z.string().max(512).optional(),
+    state: B64u43.optional(),
+  })
+  .refine((v) => (v.returnUrl === undefined) === (v.state === undefined), {
+    message: 'returnUrl and state must be sent together',
+    path: ['state'],
+  });
 export type CreateRequestBody = z.infer<typeof CreateRequestBody>;
 export const CreateRequestResponse = z.object({
   requestId: Id22,
@@ -169,6 +189,8 @@ export const RequestState = z.enum([
   'EXPIRED',
 ]);
 export type RequestState = z.infer<typeof RequestState>;
+export const RequestChannel = z.enum(['QR', 'REDIRECT', 'EXTENSION']);
+export type RequestChannel = z.infer<typeof RequestChannel>;
 export const FinalOutcome = z.enum(['VERIFIED', 'INCOMPLETE', 'REJECTED']);
 /**
  * `disclosedClaims` holds exactly what the holder disclosed. `ageOver18: false` is a VERIFIED
@@ -184,8 +206,12 @@ export const VerifierRequestResponse = z.object({
   attempts: z.number().int().nonnegative(),
   disclosedClaims: DisclosedClaims,
   issuerName: z.string().nullable(),
-  assurance: z.literal('ISSUED_BY_INSTITUTION').nullable(),
-  checks: z.array(z.object({ id: z.string(), label: z.string(), passed: z.boolean() })),
+  assurance: AssuranceSchema.nullable(),
+  evidence: EvidenceSchema.nullable().default(null),
+  /** Verification Receipt (§5.15), only when COMPLETED or DECLINED. */
+  receipt: z.string().nullable().default(null),
+  /** `passed: null` = the check was not reached (§9.11). */
+  checks: z.array(z.object({ id: z.string(), label: z.string(), passed: z.boolean().nullable() })),
   purpose: z.string(),
   requiredClaims: z.array(z.string()),
   optionalClaims: z.array(z.string()),
@@ -236,6 +262,9 @@ export const CreateApiKeyResponse = z.object({
 export const WalletRequestResponse = z.object({
   requestId: Id22,
   state: z.enum(['PENDING', 'VERIFYING']),
+  channel: RequestChannel.default('QR'),
+  /** EXTENSION only, one of EXT_SITES. */
+  siteOrigin: z.string().nullable().default(null),
   verifier: z.object({
     id: Uuid,
     name: z.string(),
@@ -266,22 +295,12 @@ export const PresentationResponse = z.object({
   retryAllowed: z.boolean(),
   verifierName: z.string(),
   disclosedClaimNames: z.array(z.string()),
+  /** Where the wallet navigates next; set only when COMPLETED and not channel QR (§9.28 rule 3). */
+  returnTo: z.string().nullable().default(null),
 });
 export type PresentationResponse = z.infer<typeof PresentationResponse>;
 export const DeclineRequest = z.object({}).strict();
+export const DeclineResponse = z.object({ returnTo: z.string().nullable().default(null) });
+export type DeclineResponse = z.infer<typeof DeclineResponse>;
 
-/* ---------- Audit actions (P-6): must equal the CHECK constraint in §7.2 ---------- */
-export const PLATFORM_AUDIT_ACTIONS = [
-  'ISSUER_REGISTERED',
-  'ISSUER_SUSPENDED',
-  'ISSUER_REACTIVATED',
-  'VERIFIER_APPROVED',
-  'VERIFIER_SUSPENDED',
-  'VERIFIER_DOMAIN_VERIFIED',
-  'CONTROLLER_CHANGED',
-  'KEY_MARKED_COMPROMISED',
-  'API_KEY_CREATED',
-  'API_KEY_REVOKED',
-  'DEMO_RESET',
-] as const;
-export type PlatformAuditAction = (typeof PLATFORM_AUDIT_ACTIONS)[number];
+export { PLATFORM_AUDIT_ACTIONS, type PlatformAuditAction } from './audit';

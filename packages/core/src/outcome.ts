@@ -41,6 +41,8 @@ export const VERIFICATION_CODES = [
   'UNREQUESTED_DISCLOSURE',
   'REQUIRED_CLAIM_MISSING',
   'HOLDER_DECLINED',
+  'VCT_NOT_ALLOWED_FOR_ISSUER',
+  'TEST_EVIDENCE_NOT_ACCEPTED',
 ] as const;
 export type VerificationCode = (typeof VERIFICATION_CODES)[number];
 export const VerificationCodeSchema = z.enum(VERIFICATION_CODES);
@@ -105,6 +107,14 @@ Object.assign(OUTCOME_MESSAGES, {
   SIGNING_KEY_NOT_AUTHORISED: NOT_TRUSTED,
   UNKNOWN_SIGNING_KEY: NOT_TRUSTED,
   ISSUER_URL_NOT_REGISTERED: NOT_TRUSTED,
+  VCT_NOT_ALLOWED_FOR_ISSUER: m(
+    'This issuer is not allowed to issue this type of credential.',
+    'red',
+  ),
+  TEST_EVIDENCE_NOT_ACCEPTED: m(
+    'This credential comes from a test document and is not accepted here.',
+    'red',
+  ),
   CHAIN_UNAVAILABLE: COULD_NOT_CHECK,
   ISSUER_METADATA_UNAVAILABLE: COULD_NOT_CHECK,
   STATUS_UNAVAILABLE: COULD_NOT_CHECK,

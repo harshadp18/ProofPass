@@ -21,6 +21,12 @@ export const Empty = z.object({}).strict();
 
 export const NamedOrigin = z.object({ name: z.string(), origin: z.string() });
 
+/** D-30: was the document checked against official or test trust anchors (`pp_evidence`). */
+export const EvidenceSchema = z.enum(['OFFICIAL', 'TEST']);
+export type Evidence = z.infer<typeof EvidenceSchema>;
+export const AssuranceSchema = z.enum(['ISSUED_BY_INSTITUTION', 'DOCUMENT_ATTESTED']);
+export type Assurance = z.infer<typeof AssuranceSchema>;
+
 /** Cursor pagination response helper. */
 export const page = <T extends z.ZodType>(item: T) =>
   z.object({ items: z.array(item), nextCursor: Iso.nullable() });

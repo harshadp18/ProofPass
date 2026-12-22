@@ -58,6 +58,23 @@ export const SAMPLE_CLAIMS: Record<VctId, Record<string, ClaimValue>> = {
     ageOver18: false,
     ageOver21: false,
   },
+  [VCT.AADHAAR_QR]: {
+    ageOver18: true,
+    ageOver21: true,
+    name: 'Demo Holder One',
+    gender: 'F',
+    state: 'Maharashtra',
+  },
+  [VCT.MARKSHEET]: {
+    passedClass12: true,
+    graduationVerified: false,
+    studentName: 'Demo Holder One',
+    institutionOrBoard: 'Demo State Board',
+    examTitle: 'Higher Secondary Certificate',
+    passingYear: 2019,
+    resultStatus: 'PASS',
+    percentageOrCgpa: '78.40%',
+  },
 };
 
 export async function setup() {

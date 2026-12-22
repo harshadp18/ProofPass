@@ -1,0 +1,113 @@
+/** Document attestation (SPEC §8.1.9, F-26, F-27). Served only when `ISSUER_KIND=BRIDGE`. */
+import { z } from 'zod';
+import { B64u43, EvidenceSchema, Iso, TxHash, Uuid, page } from './common';
+import { CredentialStatusRequest, CredentialStatusResponse } from './issuer';
+import { VCT } from '../vct';
+
+export { EvidenceSchema };
+
+/** File limit of `marksheet-pdf`, and of the QR picture the wallet decodes locally (§4.3 rule 1). */
+export const MAX_DOCUMENT_BYTES = 5_000_000;
+
+export const VerdictSchema = z.enum([
+  'CRYPTO_VERIFIED',
+  'TAMPERED_SIGNATURE',
+  'UNTRUSTED_OR_UNSIGNED',
+]);
+export type Verdict = z.infer<typeof VerdictSchema>;
+export const AttestReasonSchema = z.enum([
+  'OK',
+  'LAYOUT_NOT_SUPPORTED',
+  'CLAIMS_INCOMPLETE',
+  'DIGEST_MISMATCH',
+  'BYTES_OUTSIDE_SIGNATURE',
+  'BAD_CONTENTS_GAP',
+  'BAD_CMS',
+  'NOT_SECURE_QR',
+  'QR_CORRUPT',
+  'UNKNOWN_SIGNER',
+  'NO_SIGNATURE',
+  'UNSUPPORTED_SIGNATURE',
+  'CHAIN_NOT_TRUSTED',
+  'SIGNER_NOT_ALLOWLISTED',
+  'PDF_ENCRYPTED',
+  'PDF_UNREADABLE',
+]);
+export type AttestReason = z.infer<typeof AttestReasonSchema>;
+
+export const AttestNonceRequest = z.object({}).strict();
+export const AttestNonceResponse = z.object({ cNonce: B64u43, expiresAt: Iso });
+export type AttestNonceResponse = z.infer<typeof AttestNonceResponse>;
+
+export const AttestAadhaarRequest = z
+  .object({
+    qr: z.string().regex(/^[0-9]{500,7089}$/),
+    proof: z.string().max(4096),
+    consent: z.literal(true),
+  })
+  .strict();
+export type AttestAadhaarRequest = z.infer<typeof AttestAadhaarRequest>;
+
+/** Multipart text parts; the PDF is part `file`. */
+export const AttestMarksheetFields = z
+  .object({
+    proof: z.string().max(4096),
+    consent: z.literal('true'),
+  })
+  .strict();
+export type AttestMarksheetFields = z.infer<typeof AttestMarksheetFields>;
+
+/** F-30 (M5). */
+export const AttestSignedQrRequest = z
+  .object({
+    payload: z.string().max(8192),
+    proof: z.string().max(4096),
+    consent: z.literal(true),
+  })
+  .strict();
+export type AttestSignedQrRequest = z.infer<typeof AttestSignedQrRequest>;
+
+/** A rejected document is a 200 with `minted: false`, never an HTTP error. */
+export const AttestResponse = z.discriminatedUnion('minted', [
+  z.object({
+    minted: z.literal(true),
+    verdict: z.literal('CRYPTO_VERIFIED'),
+    reason: z.literal('OK'),
+    evidence: EvidenceSchema,
+    signerLabel: z.string().max(160),
+    vct: z.string(),
+    credentialId: Uuid,
+    credential: z.string(),
+    expiresAt: Iso,
+  }),
+  z.object({
+    minted: z.literal(false),
+    verdict: VerdictSchema,
+    reason: AttestReasonSchema,
+    evidence: EvidenceSchema.nullable(),
+    signerLabel: z.string().max(160).nullable(),
+  }),
+]);
+export type AttestResponse = z.infer<typeof AttestResponse>;
+
+export const AttestationState = z.enum(['ISSUED', 'SUSPENDED', 'REVOKED']);
+export type AttestationState = z.infer<typeof AttestationState>;
+export const AttestationsQuery = z.object({ cursor: Iso.optional() });
+/** One `attested_credentials` row. It holds no claim value (D-27). */
+export const AttestationItem = z
+  .object({
+    credentialId: Uuid,
+    vct: z.enum([VCT.AADHAAR_QR, VCT.MARKSHEET]),
+    statusIndex: z.number().int().min(0).max(16383),
+    state: AttestationState,
+    anchorTx: TxHash.nullable(),
+    createdAt: Iso,
+    expiresAt: Iso,
+  })
+  .strict();
+export const AttestationsResponse = page(AttestationItem);
+export type AttestationsResponse = z.infer<typeof AttestationsResponse>;
+
+/** Same body and response as `POST /credentials/:id/status`. */
+export const AttestationStatusRequest = CredentialStatusRequest;
+export const AttestationStatusResponse = CredentialStatusResponse;

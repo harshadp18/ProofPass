@@ -40,6 +40,10 @@ export const ERROR_CODES = [
   'POLICY_NOT_FOUND',
   'POLICY_VIOLATION',
   'VERIFIER_NOT_ACTIVE',
+  'STATUS_LIST_FULL',
+  'EXT_SITE_NOT_ALLOWED',
+  'BAD_RETURN_URL',
+  'METHOD_NOT_ALLOWED',
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];
 export const ErrorCodeSchema = z.enum(ERROR_CODES);
@@ -53,8 +57,12 @@ export const WALLET_ERROR_CODES = [
   'LINK_NOT_ALLOWED',
   'NO_QR_IN_IMAGE',
   'IMAGE_TOO_LARGE',
+  'PDF_TOO_LARGE',
 ] as const;
 export type WalletErrorCode = (typeof WALLET_ERROR_CODES)[number];
+
+/** Extension-local codes, never sent over the network. */
+export const EXTENSION_ERROR_CODES = ['BAD_RECEIPT'] as const;
 
 /** Server-internal safeFetch codes (§4.6); mapped before leaving the server. */
 export const SAFE_FETCH_CODES = [
@@ -72,6 +80,8 @@ export const ERROR_HTTP_STATUS: Record<ErrorCode, number> = {
   BAD_PROOF: 400,
   BAD_METADATA: 400,
   POLICY_VIOLATION: 400,
+  EXT_SITE_NOT_ALLOWED: 400,
+  BAD_RETURN_URL: 400,
   UNAUTHENTICATED: 401,
   INVALID_CREDENTIALS: 401,
   BAD_OFFER_CODE: 401,
@@ -82,6 +92,7 @@ export const ERROR_HTTP_STATUS: Record<ErrorCode, number> = {
   VERIFIER_NOT_ACTIVE: 403,
   NOT_FOUND: 404,
   POLICY_NOT_FOUND: 404,
+  METHOD_NOT_ALLOWED: 405,
   ALREADY_EXISTS: 409,
   ALREADY_REDEEMED: 409,
   REQUEST_ALREADY_USED: 409,
@@ -106,6 +117,7 @@ export const ERROR_HTTP_STATUS: Record<ErrorCode, number> = {
   CHAIN_UNAVAILABLE: 502,
   CHAIN_TX_REVERTED: 502,
   ISSUER_METADATA_UNAVAILABLE: 502,
+  STATUS_LIST_FULL: 503,
 };
 
 /** Error envelope of every non-2xx JSON response (§4.2). */

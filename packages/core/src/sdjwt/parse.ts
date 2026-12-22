@@ -39,7 +39,7 @@ export interface SplitPresentation {
 /** §5.6 step 2. Returns null when malformed. */
 export function splitPresentation(presentation: string): SplitPresentation | null {
   const parts = presentation.split('~');
-  // `jwt~kb` is a valid presentation with zero disclosures (�5.5 step 3), so 2 parts suffice (DEVIATIONS DV-06).
+  // `jwt~kb` is a valid presentation with zero disclosures (§5.5 step 3), so 2 parts suffice (DEVIATIONS DV-06).
   if (parts.length < 2) return null;
   const issuerJwt = parts[0]!;
   const kbJwt = parts[parts.length - 1]!;

@@ -16,7 +16,8 @@ describe('TC-26 claim validation and kinds', () => {
     expect(VCTS_BY_KIND.COLLEGE).toEqual([VCT.STUDENT_ENROLMENT, VCT.SEMESTER_RESULT, VCT.DEGREE]);
     expect(VCTS_BY_KIND.EMPLOYER).toEqual([VCT.EMPLOYMENT]);
     expect(VCTS_BY_KIND.COMMUNITY).toEqual([VCT.MEMBERSHIP]);
-    expect(ISSUER_KINDS).toHaveLength(3);
+    expect(VCTS_BY_KIND.BRIDGE).toEqual([VCT.AADHAAR_QR, VCT.MARKSHEET]);
+    expect(ISSUER_KINDS).toHaveLength(4);
   });
 
   it('claim names and counts per vct (disclosures: 6, 5, 4, 7, 6 incl. none reserved)', () => {

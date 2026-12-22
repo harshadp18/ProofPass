@@ -8,9 +8,10 @@ import {
 } from '../src/index';
 
 describe('TC-19 / TC-27 policy validation', () => {
-  it('nine seeded policies, all valid', () => {
-    expect(SEED_POLICIES).toHaveLength(9);
-    expect(new Set(SEED_POLICIES.map((p) => p.id)).size).toBe(9);
+  it('thirteen seeded policy rows, all valid', () => {
+    expect(SEED_POLICIES).toHaveLength(13);
+    expect(new Set(SEED_POLICIES.map((p) => `${p.id}@${p.version}`)).size).toBe(13);
+    expect(new Set(SEED_POLICIES.map((p) => p.id)).size).toBe(11);
     for (const p of SEED_POLICIES)
       expect(validatePolicy(p), p.id).toEqual({ ok: true, errors: [] });
   });

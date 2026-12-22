@@ -9,13 +9,15 @@ export const VCT = {
   DEGREE: 'urn:proofpass:vct:degree:v1',
   EMPLOYMENT: 'urn:proofpass:vct:employment:v1',
   MEMBERSHIP: 'urn:proofpass:vct:membership:v1',
+  AADHAAR_QR: 'urn:proofpass:verified-id:aadhaar-qr:1',
+  MARKSHEET: 'urn:proofpass:academic:marksheet:1',
 } as const;
 
 export type VctId = (typeof VCT)[keyof typeof VCT];
 export const VCT_IDS = Object.values(VCT) as [VctId, ...VctId[]];
 export const VctIdSchema = z.enum(VCT_IDS);
 
-export const ISSUER_KINDS = ['COLLEGE', 'EMPLOYER', 'COMMUNITY'] as const;
+export const ISSUER_KINDS = ['COLLEGE', 'EMPLOYER', 'COMMUNITY', 'BRIDGE'] as const;
 export type IssuerKind = (typeof ISSUER_KINDS)[number];
 export const IssuerKindSchema = z.enum(ISSUER_KINDS);
 
@@ -23,14 +25,17 @@ export const VCTS_BY_KIND = {
   COLLEGE: [VCT.STUDENT_ENROLMENT, VCT.SEMESTER_RESULT, VCT.DEGREE],
   EMPLOYER: [VCT.EMPLOYMENT],
   COMMUNITY: [VCT.MEMBERSHIP],
+  BRIDGE: [VCT.AADHAAR_QR, VCT.MARKSHEET],
 } as const satisfies Record<IssuerKind, readonly VctId[]>;
 
-export function isVctAllowedForKind(kind: IssuerKind, vct: VctId): boolean {
-  return (VCTS_BY_KIND[kind] as readonly VctId[]).includes(vct);
+/** An issuer may only use the credential types of its kind (SPEC §5.6 step 11b, S-29). */
+export function isVctAllowedForKind(kind: IssuerKind, vct: string): boolean {
+  return (VCTS_BY_KIND[kind] as readonly string[]).includes(vct);
 }
 
 const YEAR_MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
 const ACADEMIC_YEAR = /^\d{4}-\d{2}$/;
+const PERCENTAGE_OR_CGPA = /^(\d{1,3}(\.\d{1,2})?%|\d{1,2}(\.\d{1,2})? CGPA)$/;
 const text = (max: number) => z.string().min(1).max(max);
 const alwaysTrue = z.literal(true);
 
@@ -88,6 +93,27 @@ export const CLAIM_SCHEMAS = {
       ageOver21: z.boolean(),
     })
     .strict(),
+  [VCT.AADHAAR_QR]: z
+    .object({
+      ageOver18: z.boolean(),
+      ageOver21: z.boolean(),
+      name: text(120),
+      gender: z.enum(['M', 'F', 'T']),
+      state: text(120),
+    })
+    .strict(),
+  [VCT.MARKSHEET]: z
+    .object({
+      passedClass12: z.boolean(),
+      graduationVerified: z.boolean(),
+      studentName: text(120),
+      institutionOrBoard: text(160),
+      examTitle: text(160),
+      passingYear: z.number().int().min(1950).max(2100),
+      resultStatus: z.enum(['PASS', 'FAIL', 'OTHER']),
+      percentageOrCgpa: z.string().regex(PERCENTAGE_OR_CGPA).optional(),
+    })
+    .strict(),
 } as const;
 
 export type ClaimsOf<V extends VctId> = z.infer<(typeof CLAIM_SCHEMAS)[V]>;
@@ -97,12 +123,20 @@ export const CLAIM_NAMES: Record<VctId, readonly string[]> = Object.fromEntries(
   VCT_IDS.map((v) => [v, Object.keys(CLAIM_SCHEMAS[v].shape)]),
 ) as unknown as Record<VctId, readonly string[]>;
 
+/** Claims that may be absent at issuance; no disclosure is made for an absent one (§5.4 step 1). */
+export function optionalClaims(vct: VctId): readonly string[] {
+  const shape: Record<string, z.ZodType> = CLAIM_SCHEMAS[vct].shape;
+  return CLAIM_NAMES[vct].filter((name) => shape[name]!.safeParse(undefined).success);
+}
+
 export const VCT_DISPLAY_NAMES: Record<VctId, string> = {
   [VCT.STUDENT_ENROLMENT]: 'Student enrolment',
   [VCT.SEMESTER_RESULT]: 'Semester result',
   [VCT.DEGREE]: 'Degree',
   [VCT.EMPLOYMENT]: 'Employment',
   [VCT.MEMBERSHIP]: 'Membership',
+  [VCT.AADHAAR_QR]: 'Verified ID (Aadhaar QR)',
+  [VCT.MARKSHEET]: 'Marksheet',
 };
 
 export const CLAIM_LABELS: Record<string, string> = {
@@ -127,6 +161,17 @@ export const CLAIM_LABELS: Record<string, string> = {
   memberSince: 'Member since',
   ageOver18: 'Over 18',
   ageOver21: 'Over 21',
+  name: 'Name',
+  gender: 'Gender',
+  state: 'State',
+  passedClass12: 'Passed class 12',
+  graduationVerified: 'Graduated',
+  studentName: 'Student name',
+  institutionOrBoard: 'Board or institution',
+  examTitle: 'Exam',
+  passingYear: 'Passing year',
+  resultStatus: 'Result',
+  percentageOrCgpa: 'Percentage or CGPA',
 };
 
 /** Credential validity in days (SPEC §5.2). */
@@ -136,9 +181,12 @@ export const VALIDITY_DAYS: Record<VctId, number> = {
   [VCT.EMPLOYMENT]: 365,
   [VCT.MEMBERSHIP]: 365,
   [VCT.DEGREE]: 3650,
+  [VCT.AADHAAR_QR]: 180,
+  [VCT.MARKSHEET]: 365,
 };
 
 export const RESERVED_CLAIM_NAMES = [
+  'pp_evidence',
   '_sd',
   '_sd_alg',
   '...',
@@ -158,7 +206,7 @@ export function isReservedClaimName(name: string): boolean {
   return (RESERVED_CLAIM_NAMES as readonly string[]).includes(name);
 }
 
-/** Validates a full claim set for a vct (all claims present, constraints hold). */
+/** Validates a claim set for a vct (all non-optional claims present, constraints hold). */
 export function validateClaims(vct: VctId, claims: unknown) {
   return CLAIM_SCHEMAS[vct].safeParse(claims);
 }

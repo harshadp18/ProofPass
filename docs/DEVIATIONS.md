@@ -1,0 +1,35 @@
+# Deviations from docs/SPEC.md (v5.0)
+
+DV-01 to DV-10 were recorded under v4.2 (`git show ab35bf4:docs/DEVIATIONS.md`) and still apply unless listed under "Closed".
+
+| # | Date | Area | Deviation | Reason |
+|---|---|---|---|---|
+| DV-01 | 2026-12-22 | Frontend stack | Imported frontend apps use `next ^15.3.3` and `zod ^3.25`; SPEC §2.4.2 says Next 16 and Zod 4. `packages/core` uses Zod 4. | The UI was built before the version policy was applied. To resolve when the apps first import `@proofpass/core` (Phase 3 server code): apps need Zod 4 there. |
+| DV-03 | 2026-12-22 | Frontend tests | The frontend's `node:test` files live in root `tests/` and run with `pnpm test:frontend`. | They import `../apps/...` by relative path. |
+| DV-04 | 2026-12-22 | D-04 SD-JWT gate (§5.13) | **Own implementation** of §5.4–§5.6 in `packages/core/src/sdjwt/*` (jose for JWS). Gate result: G-06 (same code in Node, Chromium and WebKit through Playwright) was not run, because Playwright browsers are not installed yet, so the gate counts as failed under the decision rule. G-01..G-05, G-07 were not run separately. G-08 passes for `@sd-jwt/sd-jwt-vc` 0.25.1 (published 2026-11-24, docs name SD-JWT VC draft 23). The library is a dev dependency used only by `sdjwt.interop.test.ts` (TC-22). Both interop checks pass: the library decodes our credential, and it verifies our presentation with key binding required. No `it.fails` was needed. | Decision rule of §5.13. The own implementation is small and fully covered by TC-03..TC-16 and the vectors. |
+| DV-05 | 2026-12-22 | S-PIN (§5.7.0) | Pinned **draft-ietf-oauth-status-list-22** (15 Dec 2026, RFC Editor queue). Every §5.7 item matches the draft: bits ∈ {1,2,4,8} (we use 2), LSB-first bit order, 0/1/2 = VALID/INVALID/SUSPENDED and 3 application-specific, JWT `typ` `statuslist+jwt`, `sub`/`iat`/`status_list` required and `exp`/`ttl` recommended (we always send both), referenced token `status.status_list.{idx,uri}`, ZLIB/DEFLATE at the highest level, media type `application/statuslist+jwt`. No spec change was needed. TC-23 inflates the draft's 1-bit and 2-bit `lst` examples and rebuilds the 2-bit one byte-for-byte. | — |
+| DV-07 | 2026-12-22 | Versions | Pinned `hardhat` 3.24.0 instead of the bootstrap's 3.25.0 (which was 13 days old, below the 14-day rule of §2.4.1). Also pinned `viem` 2.58.10 and `@sd-jwt/sd-jwt-vc` 0.25.1 under the same rule. | §2.4.1. |
+| DV-08 | 2026-12-22 | `status/token.ts` | Status list build/verify uses `node:zlib` (level 9), so it is exported only from the subpath `@proofpass/core/status/token`, not from the browser-safe root export. | The wallet never builds or verifies lists. `CompressionStream` cannot set level 9. |
+| DV-09 | 2026-12-22 | Contract tests | §6.3 says `network.connect()`. Hardhat 3.24 still supports it but prints a deprecation warning (it recommends `network.create()`). Kept as specified. | Works. Revisit only if Hardhat removes it. |
+| DV-10 | 2026-12-22 | `packages/chain` | Added `test/chain-client.ts` in `packages/contracts`. It runs `@proofpass/chain`'s reader and writer against the simulated chain. Revert errors are detected by walking the error chain and decoding custom errors with the registry ABI, because Hardhat's viem copy is a separate module instance and `instanceof` fails across it. | Real-chain coverage of §6.5 without Base Sepolia. |
+| DV-11 | 2026-12-22 | §12.2 TC-28 | The spec text says a marksheet has "8 or 9" disclosures. §5.2 defines eight marksheet claims, one of them optional, so the tests assert **8, or 7** without `percentageOrCgpa`. | Internal spec conflict; the claim table of §5.2 is normative. |
+| DV-12 | 2026-12-22 | §5.6 `deps` (V-05) | `issuerKind` is a function `(iss) => kind`, not a value, because `iss` is known only after step 4. When it is passed and returns nothing, the result is `ISSUER_NOT_REGISTERED`. When it is not passed, the step 5 evidence rule and step 11b are skipped (as the spec requires for old calls), so the platform must always pass it. `TEST` evidence is rejected unless `acceptTestEvidence` is exactly `true`. | Fail closed. |
+| DV-13 | 2026-12-22 | Appendix B scripts | `lint` in `packages/*` and `apps/extension` is `prettier --check`, not `eslint`; `packages/core` builds with `tsconfig.build.json`. | Unchanged from v4.2. The root ESLint config has no TypeScript rules; `tsc` strict covers types. |
+| DV-14 | 2026-12-22 | V-01 skeletons | `packages/attest` has no `fixtures`/`inspect` scripts and `apps/extension` has no `build` scripts yet. | Their files are created in V-20 and V-13. Until then the scripts would fail, and `build` would break the root `pnpm build`. |
+| DV-15 | 2026-12-22 | Docs | `docs/FRONTEND_PLAN.md`, named by the spec and `CLAUDE.md`, is not in this repository. | Never imported with the frontend. The existing UI is the reference until it is added. |
+
+## Closed
+
+| # | Closed by |
+|---|---|
+| DV-02 | The patches P-1 to P-7 are part of the v5.0 text. |
+| DV-06 | §5.6 step 2 of v5.0 accepts two parts (`jwt~kb`), as built. |
+
+## Still to record
+
+| Item | When |
+|---|---|
+| Vercel client-IP header check (§4.5), with documentation link | Phase 3 |
+| Shared testnet controller key for the college and the bridge, if used (§2.4.3) | V-07 |
+| Live check of `unsobered.com` and `sulavineyards.com` from India (V-15) | 24 and 25 December |
+| TA-05 (real Aadhaar QR) and TA-13 (real marksheet): pass, fail or not done | V-20 |
