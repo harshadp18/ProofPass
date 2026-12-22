@@ -12,7 +12,7 @@ Status: `not started`, `in progress`, `done`, `deferred`. A feature is `done` on
 | V-04 Policies | done | TC-19, TC-27 (13 rows), TC-29 |
 | V-05 SD-JWT | done | TC-06, TC-28, TC-30; v4.2 vectors byte-identical |
 | V-06 API and receipt | done | TC-31, api.v5.test.ts; tag `schemas-v50` |
-| V-07 Contract check | not started | no `deployments.json`; waits for the deployer key |
+| V-07 Contract check | done | `packages/contracts/deployments.json`: `0xf9a4941d36F72ead76b6ab007D6379Eb756cD2F3` on Base Sepolia, block 75127138, source verified on Basescan |
 | V-08 to V-22 | not started | |
 
 ## Features

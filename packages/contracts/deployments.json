@@ -1,0 +1,12 @@
+{
+  "contractName": "IssuerRegistry",
+  "chainId": 84532,
+  "address": "0xf9a4941d36F72ead76b6ab007D6379Eb756cD2F3",
+  "deployTx": "0xbd376f9143b026b2cb3ceaf2f07d9438f940cfb69b1ec64f61a0e5556ca4a2f0",
+  "deployBlock": 75127138,
+  "deployer": "0xf54239bd96a2b072BD8bDc042611B9AB06332243",
+  "admin": "0xB1181dee29b3FdC85892004C6d8Ba6930e7a6429",
+  "controller": "0xdd6818a9Adf8F15e7063dECec18800b3A8938E8a",
+  "verifiedUrl": "https://sepolia.basescan.org/address/0xf9a4941d36F72ead76b6ab007D6379Eb756cD2F3#code",
+  "gitCommit": "4ca6368b23e3409951558d7392379cb9d3af29e3"
+}

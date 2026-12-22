@@ -17,6 +17,9 @@ DV-01 to DV-10 were recorded under v4.2 (`git show ab35bf4:docs/DEVIATIONS.md`) 
 | DV-13 | 2026-12-22 | Appendix B scripts | `lint` in `packages/*` and `apps/extension` is `prettier --check`, not `eslint`; `packages/core` builds with `tsconfig.build.json`. | Unchanged from v4.2. The root ESLint config has no TypeScript rules; `tsc` strict covers types. |
 | DV-14 | 2026-12-22 | V-01 skeletons | `packages/attest` has no `fixtures`/`inspect` scripts and `apps/extension` has no `build` scripts yet. | Their files are created in V-20 and V-13. Until then the scripts would fail, and `build` would break the root `pnpm build`. |
 | DV-15 | 2026-12-22 | Docs | `docs/FRONTEND_PLAN.md`, named by the spec and `CLAUDE.md`, is not in this repository. | Never imported with the frontend. The existing UI is the reference until it is added. |
+| DV-16 | 2026-12-22 | §2.4.3, §15 step 2 (V-07) | The platform admin and issuer controller wallets were funded with **0.015** test ETH each, not ≥ 0.05. | Approved by the developer. At deploy time the maximum fee was 0.007 gwei: 100 transactions of 300,000 gas at ten times that fee cost 0.0021 ETH. Top up if Base Sepolia fees rise sharply. |
+| DV-17 | 2026-12-22 | §2.4.3 (V-07) | The college issuer and the document bridge share one testnet controller key (`0xdd6818a9Adf8F15e7063dECec18800b3A8938E8a`). | Allowed by §2.4.3 for the demo. Production issuers each have their own. |
+| DV-18 | 2026-12-22 | §6.4 step 2 (V-07) | `packages/contracts/deployments.json` has the extra fields `contractName`, `deployer`, `admin`, `controller` and `gitCommit`. `controller` is informational: the contract has no global controller role, and each controller is set by `registerIssuer`. | Requested by the developer. The fields of §6.4 are unchanged. |
 
 ## Closed
 
@@ -30,6 +33,5 @@ DV-01 to DV-10 were recorded under v4.2 (`git show ab35bf4:docs/DEVIATIONS.md`) 
 | Item | When |
 |---|---|
 | Vercel client-IP header check (§4.5), with documentation link | Phase 3 |
-| Shared testnet controller key for the college and the bridge, if used (§2.4.3) | V-07 |
 | Live check of `unsobered.com` and `sulavineyards.com` from India (V-15) | 24 and 25 December |
 | TA-05 (real Aadhaar QR) and TA-13 (real marksheet): pass, fail or not done | V-20 |
