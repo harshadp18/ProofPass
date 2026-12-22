@@ -15,6 +15,7 @@ export class ApiError extends Error {
 
 export interface ApiOptions {
   method?: "GET" | "POST";
+  /** JSON, or a form with a file. */
   body?: unknown;
   headers?: Record<string, string>;
 }
@@ -27,13 +28,14 @@ export async function apiFetch<S extends z.ZodType>(
 export async function apiFetch(url: string, options?: ApiOptions): Promise<void>;
 export async function apiFetch(url: string, options: ApiOptions & { schema?: z.ZodType } = {}) {
   const { method = "GET", body, headers, schema } = options;
+  const isForm = body instanceof FormData;
   let status = 0;
   let json: unknown;
   try {
     const res = await fetch(url, {
       method,
-      headers: { ...(body === undefined ? {} : { "content-type": "application/json" }), ...headers },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      headers: { ...(body === undefined || isForm ? {} : { "content-type": "application/json" }), ...headers },
+      body: isForm ? body : body === undefined ? undefined : JSON.stringify(body),
       cache: "no-store",
       referrerPolicy: "no-referrer",
     });

@@ -16,7 +16,11 @@ dns.lookup = (hostname, options, callback) => {
   const all = typeof options === 'object' && options.all;
   resolver.resolve4(hostname, (error, addresses) => {
     if (error) return done(error);
-    if (all) return done(null, addresses.map((address) => ({ address, family: 4 })));
+    if (all)
+      return done(
+        null,
+        addresses.map((address) => ({ address, family: 4 })),
+      );
     done(null, addresses[0], 4);
   });
 };

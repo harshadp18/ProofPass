@@ -1,5 +1,5 @@
-import { generateKeyPairSync, X509Certificate } from 'node:crypto';
-import { readdirSync, readFileSync } from 'node:fs';
+import { generateKeyPairSync } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
@@ -11,12 +11,7 @@ import {
   toText,
   type Person,
 } from '../scripts/aadhaar-payload';
-import {
-  loadAadhaarAnchors,
-  UIDAI_CERTIFICATES,
-  verifyAadhaarQr,
-  type TrustAnchor,
-} from '../src/index';
+import { loadAadhaarAnchors, verifyAadhaarQr, type TrustAnchor } from '../src/index';
 import texts from './fixtures/aadhaar.json';
 
 const CERTS = resolve(import.meta.dirname, '../certs');
@@ -166,43 +161,5 @@ describe('TA-08 trust anchors', () => {
     expect(verifyAadhaarQr(texts['aadhaar-holder-one'], official, AT).reason).toBe(
       'UNKNOWN_SIGNER',
     );
-  });
-});
-
-describe('TA-06 pinned certificates', () => {
-  it('every UIDAI file is pinned, and every pin has its file', () => {
-    const files = readdirSync(resolve(CERTS, 'uidai')).filter((f) => f.endsWith('.cer'));
-    expect(files.sort()).toEqual(UIDAI_CERTIFICATES.map((c) => c.file).sort());
-    expect(files).toHaveLength(7);
-  });
-  it('every file loads as an official RSA key of UIDAI', () => {
-    const official = loadAadhaarAnchors(read, { trustTestKey: false });
-    expect(official).toHaveLength(UIDAI_CERTIFICATES.length);
-    for (const { evidence, label, key } of official) {
-      expect([evidence, label]).toEqual(['OFFICIAL', 'UIDAI']);
-      expect(key.asymmetricKeyType).toBe('rsa');
-    }
-    for (const { file } of UIDAI_CERTIFICATES)
-      expect(new X509Certificate(read(`uidai/${file}`)).subject).toMatch(
-        /^O=(UIDAI|UNIQUE IDENTIFICATION AUTHORITY OF INDIA)$/m,
-      );
-  });
-  it.each(UIDAI_CERTIFICATES)(
-    '$file: another certificate under its name is refused',
-    ({ file }) => {
-      const other = UIDAI_CERTIFICATES.find((c) => c.file !== file)!.file;
-      const swapped = (path: string) => read(path === `uidai/${file}` ? `uidai/${other}` : path);
-      expect(() => loadAadhaarAnchors(swapped, { trustTestKey: false })).toThrow(file);
-    },
-  );
-  it('one changed byte or a missing file stops the start', () => {
-    const { raw } = new X509Certificate(read(`uidai/${UIDAI_CERTIFICATES[0]!.file}`));
-    const changed = Buffer.from(raw);
-    changed[changed.length - 1]! ^= 1;
-    expect(() => loadAadhaarAnchors(() => changed, { trustTestKey: false })).toThrow('pinned');
-    const missing = () => {
-      throw new Error('ENOENT');
-    };
-    expect(() => loadAadhaarAnchors(missing, { trustTestKey: false })).toThrow('ENOENT');
   });
 });

@@ -17,17 +17,24 @@ import {
   AADHAAR_FIXTURES,
   BRIDGE_ORIGIN,
   checkAadhaarQr,
+  checkMarksheet,
   DocumentError,
   hasDemoFixtures,
+  MARKSHEET_FIXTURES,
   QR_IMAGE_TYPES,
+  readPdf,
   readQrImage,
   type CheckedDocument,
+  type DocumentKind,
 } from "@/lib/wallet/documents";
 import { InvalidCredentialError, resolveIssuer } from "@/lib/wallet/offers";
 import { useWalletStore } from "@/lib/wallet/store";
 import { claimLabel, hostOf } from "@/lib/wallet/view";
 
 type Mode = "upload" | "fixture" | "camera";
+
+/** What the holder chose; only in memory, and sent only after the consent. */
+type Chosen = { kind: "AADHAAR"; qr: string } | { kind: "MARKSHEET"; pdf: Blob };
 
 const errorText = (e: unknown) =>
   e instanceof DocumentError || e instanceof InvalidCredentialError ? e.message : messageOf(e);
@@ -44,11 +51,11 @@ export default function WalletDocumentPage() {
   const [bridge, setBridge] = useState<IssuerResolveResponse | null>(null);
   const [bridgeError, setBridgeError] = useState<string | null>(null);
   const [isPhone, setIsPhone] = useState(false);
+  const [kind, setKind] = useState<DocumentKind>("AADHAAR");
   const [mode, setMode] = useState<Mode>("upload");
   const [reading, setReading] = useState(false);
   const [dragActive, setDragActive] = useState(false);
-  /** Digits of the QR code; only in memory. */
-  const [qr, setQr] = useState<string | null>(null);
+  const [chosen, setChosen] = useState<Chosen | null>(null);
   const [agreed, setAgreed] = useState(false);
   const [checking, setChecking] = useState(false);
   const [checked, setChecked] = useState<CheckedDocument | null>(null);
@@ -81,8 +88,10 @@ export default function WalletDocumentPage() {
     else if (status === "UNLOCKED") void loadBridge();
   }, [status, loadBridge, router]);
 
+  const isMarksheet = kind === "MARKSHEET";
+
   function startOver() {
-    setQr(null);
+    setChosen(null);
     setChecked(null);
     setAgreed(false);
     setError(null);
@@ -92,7 +101,12 @@ export default function WalletDocumentPage() {
     setError(null);
     setReading(true);
     try {
-      setQr(await readQrImage(await source()));
+      const file = await source();
+      setChosen(
+        isMarksheet
+          ? { kind: "MARKSHEET", pdf: await readPdf(file) }
+          : { kind: "AADHAAR", qr: await readQrImage(file) },
+      );
     } catch (e) {
       setError(errorText(e));
     }
@@ -107,12 +121,16 @@ export default function WalletDocumentPage() {
     });
 
   async function handleCheck() {
-    if (!qr || !bridge || !agreed || checking) return;
+    if (!chosen || !bridge || !agreed || checking) return;
     setError(null);
     setChecking(true);
     try {
-      setChecked(await checkAadhaarQr(qr, bridge));
-      setQr(null);
+      setChecked(
+        chosen.kind === "MARKSHEET"
+          ? await checkMarksheet(chosen.pdf, bridge)
+          : await checkAadhaarQr(chosen.qr, bridge),
+      );
+      setChosen(null);
     } catch (e) {
       setError(errorText(e));
     }
@@ -152,20 +170,20 @@ export default function WalletDocumentPage() {
             value: "fixture" as const,
             label: (
               <>
-                <span className="sm:hidden">Test QR</span>
+                <span className="sm:hidden">{isMarksheet ? "Test file" : "Test QR"}</span>
                 <span className="hidden sm:inline">Use a test document</span>
               </>
             ),
           },
         ]
       : []),
-    { value: "camera" as const, label: "Camera" },
+    ...(isMarksheet ? [] : [{ value: "camera" as const, label: "Camera" }]),
   ];
 
   return (
     <WalletShell focused backHref="/wallet" titlePill="Add a document" maxWidth="lg">
       <Card surface="solid" padded="xl" className="shadow-[0_12px_36px_rgb(26_26_26/0.08)]">
-        <p className={eyebrow}>Aadhaar QR</p>
+        <p className={eyebrow}>{isMarksheet ? "Marksheet" : "Aadhaar QR"}</p>
         <h1 className="mt-1 font-display text-[28px] font-bold leading-[32px] tracking-[-0.02em] text-ink">
           Add a document
         </h1>
@@ -204,8 +222,21 @@ export default function WalletDocumentPage() {
           </Banner>
         )}
 
-        {bridge && !qr && !checked && (
+        {bridge && !chosen && !checked && (
           <div className="mt-5 flex flex-col gap-4">
+            <SegmentedControl
+              ariaLabel="Type of document"
+              value={kind}
+              onChange={(next) => {
+                setKind(next);
+                setMode(next === "AADHAAR" && isPhone ? "camera" : "upload");
+                setError(null);
+              }}
+              options={[
+                { value: "AADHAAR", label: "Aadhaar QR" },
+                { value: "MARKSHEET", label: "Marksheet" },
+              ]}
+            />
             <SegmentedControl
               ariaLabel="How to add the document"
               value={mode}
@@ -213,7 +244,9 @@ export default function WalletDocumentPage() {
                 setMode(next);
                 setError(null);
               }}
-              options={isPhone ? [...options.slice(-1), ...options.slice(0, -1)] : options}
+              options={
+                isPhone && !isMarksheet ? [...options.slice(-1), ...options.slice(0, -1)] : options
+              }
             />
 
             {mode === "upload" && (
@@ -234,14 +267,15 @@ export default function WalletDocumentPage() {
                 )}
               >
                 <p className="text-[13.5px] text-muted">
-                  Drag and drop a picture of the QR code here, or choose a file (up to 5 MB). The
-                  picture is read on this device and never uploaded.
+                  {isMarksheet
+                    ? "Drag and drop the signed PDF here, or choose a file (up to 4.4 MB). Use the original file exactly as you downloaded it."
+                    : "Drag and drop a picture of the QR code here, or choose a file (up to 5 MB). The picture is read on this device and never uploaded."}
                 </p>
                 <input
                   ref={fileInputRef}
                   type="file"
-                  aria-label="Picture of the QR code"
-                  accept={QR_IMAGE_TYPES.join(",")}
+                  aria-label={isMarksheet ? "Signed PDF" : "Picture of the QR code"}
+                  accept={isMarksheet ? "application/pdf" : QR_IMAGE_TYPES.join(",")}
                   onChange={(e) => {
                     readFile(e.target.files?.[0]);
                     // The same file can be chosen again.
@@ -254,7 +288,13 @@ export default function WalletDocumentPage() {
                   loading={reading}
                   onClick={() => fileInputRef.current?.click()}
                 >
-                  {reading ? "Reading the QR code…" : "Choose picture"}
+                  {isMarksheet
+                    ? reading
+                      ? "Reading the file…"
+                      : "Choose PDF"
+                    : reading
+                      ? "Reading the QR code…"
+                      : "Choose picture"}
                 </Button>
               </div>
             )}
@@ -262,10 +302,12 @@ export default function WalletDocumentPage() {
             {mode === "fixture" && (
               <div>
                 <p className="text-[13.5px] leading-[19px] text-muted">
-                  Invented people, signed with a ProofPass test key. None of these is an Aadhaar.
+                  {isMarksheet
+                    ? "Invented marksheets, signed with a ProofPass test certificate. None of these is from a real board."
+                    : "Invented people, signed with a ProofPass test key. None of these is an Aadhaar."}
                 </p>
                 <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
-                  {AADHAAR_FIXTURES.map(({ file, label }) => (
+                  {(isMarksheet ? MARKSHEET_FIXTURES : AADHAAR_FIXTURES).map(({ file, label }) => (
                     <Button
                       key={file}
                       variant="secondary"
@@ -283,7 +325,7 @@ export default function WalletDocumentPage() {
             {mode === "camera" && (
               <>
                 <QrCamera
-                  onRead={setQr}
+                  onRead={(qr) => setChosen({ kind: "AADHAAR", qr })}
                   onBlocked={() => {
                     setMode("upload");
                     setError("Camera blocked. Upload a picture of the QR code instead.");
@@ -297,12 +339,12 @@ export default function WalletDocumentPage() {
           </div>
         )}
 
-        {bridge && qr && (
+        {bridge && chosen && (
           <div className="mt-5 flex flex-col gap-4">
             <h2 className="font-display text-[22px] font-semibold leading-[28px] text-ink">
-              QR code read. Check it?
+              {isMarksheet ? "File ready. Check it?" : "QR code read. Check it?"}
             </h2>
-            <DocumentConsent agreed={agreed} disabled={checking} onChange={setAgreed} />
+            <DocumentConsent kind={kind} agreed={agreed} disabled={checking} onChange={setAgreed} />
             <div className="flex flex-wrap gap-2">
               <Button
                 variant="primary"

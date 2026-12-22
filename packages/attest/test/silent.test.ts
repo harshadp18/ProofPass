@@ -3,13 +3,23 @@ import fs from 'node:fs';
 import net from 'node:net';
 import { resolve } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { loadAadhaarAnchors, verifyAadhaarQr } from '../src/index';
+import {
+  loadAadhaarAnchors,
+  loadPdfRoots,
+  verifyAadhaarQr,
+  verifyMarksheetPdf,
+} from '../src/index';
 import texts from './fixtures/aadhaar.json';
 
 const CERTS = resolve(import.meta.dirname, '../certs');
-const anchors = loadAadhaarAnchors((path) => fs.readFileSync(resolve(CERTS, path)), {
-  trustTestKey: true,
-});
+const read = (path: string) => fs.readFileSync(resolve(CERTS, path));
+const anchors = loadAadhaarAnchors(read, { trustTestKey: true });
+const roots = loadPdfRoots(read, { trustDemoCa: true });
+const DEMO = resolve(import.meta.dirname, '../../../apps/platform/public/demo');
+const PDFS = ['good', 'tampered', 'appended', 'unsigned', 'personal-cert', 'lookalike'].map(
+  (name) =>
+    [name, new Uint8Array(fs.readFileSync(resolve(DEMO, `marksheet-${name}.pdf`)))] as const,
+);
 const AT = new Date('2026-12-22T12:00:00Z');
 
 const spies: { mock: { calls: unknown[] } }[] = [];
@@ -39,6 +49,13 @@ it.each([...Object.entries(texts), ['not a code', '123'], ['no digits', 'abc']])
   'TA-19 Aadhaar: %s',
   (_name, text) => {
     verifyAadhaarQr(text, anchors, AT);
+    expect(writes()).toBe(0);
+  },
+);
+it.each([...PDFS, ['no PDF', new Uint8Array(2000)] as const])(
+  'TA-19 marksheet: %s',
+  async (_name, pdf) => {
+    await verifyMarksheetPdf(pdf, roots, AT);
     expect(writes()).toBe(0);
   },
 );

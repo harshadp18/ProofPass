@@ -34,12 +34,18 @@ export function call<P>(handler: Handler<P>, path: string, opts: CallOptions<P> 
   const headers = new Headers(opts.headers);
   if (origin !== null) headers.set("origin", origin);
   if (opts.cookie) headers.set("cookie", opts.cookie);
-  if (opts.body !== undefined && !headers.has("content-type"))
+  // `fetch` sets the content type of a form, with its boundary.
+  const isForm = opts.body instanceof FormData;
+  if (opts.body !== undefined && !isForm && !headers.has("content-type"))
     headers.set("content-type", "application/json");
   const req = new Request(new URL(path, ISSUER), {
     method,
     headers,
-    body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
+    body: isForm
+      ? (opts.body as FormData)
+      : opts.body === undefined
+        ? undefined
+        : JSON.stringify(opts.body),
   });
   return handler(req, { params: Promise.resolve(opts.params ?? ({} as P)) });
 }

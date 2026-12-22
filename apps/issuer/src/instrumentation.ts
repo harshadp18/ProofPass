@@ -4,8 +4,9 @@ export async function register() {
     const { env } = await import("./env");
     if (env().ISSUER_KIND === "BRIDGE") {
       // A certificate that differs from its fingerprint stops the server.
-      const { aadhaarAnchors } = await import("./server/anchors");
+      const { aadhaarAnchors, pdfRoots } = await import("./server/anchors");
       aadhaarAnchors();
+      pdfRoots();
     }
   }
 }

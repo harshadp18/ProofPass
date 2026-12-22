@@ -84,6 +84,7 @@ export const bridgeEnv = (): Record<string, string> => ({
   ISSUER_CONTROLLER_PRIVATE_KEY: hardhatKey(1),
   BRIDGE_NONCE_SECRET: shared("E2E_BRIDGE_NONCE_SECRET", b64),
   AADHAAR_TRUST_TEST_KEY: "true",
+  MARKSHEET_TRUST_DEMO_CA: "true",
 });
 
 export const partnerEnv = (): Record<string, string> => ({

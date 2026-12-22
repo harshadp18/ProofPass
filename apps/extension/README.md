@@ -11,6 +11,8 @@ Fixed rules: `permissions` is exactly `["storage"]`, no secret in the bundle, ta
 - `EXT_PLATFORM_ORIGIN`: the platform the extension talks to (`http://localhost:3000`, or the deployed address)
 - `EXT_RECEIPT_PUBLIC_JWK`: the public part of the platform's `PLATFORM_RECEIPT_PRIVATE_JWK`
 
+For the deployed platform build into a second folder, with the values of `%USERPROFILE%\.proofpass\prod\extension.env`: `node --env-file=<that file> build.mjs dist-live`. Load `dist-live` instead of `dist`; both have the same id, so only one can be loaded.
+
 The platform must have `EXTENSION_ID` set to the id that Chrome shows. The id comes from `key` in `manifest.template.json`, so it is the same on every computer. The private part of that key is not in this repository and is needed only to publish in the Chrome Web Store.
 
 ## Load it in Chrome

@@ -20,8 +20,15 @@ import {
 import postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildBody, signBody, tamper, toText } from "../../../../packages/attest/scripts/aadhaar-payload";
+import {
+  drawMarksheet,
+  importKeys,
+  makeCertificate,
+  signPdf,
+} from "../../../../packages/attest/scripts/marksheet-pdf";
 import { GET as metadataRoute } from "@/app/.well-known/jwt-vc-issuer/route";
 import { POST as aadhaarRoute } from "@/app/api/v1/attest/aadhaar-qr/route";
+import { POST as marksheetRoute } from "@/app/api/v1/attest/marksheet-pdf/route";
 import { POST as nonceRoute } from "@/app/api/v1/attest/nonce/route";
 import { GET as attestationsRoute } from "@/app/api/v1/attestations/route";
 import { POST as statusRoute } from "@/app/api/v1/attestations/[credentialId]/status/route";
@@ -38,12 +45,15 @@ const stranger = generateKeyPairSync("rsa", { modulusLength: 2048 }).privateKey;
 
 vi.mock("@/server/anchors", () => ({
   aadhaarAnchors: () => [{ label: "Unit test signer", evidence: "TEST", key: publicKey }],
+  pdfRoots: () => [{ id: "demo-root", evidence: "TEST", raw: pdfRoot.raw }],
 }));
-const verifier = vi.hoisted(() => ({ spy: vi.fn() }));
+const pdfRoot = vi.hoisted(() => ({ raw: new Uint8Array() }));
+const verifier = vi.hoisted(() => ({ spy: vi.fn(), pdfSpy: vi.fn() }));
 vi.mock("@proofpass/attest", async (original) => {
   const real = await original<typeof import("@proofpass/attest")>();
   verifier.spy.mockImplementation(real.verifyAadhaarQr);
-  return { ...real, verifyAadhaarQr: verifier.spy };
+  verifier.pdfSpy.mockImplementation(real.verifyMarksheetPdf);
+  return { ...real, verifyAadhaarQr: verifier.spy, verifyMarksheetPdf: verifier.pdfSpy };
 });
 
 const MARKERS = {
@@ -58,6 +68,31 @@ const QR = toText(genuine);
 const TAMPERED = toText(tamper(genuine, "1991", "1981"));
 const STRANGER = toText(signBody(buildBody(MARKERS), stranger));
 
+const MARKSHEET = {
+  name: "Zyxmarker Marksheetholder",
+  exam: "Secondary School Certificate (Class X)",
+  year: "1987",
+  percentage: "63.27%",
+};
+/** Signed by the allow-listed demo board under a root of this test. */
+let genuinePdf: Uint8Array<ArrayBuffer>;
+async function createPdf() {
+  const newKeys = () => {
+    const pair = generateKeyPairSync("rsa", { modulusLength: 2048 });
+    return importKeys(pair.privateKey.export({ type: "pkcs8", format: "der" }));
+  };
+  const root = await makeCertificate({ commonName: "Root", serial: 1, keys: await newKeys(), ca: true });
+  pdfRoot.raw = new Uint8Array(root.certificate.toSchema().toBER(false));
+  const board = await makeCertificate({
+    organisation: "Demo State Board",
+    commonName: "Demo State Board Document Signer",
+    serial: 2,
+    keys: await newKeys(),
+    issuer: root,
+  });
+  genuinePdf = new Uint8Array(await signPdf(await drawMarksheet(MARKSHEET), board));
+}
+
 const setKind = (kind: string) => {
   process.env.ISSUER_KIND = kind;
   resetEnv();
@@ -66,6 +101,7 @@ let holder: JWK;
 beforeAll(async () => {
   await prepare();
   holder = (await generateP256()).privateJwk;
+  await createPdf();
   setKind("BRIDGE");
 });
 afterAll(async () => {
@@ -75,6 +111,7 @@ afterAll(async () => {
 beforeEach(async () => {
   await clearRateLimits();
   verifier.spy.mockClear();
+  verifier.pdfSpy.mockClear();
 });
 
 const wallet = (body: unknown) =>
@@ -90,6 +127,24 @@ const prove = async (over: { nonce?: string; audience?: string } = {}) =>
     nonce: over.nonce ?? (await newNonce()),
     now: Math.floor(Date.now() / 1000),
   });
+
+interface Upload {
+  pdf?: Uint8Array<ArrayBuffer>;
+  type?: string;
+  proof?: string | null;
+  consent?: string | null;
+  extra?: [string, string];
+}
+async function upload(over: Upload = {}) {
+  const form = new FormData();
+  const proof = over.proof === undefined ? await prove() : over.proof;
+  if (proof !== null) form.append("proof", proof);
+  if (over.consent !== null) form.append("consent", over.consent ?? "true");
+  if (over.extra) form.append(...over.extra);
+  const file = new Blob([over.pdf ?? genuinePdf], { type: over.type ?? "application/pdf" });
+  form.append("file", file, "Zyxmarker file.pdf");
+  return call(marksheetRoute, "/api/v1/attest/marksheet-pdf", { body: form, origin: PLATFORM });
+}
 const attest = async (qr: string) => wallet({ qr, proof: await prove(), consent: true });
 
 /** Every row of every table of the test database as text. */
@@ -174,6 +229,52 @@ describe("TI-24 and TI-25 nothing of the document is stored or logged", () => {
     }
   });
 
+  it("a marksheet: minted, changed, and a failure inside the check", async () => {
+    const written: string[] = [];
+    const capture = (chunk: unknown) => (written.push(String(chunk)), true);
+    const spies = [
+      vi.spyOn(process.stdout, "write").mockImplementation(capture as never),
+      vi.spyOn(process.stderr, "write").mockImplementation(capture as never),
+      ...(["log", "info", "warn", "error"] as const).map((m) =>
+        vi.spyOn(console, m).mockImplementation((...a) => void written.push(a.map(String).join(" "))),
+      ),
+    ];
+    let responses: Response[];
+    try {
+      const changed = Uint8Array.from(genuinePdf);
+      changed[900]! ^= 1;
+      responses = [await upload(), await upload({ pdf: changed })];
+      verifier.pdfSpy.mockImplementationOnce(() => {
+        throw new Error(`failed for ${MARKSHEET.name}`);
+      });
+      responses.push(await upload());
+    } finally {
+      for (const s of spies) s.mockRestore();
+    }
+    expect(responses.map((r) => r.status)).toEqual([200, 200, 500]);
+    const minted = AttestResponse.parse(await responses[0]!.json());
+    expect(AttestResponse.parse(await responses[1]!.json())).toMatchObject({
+      minted: false,
+      reason: "DIGEST_MISMATCH",
+    });
+    if (!minted.minted) throw new Error(minted.reason);
+    expect(minted).toMatchObject({ vct: VCT.MARKSHEET, evidence: "TEST" });
+    const days = (Date.parse(minted.expiresAt) - Date.now()) / 86_400_000;
+    expect(days).toBeGreaterThan(363.9);
+    expect(days).toBeLessThanOrEqual(365);
+
+    const stored = await dump();
+    const logged = written.join("\n");
+    expect(stored).toContain(minted.credentialId);
+    expect(stored).toContain("MARKSHEET_PDF");
+    expect(logged).toContain("unhandled_error");
+    const forbidden = [...Object.values(MARKSHEET), "Zyxmarker", "%PDF-"];
+    for (const value of [...forbidden, ...minted.credential.split("~").filter(Boolean)]) {
+      expect(stored.includes(value), `stored: ${value.slice(0, 30)}`).toBe(false);
+      expect(logged.includes(value), `logged: ${value.slice(0, 30)}`).toBe(false);
+    }
+  });
+
   it("attested_credentials has exactly the columns of SPEC §7.1", async () => {
     const rows = await db().execute<{ column_name: string }>(
       "SELECT column_name FROM information_schema.columns WHERE table_schema = 'issuer' AND table_name = 'attested_credentials'",
@@ -237,6 +338,56 @@ describe("TI-26 the proof comes before the document", () => {
   });
 });
 
+describe("TI-26 marksheet upload", () => {
+  const refused = async (over: Upload, code: string, status = 400) => {
+    const res = await upload(over);
+    expect([res.status, await errorCode(res)]).toEqual([status, code]);
+    expect(verifier.pdfSpy).not.toHaveBeenCalled();
+  };
+  it("the proof comes before the document", async () => {
+    await refused({ proof: await prove({ nonce: "A".repeat(43) }) }, "BAD_PROOF");
+    await refused({ proof: await prove({ audience: "http://localhost:3999" }) }, "BAD_PROOF");
+    await refused({ proof: null }, "BAD_PROOF");
+    await refused({ proof: "" }, "BAD_PROOF");
+  });
+  it("consent, and no other or repeated part", async () => {
+    await refused({ consent: "false" }, "VALIDATION_FAILED");
+    await refused({ consent: null }, "VALIDATION_FAILED");
+    await refused({ extra: ["note", "x"] }, "VALIDATION_FAILED");
+    await refused({ extra: ["consent", "true"] }, "VALIDATION_FAILED");
+    await refused({ extra: ["file", "x"] }, "VALIDATION_FAILED");
+  });
+  it("at most 5,000,000 bytes, and only a PDF", async () => {
+    const large = (size: number) => {
+      const pdf = new Uint8Array(size);
+      pdf.set(Buffer.from("%PDF-"));
+      return pdf;
+    };
+    await refused({ pdf: large(5_000_001) }, "PAYLOAD_TOO_LARGE", 413);
+    await refused({ pdf: large(6_000_000) }, "PAYLOAD_TOO_LARGE", 413);
+    await refused({ type: "image/png" }, "UNSUPPORTED_MEDIA_TYPE", 415);
+    await refused({ pdf: new Uint8Array(Buffer.from("GIF89a %PDF-")) }, "UNSUPPORTED_MEDIA_TYPE", 415);
+    await refused({ pdf: new Uint8Array() }, "UNSUPPORTED_MEDIA_TYPE", 415);
+    await clearRateLimits();
+    const json = await call(marksheetRoute, "/x", { body: {}, origin: PLATFORM });
+    expect(json.status).toBe(415);
+    const broken = await call(marksheetRoute, "/x", {
+      body: {},
+      origin: PLATFORM,
+      headers: { "content-type": "multipart/form-data; boundary=x" },
+    });
+    expect(await errorCode(broken)).toBe("VALIDATION_FAILED");
+    // Exactly the limit is read and checked.
+    expect((await upload({ pdf: large(5_000_000) })).status).toBe(200);
+  });
+  it("overwrites the file in memory when it has answered", async () => {
+    await upload();
+    const [pdf] = verifier.pdfSpy.mock.calls[0]! as [Uint8Array];
+    expect(pdf.length).toBe(genuinePdf.length);
+    expect(pdf.every((b) => b === 0)).toBe(true);
+  });
+});
+
 describe("TI-27 bridge routes", () => {
   it("lists attestations without claims and changes their status", async () => {
     const minted = AttestResponse.parse(await (await attest(QR)).json());
@@ -269,6 +420,7 @@ describe("TI-27 bridge routes", () => {
       for (const res of [
         await call(nonceRoute, "/x", { body: {}, origin: PLATFORM }),
         await wallet({ qr: QR, proof: "x", consent: true }),
+        await upload({ proof: "x" }),
         await call(attestationsRoute, "/x", { cookie }),
         await call(statusRoute, "/x", { cookie, body: {}, params }),
       ])

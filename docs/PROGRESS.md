@@ -10,13 +10,30 @@ After a context reset: read `CLAUDE.md`, `docs/BUILD_PLAN.md` and this file, the
 | 3 Platform backend | done |
 | 4 Connect the UI | done, tag `m1-local` |
 | 5 Extension and Demo Cinema | done; V-15 (live site) is a test by the user |
-| 5b First deployment | waits for the Neon and Vercel logins |
+| 5b First deployment | done, live since 22 December |
 | 6 Aadhaar QR | done; seven official UIDAI certificates pinned; no real card tried (TA-05) |
-| 7 Marksheet PDF | not started |
+| 7 Marksheet PDF | done with the demo board; no real board yet (TA-13) |
+| 8 Final check, deploy, rehearse | not started |
 
-**Next step:** Phase 5b when the logins exist, then Phase 7 (marksheet part of V-20, V-10, V-11).
+**Next step:** Phase 8: enforcing CSP (D-15, TE-16), security items of TEST-DEBT, README and the documents of SPEC Phase 9, final deployment, two rehearsals, tag `v1.0.0`.
 
 **Known problems:** none open. Fonts are self-hosted (`public/fonts`, `src/app/fonts.css`), so a build needs no download.
+
+## Live (Neon Singapore, Vercel `sin1`)
+
+| App | URL | Login |
+|---|---|---|
+| Platform and wallet | https://proofpass-platform.vercel.app | `admin@`, `recruiter@`, `cinema@demo.proofpass` |
+| College | https://proofpass-college-demo.vercel.app | `college-admin@demo.proofpass` |
+| Document Bridge | https://proofpass-bridge.vercel.app | `bridge-admin@demo.proofpass` |
+| Demo Cinema | https://democinema-proofpass.vercel.app | — |
+
+- The passwords are the `SEED_*` variables in `%USERPROFILE%\.proofpass\prod\platform.env`, `college.env` and `bridge.env`. They differ from the local ones. Back up this folder: the signing keys in the database cannot be opened without it.
+- Registered on Base Sepolia: college `0xbb5a797f4b73f9b1cb396624d4e2324b2ddb1c63e2d9eeb5648d84b91c1223c4`, bridge `0xa5600da5613c38641e269be05a74c47f807b043c72209b4a54ed0fee65cd0a0a`.
+- Deploy the committed files: `pnpm exec tsx scripts/prod.ts deploy [platform|college|bridge|partner]`; changed variables: `env`, then `push`, before that.
+- Commands against Neon need the resolver on this network: `node --import ./scripts/neon-dns.mjs --env-file=<file in .proofpass/prod> ...`
+- Smoke test: `$p = "$env:USERPROFILE/.proofpass/prod"; node --env-file=$p/college.env --env-file=$p/platform.env --import tsx scripts/smoke.ts --platform https://proofpass-platform.vercel.app --issuer https://proofpass-college-demo.vercel.app`
+- Extension for the live platform: `cd apps/extension; node --env-file=$p/extension.env build.mjs dist-live`, then load `apps/extension/dist-live`.
 
 ## Commands
 
@@ -29,7 +46,7 @@ After a context reset: read `CLAUDE.md`, `docs/BUILD_PLAN.md` and this file, the
 - Extension: `pnpm --filter @proofpass/extension build`, then load `apps/extension/dist` in Chrome (steps in `apps/extension/README.md`). The id is `EXTENSION_ID` in `.env`; the private key of the manifest is outside the repository, in `%USERPROFILE%\.proofpass\extension-key.pem`.
 - Demo Cinema on http://localhost:3002: `pnpm --filter @proofpass/partner dev` (part of `pnpm dev`)
 - Document Bridge on http://localhost:3005 (needed for http://localhost:3000/wallet/document): `pnpm --filter @proofpass/issuer dev:bridge`. It is registered on Base Sepolia (tx `0xe1f5e9178cdb6e37ba939b2bd728a2639013c4c8ae1f19c4b13aa33695271ce5`); a repeat sends nothing.
-- Aadhaar test codes: `apps/platform/public/demo/aadhaar-*.png`. Create them again with `pnpm --filter @proofpass/attest fixtures` (needs the private test keys in `%USERPROFILE%\.proofpass`, DV-41).
+- Test documents: `apps/platform/public/demo/` (Aadhaar codes and marksheets). Create them again with `pnpm --filter @proofpass/attest fixtures` (needs the private test keys in `%USERPROFILE%\.proofpass`, DV-41).
 - UIDAI certificates: `packages/attest/certs/uidai`, pinned in `src/trust/uidai.ts`; its README says how to add one. Never create one.
 - Smoke test, with `pnpm dev` running: `pnpm exec tsx scripts/smoke.ts --local`. It starts only on an empty demo and empties it again.
 - Empty the local demo (guarded routes; keys, members and accounts stay; 3 times an hour): `pnpm exec tsx scripts/demo-reset.ts` ; for the bridge add `--bridge-only`

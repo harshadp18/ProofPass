@@ -37,3 +37,4 @@ test-results/
 # Extension builds for tests
 dist-test/
 dist-e2e/
+dist-live/

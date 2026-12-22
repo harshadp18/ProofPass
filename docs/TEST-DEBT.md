@@ -27,6 +27,4 @@ SPEC tests that belong to built features but are not written yet (BUILD_PLAN §6
 | TX-12 | Worker stopped during a flow | 5 | state is only in `storage.session` |
 | TP-45 | System verifier: no user, no key, `site_origin` cleared after 24 h | 5 | the 403 when suspended is asserted |
 | TA-05 | Real Aadhaar QR | 6 | manual and optional; the UIDAI certificates are pinned, no real card was tried |
-| TA-06 (CCA part) | Pinned CCA root files | 7 | security; the UIDAI part passes, the CCA roots are not in the repo |
-| TA-17 | Fixtures byte-identical when generated twice | 6 | checked by hand on 22 December |
-| TI-26 (PDF part) | PDF size and type limits | 7 | comes with the marksheet route |
+| TA-13 | Real marksheet | 7 | manual; needs a genuine file. Until then no real board is on the allow-list |

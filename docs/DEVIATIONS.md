@@ -44,7 +44,11 @@ DV-01 to DV-10 were recorded under v4.2 (`git show ab35bf4:docs/DEVIATIONS.md`) 
 | DV-41 | 2026-12-22 | §5.14, §12.4 (V-20) | The private keys of the Aadhaar test fixtures are outside the repository, in `%USERPROFILE%\.proofpass`, not in `packages/attest/test/keys/`. Committed are the public test key, the generated codes and `aadhaar.json`. | The rule "no private key in the repository" is stronger. Without the key a new machine can run every test, but not create the same fixtures again. |
 | DV-42 | 2026-12-22 | §5.14 | The bridge app reads the certificate files and gives them to `packages/attest`, which has no file access. | So the package stays pure (TA-19), and Next can trace the files into the deployment. |
 | DV-43 | 2026-12-22 | UI (bridge portal) | `/issue` answers 404 on the bridge and its links are hidden. The credential page has no member, channel or offer block. | The bridge has no members or offers (§8.1), and it stores nothing about the holder. |
-| DV-44 | 2026-12-22 | §9.26 (`/wallet/document`) | The page shows only the Aadhaar QR part. The Marksheet choice comes in Phase 7. | A choice that does nothing would be a false promise. |
+| DV-45 | 2026-12-22 | §4.3 rule 1, §15 step 4a | In production a marksheet can have 4,400,000 bytes, not 5,000,000. The wallet uses the same limit everywhere. `VERCEL_SUPPORT_LARGE_REQUEST_BODY` is `0`. | Vercel takes bodies above 4.5 MB only with a paid compute setting. The bridge itself still reads 5,000,000 bytes (TI-26). |
+| DV-46 | 2026-12-22 | §8.1.6, §5.8 | Status lists and issuer metadata also send `CDN-Cache-Control: no-store` and `Vercel-CDN-Cache-Control: no-store`. `Cache-Control` is as specified. | The edge of Vercel used `max-age=60`: in the first live smoke test a revoked credential was still accepted. |
+| DV-47 | 2026-12-22 | §5.14.4 item 1 | `isEvalSupported: false` is not set. | pdf.js 6.5 has no such option and no `eval` in its code. |
+| DV-48 | 2026-12-22 | §5.14.3 | More is refused than the steps say: content inside the CMS and SHA-1 as signature algorithm (`UNSUPPORTED_SIGNATURE`), and a certificate that is no authority but signed another one (`CHAIN_NOT_TRUSTED`). | `pkijs` would check the content inside the CMS and not the file. A personal certificate must not create a board. |
+| DV-49 | 2026-12-22 | §15 | Production uses `sslmode=verify-full` and the pooled address of Neon at run time. `scripts/prod.ts` creates the secrets on this computer in `%USERPROFILE%\.proofpass\prod`; `scripts/neon-dns.mjs` asks a public resolver for `*.neon.tech`. | Stricter than `require`. The home router refuses to resolve Neon. |
 
 ## Closed
 
@@ -53,12 +57,14 @@ DV-01 to DV-10 were recorded under v4.2 (`git show ab35bf4:docs/DEVIATIONS.md`) 
 | DV-02 | The patches P-1 to P-7 are part of the v5.0 text. |
 | DV-06 | §5.6 step 2 of v5.0 accepts two parts (`jwt~kb`), as built. |
 | DV-26 | Phase 5: `returnUrl`, `returnTo` and receipts are built (TP-41 to TP-44). |
+| DV-44 | Phase 7: the Marksheet tab is built. |
+
+Client IP on Vercel (§4.5), checked on 22 December: 26 requests with an invented `x-forwarded-for` and `x-real-ip` each; the limit of 20 per minute still applied, so the edge overwrites the header ([Vercel documentation](https://vercel.com/docs/headers/request-headers#x-forwarded-for)).
 
 ## Still to record
 
 | Item | When |
 |---|---|
-| Vercel client-IP header check (§4.5), with documentation link | Phase 3 |
 | Live check of `unsobered.com` and `sulavineyards.com` from India (V-15). 22 Dec, `unsobered.com`: the gate is a Yes/No question and the button appears once; the complete flow is not tested there | 24 and 25 December |
 | TA-05 (real Aadhaar QR): not done. All seven UIDAI certificates of §5.14.5 are pinned (no deviation: UIDAI still serves every one, also the two of 2017 and 2018) | by a team member, privately |
-| TA-13 (real marksheet): pass, fail or not done | Phase 7 |
+| TA-13 (real marksheet): not done; needs a genuine signed file: `pnpm --filter @proofpass/attest inspect <file.pdf>` | V-20 |

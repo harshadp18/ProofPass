@@ -1,5 +1,5 @@
 /**
- * Document attestation of the bridge (SPEC §8.1.9, §9.26). Everything read from a document lives
+ * Document attestation of the bridge (SPEC §8.1.9, §9.26, §9.27). Everything read from a document lives
  * only in memory during the request: no claim value, document text or hash is stored or logged.
  */
 import { randomInt } from "node:crypto";
@@ -15,7 +15,12 @@ import {
   type Evidence,
   type JWK,
 } from "@proofpass/core";
-import { verifyAadhaarQr } from "@proofpass/attest";
+import {
+  verifyAadhaarQr,
+  verifyMarksheetPdf,
+  type AadhaarResult,
+  type MarksheetResult,
+} from "@proofpass/attest";
 import type {
   AttestAadhaarRequest,
   AttestationsResponse,
@@ -26,7 +31,7 @@ import { desc, eq, sql } from "drizzle-orm";
 import { db, type Tx } from "@/db/client";
 import { attestedCredentials, statusLists } from "@/db/schema";
 import { env } from "@/env";
-import { aadhaarAnchors } from "./anchors";
+import { aadhaarAnchors, pdfRoots } from "./anchors";
 import { isFreshAttestNonce } from "./attest-nonce";
 import { audit } from "./audit";
 import { TRANSITIONS } from "./credentials";
@@ -120,15 +125,16 @@ async function mint(input: {
   });
 }
 
-/** The proof is checked before the document (S-30). A rejected document is a normal answer. */
-export async function attestAadhaarQr(body: AttestAadhaarRequest): Promise<AttestResponse> {
-  const now = Math.floor(Date.now() / 1000);
-  const holder = await verifyHolder(body.proof, now);
-  await getCurrentSigningKey();
-  const result = verifyAadhaarQr(body.qr, aadhaarAnchors());
+/** Credential for `OK`; a rejected document is a normal answer. */
+async function answer(
+  kind: "AADHAAR_QR" | "MARKSHEET_PDF",
+  result: AadhaarResult | MarksheetResult,
+  holder: JWK,
+  now: number,
+): Promise<AttestResponse> {
   if ("claims" in result)
     return mint({
-      vct: VCT.AADHAAR_QR,
+      vct: kind === "AADHAAR_QR" ? VCT.AADHAAR_QR : VCT.MARKSHEET,
       claims: { ...result.claims },
       evidence: result.evidence,
       signerLabel: result.signerLabel,
@@ -136,12 +142,28 @@ export async function attestAadhaarQr(body: AttestAadhaarRequest): Promise<Attes
       now,
     });
   const { verdict, reason, evidence, signerLabel } = result;
-  await audit({
-    actorId: null,
-    action: "DOCUMENT_REJECTED",
-    details: { kind: "AADHAAR_QR", verdict, reason },
-  });
+  await audit({ actorId: null, action: "DOCUMENT_REJECTED", details: { kind, verdict, reason } });
   return { minted: false, verdict, reason, evidence, signerLabel };
+}
+
+/** The proof is checked before the document (S-30). */
+export async function attestAadhaarQr(body: AttestAadhaarRequest): Promise<AttestResponse> {
+  const now = Math.floor(Date.now() / 1000);
+  const holder = await verifyHolder(body.proof, now);
+  await getCurrentSigningKey();
+  return answer("AADHAAR_QR", verifyAadhaarQr(body.qr, aadhaarAnchors()), holder, now);
+}
+
+/** SPEC §9.27. The bytes of the file are erased before the answer is sent. */
+export async function attestMarksheetPdf(pdf: Uint8Array, proof: string): Promise<AttestResponse> {
+  try {
+    const now = Math.floor(Date.now() / 1000);
+    const holder = await verifyHolder(proof, now);
+    await getCurrentSigningKey();
+    return await answer("MARKSHEET_PDF", await verifyMarksheetPdf(pdf, pdfRoots()), holder, now);
+  } finally {
+    pdf.fill(0);
+  }
 }
 
 export async function listAttestations(cursor?: string): Promise<AttestationsResponse> {

@@ -13,6 +13,15 @@ import {
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { resolve } from 'node:path';
+import {
+  append,
+  drawMarksheet,
+  importKeys,
+  makeCertificate,
+  replaceText,
+  signPdf,
+  type MarksheetText,
+} from './marksheet-pdf';
 import { buildBody, buildText, signBody, tamper, toText, type Person } from './aadhaar-payload';
 import { qrPng } from './png';
 
@@ -61,4 +70,53 @@ writeFileSync(
 for (const [name, text] of Object.entries(texts)) {
   writeFileSync(resolve(DEMO, `${name}.png`), qrPng(text));
   console.log(`${name}.png (${text.length} digits)`);
+}
+
+/** Signed marksheets of the invented "Demo State Board". */
+const pkcs8 = (name: string) => testKey(name).export({ type: 'pkcs8', format: 'der' });
+const rootKeys = await importKeys(pkcs8('marksheet-root-key.pem'));
+const root = await makeCertificate({
+  organisation: 'ProofPass Test PKI',
+  commonName: 'ProofPass Demo Root CA',
+  serial: 1,
+  keys: rootKeys,
+  ca: true,
+});
+const BOARD = { organisation: 'Demo State Board', commonName: 'Demo State Board Document Signer' };
+const board = await makeCertificate({
+  ...BOARD,
+  serial: 2,
+  keys: await importKeys(pkcs8('marksheet-board-key.pem')),
+  issuer: root,
+});
+const person = await makeCertificate({
+  commonName: 'Random Person',
+  serial: 3,
+  keys: await importKeys(pkcs8('marksheet-person-key.pem')),
+  issuer: root,
+});
+const lookalike = await makeCertificate({
+  ...BOARD,
+  serial: 4,
+  keys: await importKeys(pkcs8('marksheet-lookalike-key.pem')),
+});
+
+const draw = (text?: MarksheetText) => drawMarksheet(text);
+const good = await signPdf(await draw(), board);
+const pdfs = {
+  'marksheet-good': good,
+  'marksheet-tampered': replaceText(good, '(Signature1)', '(Signature2)'),
+  'marksheet-appended': append(good, '\n% added after signing\n'),
+  'marksheet-unsigned': await (await draw()).save({ useObjectStreams: false }),
+  'marksheet-personal-cert': await signPdf(await draw(), person),
+  'marksheet-lookalike': await signPdf(await draw(), lookalike),
+};
+const der = Buffer.from(root.certificate.toSchema().toBER(false)).toString('base64');
+writeFileSync(
+  resolve(PACKAGE, 'certs/demo/demo-root.crt'),
+  `-----BEGIN CERTIFICATE-----\n${der.match(/.{1,64}/g)!.join('\n')}\n-----END CERTIFICATE-----\n`,
+);
+for (const [name, bytes] of Object.entries(pdfs)) {
+  writeFileSync(resolve(DEMO, `${name}.pdf`), bytes);
+  console.log(`${name}.pdf (${bytes.length} bytes)`);
 }

@@ -19,7 +19,7 @@ Baseline screenshots (mock mode, 1440×900 and 390×844): `.ui-baseline/mock/` (
 | `C-wallet/page-22,23` | `/wallet/activity` | BUILT, connected | 4 |
 | `C-wallet/page-24,25` | `/wallet/settings` | BUILT, connected | 4 |
 | built screen | `/wallet/paper` | BUILT (T2, link hidden) | — |
-| — | `/wallet/document` | BUILT without design (Aadhaar part); shell and cards of `/wallet/offer`, input tabs and camera of `/wallet/scan` | 6 |
+| — | `/wallet/document` | BUILT without design; shell and cards of `/wallet/offer`, input tabs and camera of `/wallet/scan` | 6, 7 |
 | — | `/wallet/ext-done` | BUILT without design; closest screen: the "Shared" state of `/wallet/r/[requestId]` | 5 |
 | `D-verifier/page-01,02` | `/verify/login` | BUILT, connected | 4 |
 | `D-verifier/page-03,04` | `/verify/signup` | BUILT (T2, link hidden) | — |
