@@ -17,6 +17,7 @@ From SPEC §11.5, as built. Every deviation from the specification is in `DEVIAT
 - The platform knows for which demo account an open request is. This link is removed when the request closes (DV-52).
 - An offer can be redeemed once. If the same student account is open in two browsers, the one that accepts first gets the credential.
 - A wallet that was created without a wallet email must be reset before it can use one.
+- The demo reset sets the status lists back to zero, as §9.20 says. A revoked credential that is still in a wallet is then valid again until it expires. Reset the wallets together with the demo.
 
 ## Documents
 

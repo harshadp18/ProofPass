@@ -58,6 +58,7 @@ DV-01 to DV-10 were recorded under v4.2 (`git show ab35bf4:docs/DEVIATIONS.md`) 
 | DV-56 | 2026-12-23 | §4.4 | The pattern of the logger also removes fields with `jwk` or `mail` in the name. | A field `privateJwk` was not removed. No code logged one; the new test found it. |
 | DV-57 | 2026-12-23 | §4.3 rule 6, §12.4 | The content security policy is enforced in the platform, the issuer apps and Demo Cinema. `next dev` alone adds `'unsafe-eval'`. The browser tests still use `next dev` (DV-34), so `apps/platform/scripts/check-csp.mts` opens every route of a production build, and of the live apps, and reports violations. | SPEC allows only report-only until TE-16 passes; TE-16 passes. |
 | DV-58 | 2026-12-23 | §2.4.2 | `pnpm.overrides` raises `postcss` inside `next` to a fixed version. | Four advisories, two of them high. It runs only during the build, on our own CSS. |
+| DV-59 | 2026-12-23 | §9.20 | The demo reset of the issuer keeps the wallet links. | The seed links the five demo students to their wallet emails (DV-52). Without the links a reset would end direct delivery until the next seed. |
 
 ## Closed
 

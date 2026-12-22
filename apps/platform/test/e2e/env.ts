@@ -8,7 +8,7 @@ export const ISSUER = process.env.E2E_ISSUER ?? "http://localhost:3101";
 export const PARTNER = process.env.E2E_PARTNER ?? "http://localhost:3102";
 export const BRIDGE = process.env.E2E_BRIDGE ?? "http://localhost:3105";
 /** Relative to `apps/platform`. */
-export const EXTENSION_DIR = "../extension/dist-e2e";
+export const EXTENSION_DIR = process.env.E2E_EXTENSION_DIR ?? "../extension/dist-e2e";
 
 /** Chrome derives the extension id from the public key in the manifest. */
 function extensionId(): string {

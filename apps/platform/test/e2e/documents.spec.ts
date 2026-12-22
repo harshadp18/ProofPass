@@ -210,11 +210,17 @@ test("TE-31 a whole e-Aadhaar, a photo and a pasted picture are read on the devi
   // A reader that cannot be loaded gives a message and not an endless "Reading".
   await again();
   expect(consoleErrors).toEqual([]);
-  await holder.route(/qr-reader_worker/, (route) => route.abort());
+  await holder.evaluate(() => {
+    const Real = window.Worker;
+    window.Worker = class extends Real {
+      constructor() {
+        super("/no-such-file.js");
+      }
+    };
+  });
   await holder.getByLabel("Aadhaar document").setInputFiles(picture("aadhaar-holder-one"));
   await expect(holder.getByText("The reader for documents could not be loaded.")).toBeVisible();
-  await holder.unroute(/qr-reader_worker/);
-  consoleErrors.length = 0; // The browser logs the blocked file.
+  consoleErrors.length = 0; // The browser logs the missing file.
 
   // The old XML code has no signature.
   await again();
