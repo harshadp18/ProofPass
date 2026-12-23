@@ -10,10 +10,13 @@ export interface PdfRoot {
   evidence: Evidence;
   /** DER. */
   raw: Uint8Array;
+  /** DER of authorities below this root, for files that leave them out. Not trusted by themselves. */
+  intermediates?: readonly Uint8Array[];
 }
 
 export interface PinnedRoot extends PinnedCertificate {
   id: string;
+  intermediates?: readonly PinnedCertificate[];
 }
 
 export const DEMO_ROOT_ID = 'demo-root';
@@ -25,12 +28,18 @@ export function loadPdfRoots(
   options: { trustDemoCa: boolean },
   pinned: readonly PinnedRoot[] = CCA_CERTIFICATES,
 ): PdfRoot[] {
-  const roots = pinned.map(({ id, file, sha256 }): PdfRoot => {
-    const certificate = new X509Certificate(read(`cca/${file}`));
+  const load = (folder: string, { file, sha256 }: PinnedCertificate): Uint8Array => {
+    const certificate = new X509Certificate(read(`${folder}/${file}`));
     if (certificate.fingerprint256 !== sha256.toUpperCase())
       throw new Error(`Certificate ${file} does not match its pinned SHA-256 fingerprint`);
-    return { id, evidence: 'OFFICIAL', raw: certificate.raw };
-  });
+    return certificate.raw;
+  };
+  const roots = pinned.map((root): PdfRoot => ({
+    id: root.id,
+    evidence: 'OFFICIAL',
+    raw: load('cca', root),
+    intermediates: root.intermediates?.map((c) => load('intermediates', c)),
+  }));
   if (options.trustDemoCa)
     roots.push({
       id: DEMO_ROOT_ID,

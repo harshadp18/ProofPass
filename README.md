@@ -138,6 +138,6 @@ The integration and browser tests use their own databases and a local chain. Do 
 ## The most important limitations
 
 - A checked document is proven to be authentic, not to belong to the person who uploads it.
-- Marksheets from DigiLocker are recognised as genuine, but no board's layout is supported yet, so nothing is issued from them.
+- From DigiLocker, only the class 12 (HSC) marksheet of a State Board of Secondary and Higher Secondary Education is supported. Other DigiLocker files are recognised as genuine, but nothing is issued from them.
 - The wallet lives in one browser and has no recovery.
 - This is a demonstration on a test network, not a service for real personal data.

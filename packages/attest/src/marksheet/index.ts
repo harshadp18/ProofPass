@@ -7,6 +7,7 @@ import { findRoot, findSigner, isValidAt } from './chain';
 import { toMarksheetClaims, type MarksheetClaims } from './claims';
 import { checkPdfSignature } from './pdf-signature';
 import { demoBoard } from './profiles/demo-board';
+import { digilockerHsc } from './profiles/digilocker-hsc';
 import type { Profile } from './profiles/profile';
 import { extractText } from './text';
 
@@ -26,10 +27,10 @@ export type MarksheetResult =
     };
 
 /**
- * A layout is written from a real file only (TA-13). DigiLocker has a trusted signer but no layout yet,
- * so its files are reported as genuine and give no credential.
+ * A layout is written from a real file only (TA-13). A genuine file with another layout is reported
+ * as genuine and gives no credential.
  */
-const PROFILES: readonly Profile[] = [demoBoard];
+const PROFILES: readonly Profile[] = [demoBoard, digilockerHsc];
 
 export async function verifyMarksheetPdf(
   pdf: Uint8Array,

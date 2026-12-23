@@ -27,7 +27,7 @@ Status: `not started`, `in progress`, `done`, `deferred`. A feature is `done` on
 | V-15 Live site | done | Complete flow on the live unsobered.com, by the project owner in Chrome, 22 December |
 | V-10 Bridge | done | TI-24 to TI-27, TI-29 |
 | V-11 Add a document | done | TE-24 to TE-26 |
-| V-20 Document checks | done | TA-01 to TA-04, TA-06 to TA-12, TA-14 to TA-17, TA-19, TA-20; TA-05 by the project owner with a real card. TA-13: the signature of a genuine DigiLocker file is accepted, its layout is not supported yet |
+| V-20 Document checks | done | TA-01 to TA-04, TA-06 to TA-12, TA-14 to TA-17, TA-19, TA-20; TA-05 by the project owner with a real card. TA-13: the signature of a genuine DigiLocker file is accepted; its class 12 layout is tested with an invented page |
 
 ## Features
 
@@ -59,7 +59,7 @@ Status: `not started`, `in progress`, `done`, `deferred`. A feature is `done` on
 | F-24 | §9.24 | `issuer/src/server/inbox.ts`, `offers.ts`, `platform/src/lib/wallet/inbox.ts`, `app/wallet/activity`, issuer `app/issue` | §8.1.4, §8.1.8 | TI-19 to TI-22, TE-18 | deferred | T2. Demo students have a mailbox from the seed instead (DV-52): `inbox.test.ts`, TE-32 |
 | F-25 | §9.25 | `platform/src/server/api-keys.ts`, `app/verify/api-keys`, `apps/partner/*` | §8.2.4 | TP-34, TE-20 | done | TP-34, TE-20 pass |
 | F-26 | §9.26, §5.14.2 | `attest/src/aadhaar/*`, `issuer/src/server/attest.ts`, `app/wallet/document` | §8.1.9 | TA-01 to TA-08, TA-17, TA-19, TI-24 to TI-27, TI-29, TP-39, TE-24, TE-25 | done | All listed tests pass; TE-31 for the photo, the PDF and paste. A real card passed (TA-05, by hand) |
-| F-27 | §9.27, §5.14.3 | `attest/src/marksheet/*`, `issuer/src/server/attest.ts` | §8.1.9 | TA-09 to TA-16, TA-20, TI-26, TE-26 | in progress | Works with the demo board. DigiLocker files are recognised as genuine and issue nothing until their layout is known (TA-13) |
+| F-27 | §9.27, §5.14.3 | `attest/src/marksheet/*`, `issuer/src/server/attest.ts` | §8.1.9 | TA-09 to TA-16, TA-20, TI-26, TE-26 | in progress | Works with the demo board. DigiLocker: the class 12 layout of a State Board; other files are recognised as genuine and issue nothing (TA-13) |
 | F-28 | §9.28, §5.15 | `core/src/receipt.ts`, `platform/src/server/receipts.ts`, `apps/partner/src/lib/proofpass.ts` | §8.2.4, §8.2.5, §8.2.7 | TC-31, TP-42, TP-44, TE-20 | done | TC-31, TP-42, TP-44, TE-20 pass |
 | F-29 | §9.29 | `apps/extension/*`, `platform/src/server/extension.ts`, `core/src/ext/sites.ts` | §8.2.6 | TX-01 to TX-12, TP-40 to TP-43, TP-45, TE-22, TE-23 | done | TX-01 to TX-13, TP-40 to TP-43, TP-45, TE-22, TE-23, TE-35; V-15 by hand |
 | F-30 | §9.27.1, §9.29.6 | `apps/extension/src/adapters/sula.ts`, `attest/src/signed-qr.ts` | §8.1.9 | TA-18, TE-27 | deferred | M5, not built |

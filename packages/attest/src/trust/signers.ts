@@ -35,6 +35,7 @@ export const PDF_SIGNERS: readonly PdfSigner[] = [
   },
   {
     // From a genuine marksheet of DigiLocker signed on 14 August 2026; it holds only this certificate.
+    // Its chain to CCA India 2022 is closed by `certs/intermediates`; the pin stays the stricter rule.
     id: 'digilocker',
     label: 'DigiLocker (Digital India Corporation)',
     organisation: 'DIGITAL INDIA CORPORATION',

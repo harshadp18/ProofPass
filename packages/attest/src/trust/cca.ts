@@ -10,6 +10,19 @@ export const CCA_CERTIFICATES: readonly PinnedRoot[] = [
     file: 'CCAIndia2022.cer',
     sha256:
       '9A:3F:D3:17:67:98:E8:42:DD:CB:12:C2:62:F1:1C:FA:CC:A7:0A:8B:84:C6:EA:6F:DA:30:84:2A:95:A9:4C:D8',
+    // The issuer of the DigiLocker signer and its parent; see `certs/intermediates/README.md`.
+    intermediates: [
+      {
+        file: 'prodigisign_ca_dsc_2022.cer',
+        sha256:
+          '42:8D:BA:4D:97:9E:B5:0C:FB:E3:AE:E9:E8:9F:74:76:01:18:85:85:23:71:5F:D2:91:F8:52:E6:5F:4C:73:0F',
+      },
+      {
+        file: 'prodigisign_ca_2022.cer',
+        sha256:
+          'B3:A0:D1:65:17:3A:07:18:C5:A8:D2:01:04:BD:34:A6:A7:4A:21:70:40:53:F3:AF:25:EC:A7:80:DC:73:62:1D',
+      },
+    ],
   },
   {
     id: 'cca-2022-spl',

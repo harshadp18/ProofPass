@@ -5,12 +5,14 @@
  *   pnpm --filter @proofpass/attest inspect <file.pdf>            who signed it
  *   pnpm --filter @proofpass/attest inspect <file.pdf> --issuer   only the issuer of the certificate
  *   pnpm --filter @proofpass/attest inspect <file.pdf> --layout   the text with every value masked
+ *   pnpm --filter @proofpass/attest inspect <file.pdf> --fields   which fields are found, without values
  */
 import { X509Certificate } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { Certificate } from 'pkijs';
 import { commonNameOf, fingerprintOf, findRoot, organisationOf } from '../src/marksheet/chain';
+import { verifyMarksheetPdf } from '../src/marksheet/index';
 import { checkPdfSignature } from '../src/marksheet/pdf-signature';
 import { extractText } from '../src/marksheet/text';
 import { loadPdfRoots } from '../src/trust/pdf-roots';
@@ -34,7 +36,25 @@ if (mode === '--layout') {
       `Issuer:\n${certificate.issuer}\nIssuer certificate:\n${certificate.infoAccess ?? 'no address'}`,
     );
   }
-} else await showSigner();
+} else if (mode === '--fields') await showFields();
+else await showSigner();
+
+function pinnedRoots() {
+  return loadPdfRoots((file) => readFileSync(resolve(import.meta.dirname, '../certs', file)), {
+    trustDemoCa: true,
+  });
+}
+
+async function showFields() {
+  const result = await verifyMarksheetPdf(pdf, pinnedRoots());
+  console.log(`Result: ${result.reason}`);
+  if (!('claims' in result)) return;
+  const { studentName, institutionOrBoard, passingYear, percentageOrCgpa } = result.claims;
+  const fields = { studentName, institutionOrBoard, passingYear, percentageOrCgpa };
+  for (const [name, value] of Object.entries(fields))
+    console.log(`${name}: ${value === undefined ? 'missing' : 'found'}`);
+  console.log(`passed class 12: ${result.claims.passedClass12 ? 'yes' : 'no'}`);
+}
 
 async function showSigner() {
   console.log(`/SubFilter:   ${[...text.matchAll(/\/SubFilter\s*\/([\w.]+)/g)].map((m) => m[1])}`);
@@ -43,10 +63,7 @@ async function showSigner() {
   if (!signature.ok) console.log(`Result:       ${signature.reason}`);
   else {
     const { signer, signedData, signingTime } = signature;
-    const roots = loadPdfRoots(
-      (file) => readFileSync(resolve(import.meta.dirname, '../certs', file)),
-      { trustDemoCa: true },
-    );
+    const roots = pinnedRoots();
     const embedded = (signedData.certificates ?? []).filter(
       (c): c is Certificate => 'subjectPublicKeyInfo' in c,
     );

@@ -11,4 +11,4 @@ Official files, downloaded on 22 December 2026 from https://cca.gov.in/root_cert
 
 The self-signature of the 2015 root leaves out an optional field (`NULL`), so strict tools such as `openssl verify -check_ss_sig` refuse it. Its hash is correct.
 
-They are pinned by SHA-256 in `src/trust/cca.ts`; the bridge does not start when a file differs. A chain to one of them is not enough: the signer must also be in `src/trust/signers.ts` (D-29), which holds only the demo board until a genuine file is checked (TA-13).
+They are pinned by SHA-256 in `src/trust/cca.ts`; the bridge does not start when a file differs. A chain to one of them is not enough: the signer must also be in `src/trust/signers.ts` (D-29), which holds the demo board and the DigiLocker certificate of a genuine file (TA-13). Authorities between a signer and these roots are in `../intermediates`.

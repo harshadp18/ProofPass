@@ -36,10 +36,17 @@ export async function findRoot(
 ): Promise<PdfRoot | null> {
   const signerDer = derOf(signer);
   try {
+    const between = new Map(
+      [
+        ...embedded,
+        ...roots.flatMap((r) => r.intermediates ?? []).map((der) => parseCertificate(der)),
+      ].map((c) => [derOf(c).toString('hex'), c]),
+    );
+    between.delete(signerDer.toString('hex'));
     const result = await new CertificateChainValidationEngine({
       trustedCerts: roots.map((r) => parseCertificate(r.raw)),
       // The engine validates the last certificate of this list.
-      certs: [...embedded.filter((c) => !derOf(c).equals(signerDer)), signer],
+      certs: [...between.values(), signer],
       checkDate,
     }).verify();
     const path = result.certificatePath ?? [];

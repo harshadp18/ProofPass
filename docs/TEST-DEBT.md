@@ -4,7 +4,7 @@ SPEC tests that belong to built features but are missing. None of these counts a
 
 | ID | Feature | Note |
 |---|---|---|
-| TA-13 | Real marksheet | A genuine DigiLocker file was checked by the project owner: the signature is valid and the signer is pinned (DV-50). The layout of its text is not supported, so nothing is issued. The next step needs the masked output of `inspect <file.pdf> --layout` |
+| TA-13 | Real marksheet | The class 12 layout of DigiLocker is supported and tested with an invented page (`packages/attest/test/digilocker-hsc.test.ts`). Open: the project owner confirms it with the genuine file, with `pnpm --filter @proofpass/attest inspect <file.pdf> --fields` or on the live website |
 
 **Done by hand, not by a test:** V-15 (live website) and TA-05 (real Aadhaar card), both by the project owner; TA-17 (the fixtures are generated twice and compared with git), because the private test keys are not in the repository (DV-41).
 

@@ -59,6 +59,8 @@ DV-01 to DV-10 were recorded under v4.2 (`git show ab35bf4:docs/DEVIATIONS.md`) 
 | DV-57 | 2026-12-23 | §4.3 rule 6, §12.4 | The content security policy is enforced in the platform, the issuer apps and Demo Cinema. `next dev` alone adds `'unsafe-eval'`. The browser tests still use `next dev` (DV-34), so `apps/platform/scripts/check-csp.mts` opens every route of a production build, and of the live apps, and reports violations. | SPEC allows only report-only until TE-16 passes; TE-16 passes. |
 | DV-58 | 2026-12-23 | §2.4.2 | `pnpm.overrides` raises `postcss` inside `next` to a fixed version. | Four advisories, two of them high. It runs only during the build, on our own CSS. |
 | DV-59 | 2026-12-23 | §9.20 | The demo reset of the issuer keeps the wallet links. | The seed links the five demo students to their wallet emails (DV-52). Without the links a reset would end direct delivery until the next seed. |
+| DV-60 | 2026-12-23 | §5.14.5 | Two intermediate certificates are pinned in `packages/attest/certs/intermediates` (`ProDigiSign Sub CA DSC 2022` and its parent `ProDigiSign CA 2022`), so the certificate of DigiLocker chains to CCA India 2022. | DigiLocker leaves them out of its files. They are never downloaded at run time and are not trusted by themselves. The pin of DV-50 stays, so only that one certificate is accepted. |
+| DV-61 | 2026-12-23 | §5.14.4 | The layout of the State Board also reads stream, seat number and total marks. They are not put into the credential. | The claims of a marksheet are fixed in the specification; a seat number would also identify the person. |
 
 ## Closed
 
@@ -77,4 +79,4 @@ Client IP on Vercel (§4.5), checked on 22 December: 26 requests with an invente
 |---|---|
 | Live website `unsobered.com` (V-15) | Passed by the project owner in Chrome, 22 December |
 | Real Aadhaar QR (TA-05) | Passed by the project owner, on their own computer |
-| Real marksheet (TA-13) | The signature of a genuine DigiLocker file is accepted. Its page layout is not known yet, so nothing is issued (KNOWN-LIMITATIONS) |
+| Real marksheet (TA-13) | The signature of a genuine DigiLocker file is accepted. The class 12 layout is supported since `v1.0.1`, written from its masked text; the owner has to confirm it with the genuine file |

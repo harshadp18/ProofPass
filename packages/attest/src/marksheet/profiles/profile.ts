@@ -12,6 +12,12 @@ export interface RawMarksheet {
   result: string | null;
   /** `undefined`: the document has no such line. */
   percentageOrCgpa: string | null | undefined;
+  /** Read from the page, but never part of the credential: its claims are fixed (SPEC §5.14.4). */
+  details?: {
+    stream: string | null;
+    seatNumber: string | null;
+    totalMarks: { maximum: number; obtained: number } | null;
+  };
 }
 
 export interface Profile {

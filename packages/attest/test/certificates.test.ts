@@ -3,6 +3,7 @@ import { constants, createHash, publicDecrypt, X509Certificate } from 'node:cryp
 import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { findRoot, parseCertificate } from '../src/marksheet/chain';
 import {
   CCA_CERTIFICATES,
   loadAadhaarAnchors,
@@ -67,4 +68,43 @@ it('the CCA roots are self-signed authorities', () => {
     const content = raw.subarray(4, 8 + raw.readUInt16BE(6));
     expect(opened.subarray(-32)).toEqual(createHash('sha256').update(content).digest());
   }
+});
+
+describe('the authorities between DigiLocker and CCA India', () => {
+  const pinned = CCA_CERTIFICATES.flatMap((c) => c.intermediates ?? []);
+  const [subCa, ca] = pinned.map((c) => new X509Certificate(read(`intermediates/${c.file}`)));
+  const roots = loadPdfRoots(read, { trustDemoCa: false });
+
+  it('every file is pinned, and a changed file stops the start', () => {
+    const files = readdirSync(resolve(CERTS, 'intermediates')).filter((f) => f.endsWith('.cer'));
+    expect(files.sort()).toEqual(pinned.map((c) => c.file).sort());
+    for (const { file } of pinned) {
+      const path = `intermediates/${file}`;
+      const changed = Buffer.from(read(path));
+      changed[changed.length - 1]! ^= 1;
+      expect(() =>
+        loadPdfRoots((p) => (p === path ? changed : read(p)), { trustDemoCa: false }),
+      ).toThrow(file);
+    }
+  });
+  it('each one is signed by the next, up to the pinned root', () => {
+    const root = new X509Certificate(read('cca/CCAIndia2022.cer'));
+    expect(subCa!.subject).toMatch(/^CN=ProDigiSign Sub CA DSC 2022$/m);
+    expect([subCa!.ca, subCa!.verify(ca!.publicKey), ca!.ca, ca!.verify(root.publicKey)]).toEqual([
+      true,
+      true,
+      true,
+      true,
+    ]);
+  });
+  it('the chain check finds CCA India 2022 without a certificate from the file', async () => {
+    const at = new Date('2026-12-23T00:00:00Z');
+    const signer = parseCertificate(subCa!.raw);
+    expect((await findRoot(signer, [], roots, at))?.id).toBe('cca-2022');
+    // They are helpers and not roots.
+    const without = roots.filter((r) => r.id !== 'cca-2022');
+    expect(await findRoot(signer, [], without, at)).toBeNull();
+    const alone = roots.map((r) => (r.id === 'cca-2022' ? { ...r, raw: without[0]!.raw } : r));
+    expect(await findRoot(signer, [], alone, at)).toBeNull();
+  });
 });

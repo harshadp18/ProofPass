@@ -89,6 +89,8 @@ export interface MarksheetText {
   result?: string;
   percentage?: string | null;
   extraLines?: string[];
+  /** Replaces the whole text of the page: another layout. */
+  lines?: string[];
   pages?: number;
 }
 
@@ -102,7 +104,7 @@ export async function drawMarksheet(text: MarksheetText = {}): Promise<PDFDocume
   const font = await pdf.embedFont(StandardFonts.Helvetica);
   const page = pdf.addPage([595, 842]);
   const percentage = text.percentage === undefined ? '81.50%' : text.percentage;
-  const lines = [
+  const lines = text.lines ?? [
     ...(text.title ?? ['Demo State Board', 'Statement of Marks']),
     `Examination: ${text.exam ?? 'Higher Secondary Certificate (Class XII)'}`,
     `Year of passing: ${text.year ?? '2025'}`,
@@ -116,7 +118,12 @@ export async function drawMarksheet(text: MarksheetText = {}): Promise<PDFDocume
     'PROOFPASS TEST DOCUMENT. NOT A REAL MARKSHEET. INVENTED PERSON.',
   ];
   lines.forEach((line, i) =>
-    page.drawText(line, { x: 56, y: 770 - i * 28, size: i === 0 ? 20 : 12, font }),
+    page.drawText(line, {
+      x: 56,
+      y: 770 - i * (text.lines ? 16 : 28),
+      size: i === 0 && !text.lines ? 20 : 12,
+      font,
+    }),
   );
   for (let n = 1; n < (text.pages ?? 1); n++) pdf.addPage([595, 842]);
   return pdf;
