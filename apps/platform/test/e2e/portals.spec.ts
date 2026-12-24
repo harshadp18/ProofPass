@@ -1,16 +1,43 @@
-/** TE-37 to TE-39: one page to log in or sign up, and links that stay in this deployment (DV-63). */
+/** TE-37 to TE-39 and TE-43: one page to log in or sign up, and links that stay in this deployment (DV-63). */
 import { expect, test } from "@playwright/test";
 import { BRIDGE, ISSUER, issuerPassword, PARTNER, PLATFORM } from "./env";
 import { createWallet, openPage, signIn } from "./helpers";
 
-test("TE-37 both buttons open one page: user, verifier, admin, issuers", async ({ browser }) => {
+test("TE-43 Open Wallet and Wallet open only the log in and sign up of the holder", async ({ browser }) => {
+  const page = await openPage(browser);
+  /** Both sizes of the main page have their own "Open Wallet"; the menu link exists on a desktop only. */
+  const entries = [
+    ["Open Wallet", 1440],
+    ["Open Wallet", 390],
+    ["Wallet", 1440],
+  ] as const;
+  const open = async (heading: string, button: string) => {
+    for (const [name, width] of entries) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto("/");
+      await page.getByRole("link", { name, exact: true }).locator("visible=true").click();
+      await expect(page.getByRole("heading", { name: heading })).toBeVisible();
+      const tabs = page.getByRole("navigation", { name: "Log in or sign up" }).getByRole("link");
+      await expect(tabs).toHaveText(["Log in", "Sign up"]);
+      await expect(page.getByLabel("Username")).toBeVisible();
+      await expect(page.getByLabel("Passphrase", { exact: true })).toBeVisible();
+      await expect(page.getByRole("button", { name: button })).toBeVisible();
+      await expect(page.getByText(/Verifier|Admin|Issuer/)).toHaveCount(0);
+    }
+  };
+  await open("Create your wallet", "Create wallet");
+  await createWallet(page);
+  await expect(page.getByRole("heading", { name: "My credentials" })).toBeVisible();
+  await open("Unlock your wallet", "Unlock");
+  await page.context().close();
+});
+
+test("TE-37 Login / Signup opens one page: user, verifier, admin, issuers", async ({ browser }) => {
   const consoleErrors: string[] = [];
   const page = await openPage(browser, consoleErrors);
-  for (const name of ["Open Wallet", "Login / Signup"]) {
-    await page.goto("/");
-    await page.getByRole("link", { name }).locator("visible=true").click();
-    await expect(page).toHaveURL(`${PLATFORM}/login`);
-  }
+  await page.goto("/");
+  await page.getByRole("link", { name: "Login / Signup" }).click();
+  await expect(page).toHaveURL(`${PLATFORM}/login`);
   await expect(page.getByRole("heading", { level: 2 })).toHaveText([
     "User (Wallet)",
     "Verifier",
