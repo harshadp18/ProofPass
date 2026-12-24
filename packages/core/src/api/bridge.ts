@@ -71,6 +71,18 @@ export type AttestSignedQrRequest = z.infer<typeof AttestSignedQrRequest>;
 /** Plain text from an untrusted file: the wallet shows it as text and never as a link. */
 export const MAX_DETAIL = 160;
 
+/**
+ * When the file was signed and how long the certificate of its signer was valid, as days in India. The
+ * day of the signature decides; a certificate that ended later changes nothing (DV-73).
+ */
+export const SignatureDates = z.object({
+  signedOn: z.iso.date().nullable(),
+  validFrom: z.iso.date(),
+  validTo: z.iso.date(),
+  state: z.enum(['VALID', 'EXPIRED_SINCE', 'NOT_VALID_WHEN_SIGNED']),
+});
+export type SignatureDates = z.infer<typeof SignatureDates>;
+
 /** A rejected document is a 200 with `minted: false`, never an HTTP error. */
 export const AttestResponse = z.discriminatedUnion('minted', [
   z.object({
@@ -83,6 +95,7 @@ export const AttestResponse = z.discriminatedUnion('minted', [
     credentialId: Uuid,
     credential: z.string(),
     expiresAt: Iso,
+    signature: SignatureDates.optional(),
   }),
   z.object({
     minted: z.literal(false),
@@ -92,6 +105,8 @@ export const AttestResponse = z.discriminatedUnion('minted', [
     signerLabel: z.string().max(160).nullable(),
     /** The authority that is not known, or the signature format. Never the name of a signer. */
     detail: z.string().max(MAX_DETAIL).optional(),
+    /** Only when the certificate was not valid on the day of the signature. */
+    signature: SignatureDates.optional(),
   }),
 ]);
 export type AttestResponse = z.infer<typeof AttestResponse>;

@@ -16,18 +16,21 @@ import {
   type JWK,
 } from "@proofpass/core";
 import {
+  signerFacts,
   verifyAadhaarQr,
   verifyDocumentPdf,
   verifySignedQr,
   type AadhaarResult,
   type DocumentResult,
   type DocumentVct,
+  type SignerFacts,
 } from "@proofpass/attest";
 import type {
   AttestAadhaarRequest,
   AttestationsResponse,
   AttestResponse,
   AttestSignedQrRequest,
+  SignatureDates,
 } from "@proofpass/core/api/bridge";
 import type { CredentialStatusRequest, CredentialStatusResponse } from "@proofpass/core/api/issuer";
 import { desc, eq, sql } from "drizzle-orm";
@@ -84,13 +87,16 @@ async function mint(input: {
   claims: Record<string, ClaimValue>;
   evidence: Evidence;
   signerLabel: string;
+  /** Seconds since epoch: the document itself ends then. */
+  notAfter?: number;
+  signature?: SignatureDates;
   holder: JWK;
   now: number;
 }): Promise<AttestResponse> {
-  const { vct, evidence, now } = input;
+  const { vct, evidence, notAfter, signature, now } = input;
   const { kid, privateJwk } = await getCurrentSigningKey();
   // The same moment as `exp` of the credential (§5.3).
-  const expiresAt = new Date(expiryOf(vct, now) * 1000);
+  const expiresAt = new Date(expiryOf(vct, now, notAfter) * 1000);
   return db().transaction(async (tx) => {
     const [list] = await tx.select({ uri: statusLists.uri }).from(statusLists).limit(1);
     if (!list) throw new Error("status list is missing");
@@ -106,6 +112,7 @@ async function mint(input: {
       issuerKid: kid,
       now,
       evidence,
+      notAfter,
     });
     await audit(
       { actorId: null, action: "DOCUMENT_ATTESTED", target: row.id, details: { vct, evidence } },
@@ -121,8 +128,32 @@ async function mint(input: {
       credentialId: row.id,
       credential,
       expiresAt: expiresAt.toISOString(),
+      ...(signature ? { signature } : {}),
     };
   });
+}
+
+const datesOf = (facts: SignerFacts): SignatureDates => ({
+  signedOn: facts.signedOn,
+  validFrom: facts.validFrom,
+  validTo: facts.validTo,
+  state: !facts.validWhenSigned
+    ? "NOT_VALID_WHEN_SIGNED"
+    : facts.expiredSince
+      ? "EXPIRED_SINCE"
+      : "VALID",
+});
+
+/** Names that are missing in our lists, so that they can be added: an organisation and authorities only. */
+function logUnknown(result: DocumentResult, facts: SignerFacts | null) {
+  if ("claims" in result) {
+    if (result.vct === VCT.SIGNED_DOCUMENT && !result.claims.issuerRecognised)
+      log.info("signer_not_in_list", {
+        organisation: result.claims.signedBy,
+        issuer: facts?.issuer ?? null,
+      });
+  } else if (result.reason === "CHAIN_NOT_TRUSTED" && result.detail)
+    log.info("authority_not_in_store", { issuer: result.detail });
 }
 
 /** Credential for `OK`; a rejected document is a normal answer. */
@@ -131,11 +162,14 @@ async function answer(
   result: AadhaarResult | DocumentResult,
   holder: JWK,
   now: number,
+  facts: SignerFacts | null = null,
 ): Promise<AttestResponse> {
   if ("claims" in result)
     return mint({
       vct: "vct" in result ? result.vct : VCT.AADHAAR_QR,
       claims: { ...result.claims },
+      notAfter: "notAfter" in result ? result.notAfter : undefined,
+      signature: facts ? datesOf(facts) : undefined,
       evidence: result.evidence,
       signerLabel: result.signerLabel,
       holder,
@@ -145,7 +179,16 @@ async function answer(
   // `detail` names an authority or a format for the person who sent the file. It is not stored.
   const detail = "detail" in result ? result.detail : undefined;
   await audit({ actorId: null, action: "DOCUMENT_REJECTED", details: { kind, verdict, reason } });
-  return { minted: false, verdict, reason, evidence, signerLabel, ...(detail ? { detail } : {}) };
+  const outside = reason === "CHAIN_NOT_TRUSTED" && facts && !facts.validWhenSigned;
+  return {
+    minted: false,
+    verdict,
+    reason,
+    evidence,
+    signerLabel,
+    ...(detail ? { detail } : {}),
+    ...(outside ? { signature: datesOf(facts) } : {}),
+  };
 }
 
 /** The proof is checked before the document (S-30). */
@@ -170,7 +213,10 @@ export async function attestMarksheetPdf(pdf: Uint8Array, proof: string): Promis
     const now = Math.floor(Date.now() / 1000);
     const holder = await verifyHolder(proof, now);
     await getCurrentSigningKey();
-    return await answer("MARKSHEET_PDF", await verifyDocumentPdf(pdf, pdfRoots()), holder, now);
+    const result = await verifyDocumentPdf(pdf, pdfRoots());
+    const facts = await signerFacts(pdf);
+    logUnknown(result, facts);
+    return await answer("MARKSHEET_PDF", result, holder, now, facts);
   } finally {
     pdf.fill(0);
   }
