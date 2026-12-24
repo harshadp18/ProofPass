@@ -149,7 +149,7 @@ Status: `not started`, `in progress`, `done`, `deferred`. A feature is `done` on
 | TE-22, 23, 35 (strict mode) | `extension.spec.ts` |
 | TE-24 to 26, 28 (other documents), 31 (photo, PDF, paste), 42 (picture of a marksheet), 44 (formats, unknown signer, code of a refusal), 45 (kind of a PDF, Aadhaar PDF stays here) | `documents.spec.ts` |
 | TE-32, TE-33 (delivery, leaving) | `delivery.spec.ts` |
-| TE-34, TE-36 (brand links, signing out, switching account) | `navigation.spec.ts` |
+| TE-34, TE-36, TE-57 (brand links, signing out, switching account, empty login forms that obey Backspace) | `navigation.spec.ts` |
 | TE-37 to TE-39 (login page, tabs, session of the issuer), TE-43 ("Open Wallet") | `portals.spec.ts` |
 | TE-40, TE-41 (sign-up of an organisation and of admins) | `signup.spec.ts` |
 | Frontend links, inbox, vault | `tests/*.test.ts` |

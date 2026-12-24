@@ -1,5 +1,5 @@
-/** TE-34 and TE-36: the brand link and "Sign out" in every portal. Nothing is issued here. */
-import { expect, test, type Page } from "@playwright/test";
+/** TE-34, TE-36 and TE-57: the brand link and "Sign out" in every portal. Nothing is issued here. */
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import {
   adminPassword,
   BRIDGE,
@@ -12,6 +12,23 @@ import {
 import { createWallet, openPage, PASSPHRASE, signIn, submitPassphrase, unlock } from "./helpers";
 
 const ISSUER_BRAND = /^ProofPass Issuer · /;
+
+/** A name field is empty, keeps what is typed, and stays empty after Backspace (TE-57). */
+async function typesAndDeletes(page: Page, field: Locator, first: string, second: string) {
+  await expect(field).toHaveValue("");
+  await expect(field).toHaveAttribute("autocomplete", "off");
+  await field.click();
+  await field.pressSequentially(first);
+  await expect(field).toHaveValue(first);
+  await field.press("Backspace");
+  await expect(field).toHaveValue(first.slice(0, -1));
+  for (let i = 1; i < first.length; i++) await field.press("Backspace");
+  await expect(field).toHaveValue("");
+  await page.waitForTimeout(800);
+  await expect(field).toHaveValue("");
+  await field.pressSequentially(second);
+  await expect(field).toHaveValue(second);
+}
 
 for (const { portal, origin, home, login, email, password, brand, tab } of [
   {
@@ -80,6 +97,10 @@ for (const { portal, origin, home, login, email, password, brand, tab } of [
     await page.getByRole("button", { name: "Sign out" }).click();
     await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
     expect(new URL(page.url()).pathname).toBe(login);
+    // TE-57: the form starts empty and the email field obeys Backspace.
+    await expect(page.getByLabel("Password")).toHaveValue("");
+    await typesAndDeletes(page, page.getByLabel("Email"), email, "other@demo.proofpass");
+    await page.getByLabel("Email").fill("");
     expect(await me()).toBe(401);
     await page.goto(origin + home);
     await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
@@ -168,5 +189,41 @@ test("TE-36 signing out of the wallet keeps it on the device, and another accoun
   await openMenu(page);
   await expect(page.getByText("@sam").locator("visible=true")).toBeVisible();
   expect(consoleErrors).toEqual([]);
+  await page.context().close();
+});
+
+test("TE-57 after signing out the wallet form is empty, and Backspace is never undone", async ({
+  browser,
+}) => {
+  const page = await openPage(browser);
+  // Each tab of the same page starts empty.
+  await page.goto("/wallet/setup?mode=signup");
+  await page.getByLabel("Username").fill("someone");
+  await page.getByRole("link", { name: "Log in" }).click();
+  await expect(page).toHaveURL(/mode=login/);
+  await expect(page.getByLabel("Wallet email")).toHaveValue("");
+  await page.getByLabel("Wallet email").fill("someone@demo.proofpass");
+  await page.getByRole("link", { name: "Sign up" }).click();
+  await expect(page.getByLabel("Username")).toHaveValue("");
+
+  await page.goto("/wallet/setup");
+  await createWallet(page);
+  await expect(page.getByRole("heading", { name: "My credentials" })).toBeVisible();
+  await signOutOfWallet(page);
+
+  await page.goto("/wallet/unlock");
+  // Give the page time to read the wallet on this device: the stored name must not appear.
+  await expect(page.getByRole("button", { name: "Unlock" })).toBeEnabled();
+  await page.waitForTimeout(1_000);
+  await expect(page.getByLabel("Passphrase")).toHaveValue("");
+  await typesAndDeletes(page, page.getByLabel("Username"), "alex", "sam");
+  // The stored name still decides: another name does not open the wallet, the right one does.
+  await page.getByLabel("Passphrase").fill(PASSPHRASE);
+  await page.getByRole("button", { name: "Unlock" }).click();
+  await expect(page.getByText("Incorrect username or passphrase. Try again.")).toBeVisible();
+  await page.getByLabel("Username").fill("alex");
+  await page.getByLabel("Passphrase").fill(PASSPHRASE);
+  await page.getByRole("button", { name: "Unlock" }).click();
+  await expect(page.getByRole("heading", { name: "My credentials" })).toBeVisible();
   await page.context().close();
 });

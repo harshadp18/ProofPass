@@ -17,7 +17,6 @@ function WalletUnlockInner() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const status = useWalletStore((s) => s.status);
-  const storedUsername = useWalletStore((s) => s.username);
   const cooldownUntil = useWalletStore((s) => s.cooldownUntil);
   const init = useWalletStore((s) => s.init);
   const unlock = useWalletStore((s) => s.unlock);
@@ -38,12 +37,6 @@ function WalletUnlockInner() {
   useEffect(() => {
     void init();
   }, [init]);
-
-  useEffect(() => {
-    if (storedUsername && !username) {
-      setUsername(storedUsername);
-    }
-  }, [storedUsername, username]);
 
   useEffect(() => {
     if (status === "NO_VAULT") {
@@ -131,11 +124,14 @@ function WalletUnlockInner() {
             signup={`/wallet/setup?mode=signup&next=${encodeURIComponent(nextTarget)}`}
           />
 
-          <form onSubmit={handleUnlock} className="mt-5 flex flex-col gap-4">
+          <form onSubmit={handleUnlock} autoComplete="off" className="mt-5 flex flex-col gap-4">
             <Field
               label="Username"
               type="text"
-              autoComplete="username"
+autoComplete="off"
+              autoCorrect="off"
+              autoCapitalize="none"
+              spellCheck={false}
               value={username}
               onChange={(e) => setUsername(e.target.value)}
               placeholder="alex"
@@ -144,7 +140,7 @@ function WalletUnlockInner() {
             <Field
               label="Passphrase"
               type="password"
-              autoComplete="current-password"
+              autoComplete="off"
               value={passphrase}
               onChange={(e) => setPassphrase(e.target.value)}
               disabled={cooldownSeconds > 0}

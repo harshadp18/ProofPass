@@ -24,6 +24,7 @@ After a context reset: read `CLAUDE.md`, `docs/BUILD_PLAN.md` and this file, the
 | 8.8 Round 3, part B: every PDF of DigiLocker gives a credential, licence and degree layouts, policy `signed-document-check` (DV-77) | done, live since 25 December, 00:06 IST (bridge and platform). Licence and degree: invented files only |
 | 8.9 Round 3, part C: forwarded PDFs, copies that were saved again, "Is this your document?", names compared on the device (DV-78) | done, live since 25 December, 00:06 IST (bridge and platform) |
 | 8.10 Round 3, part D: photos are straightened before they are read, always a card, "Verify with the original PDF" (DV-79) | done, live since 25 December, 00:58 IST (bridge and platform). Measured with two genuine class 12 files drawn as 24 phone-like pictures; no photo from a real phone tried |
+| 8.11 Login forms start empty: the unlock page no longer fills in the stored wallet name (it came back after Backspace); browser autofill is off on every login and sign-up form of the platform and the issuers; the tabs of the wallet's log in and sign up start empty (TE-57) | done, 25 December |
 
 **Next step:** the project owner checks genuine DigiLocker files of each kind (TA-13): put them in `private-samples/` (ignored by git) and run `pnpm --filter @proofpass/attest inspect`. It prints the format, signer, chain and result of each file and no value of a document. The files themselves stay private.
 

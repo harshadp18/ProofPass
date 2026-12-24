@@ -72,11 +72,14 @@ function VerifierLoginInner() {
 
           <AuthTabs active="login" login="/verify/login" signup="/verify/signup" />
 
-          <form onSubmit={handleSubmit} className="mt-5 flex flex-col gap-4">
+          <form onSubmit={handleSubmit} autoComplete="off" className="mt-5 flex flex-col gap-4">
             <Field
               label="Email"
               type="email"
-              autoComplete="username"
+autoComplete="off"
+              autoCorrect="off"
+              autoCapitalize="none"
+              spellCheck={false}
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
@@ -84,7 +87,7 @@ function VerifierLoginInner() {
             <Field
               label="Password"
               type="password"
-              autoComplete="current-password"
+              autoComplete="off"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               required

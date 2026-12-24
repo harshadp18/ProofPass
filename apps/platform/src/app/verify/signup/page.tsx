@@ -66,11 +66,14 @@ export default function VerifierSignupPage() {
 
           <AuthTabs active="signup" login="/verify/login" signup="/verify/signup" />
 
-          <form onSubmit={handleSubmit} className="mt-5 flex flex-col gap-4">
+          <form onSubmit={handleSubmit} autoComplete="off" className="mt-5 flex flex-col gap-4">
             <Field
               label="Email"
               type="email"
-              autoComplete="username"
+autoComplete="off"
+              autoCorrect="off"
+              autoCapitalize="none"
+              spellCheck={false}
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required

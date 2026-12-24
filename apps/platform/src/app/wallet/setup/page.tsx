@@ -168,11 +168,14 @@ function WalletSetupInner() {
             </Banner>
           )}
 
-          <form onSubmit={handleSubmit} className="mt-5 flex flex-col gap-4">
+          <form onSubmit={handleSubmit} autoComplete="off" className="mt-5 flex flex-col gap-4">
             <Field
               label={isLogin ? "Wallet email" : "Username"}
               type="text"
-              autoComplete="username"
+autoComplete="off"
+              autoCorrect="off"
+              autoCapitalize="none"
+              spellCheck={false}
               value={username}
               onChange={(e) => setUsername(e.target.value)}
               placeholder={isLogin ? "student@college.example" : "alex"}
@@ -188,7 +191,7 @@ function WalletSetupInner() {
               <Field
                 label="Passphrase"
                 type="password"
-                autoComplete={isLogin ? "current-password" : "new-password"}
+                autoComplete={isLogin ? "off" : "new-password"}
                 value={passphrase}
                 onChange={(e) => setPassphrase(e.target.value)}
                 placeholder={isLogin ? undefined : "correct horse orbit lantern"}
@@ -265,10 +268,15 @@ function WalletSetupInner() {
   );
 }
 
+/** "Log in" and "Sign up" are the same page: each tab starts with empty fields. */
+function WalletSetupByMode() {
+  return <WalletSetupInner key={useSearchParams().get("mode") ?? "signup"} />;
+}
+
 export default function WalletSetupPage() {
   return (
     <Suspense fallback={<div className="min-h-dvh bg-bg" />}>
-      <WalletSetupInner />
+      <WalletSetupByMode />
     </Suspense>
   );
 }

@@ -31,11 +31,14 @@ export default function IssuerSignupPage() {
 
   return (
     <AuthFrame active="/signup" intro="Create an admin account for this issuer. You need its access code.">
-      <form onSubmit={handleSubmit} className="mt-5 flex flex-col gap-4">
+      <form onSubmit={handleSubmit} autoComplete="off" className="mt-5 flex flex-col gap-4">
         <AuthField
           label="Email"
           type="email"
-          autoComplete="username"
+autoComplete="off"
+          autoCorrect="off"
+          autoCapitalize="none"
+          spellCheck={false}
           value={email}
           onChange={(e) => setEmail(e.target.value)}
         />

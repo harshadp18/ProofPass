@@ -45,8 +45,8 @@ export default function AdminSignupPage() {
           Admin sign up
         </h1>
         <AuthTabs active="signup" login="/admin/login" signup="/admin/signup" />
-        <form onSubmit={handleSubmit} className="mt-5 flex flex-col gap-4">
-          <Field label="Email" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required />
+        <form onSubmit={handleSubmit} autoComplete="off" className="mt-5 flex flex-col gap-4">
+          <Field label="Email" type="email" autoComplete="off" autoCorrect="off" autoCapitalize="none" spellCheck={false} value={email} onChange={(e) => setEmail(e.target.value)} required />
           <Field
             label="Password"
             type="password"

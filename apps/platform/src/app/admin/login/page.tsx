@@ -60,9 +60,9 @@ function AdminLoginInner() {
             Admin sign in
           </h1>
           <AuthTabs active="login" login="/admin/login" signup="/admin/signup" />
-          <form onSubmit={handleSubmit} className="mt-5 flex flex-col gap-4">
-            <Field label="Email" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required />
-            <Field label="Password" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
+          <form onSubmit={handleSubmit} autoComplete="off" className="mt-5 flex flex-col gap-4">
+            <Field label="Email" type="email" autoComplete="off" autoCorrect="off" autoCapitalize="none" spellCheck={false} value={email} onChange={(e) => setEmail(e.target.value)} required />
+            <Field label="Password" type="password" autoComplete="off" value={password} onChange={(e) => setPassword(e.target.value)} required />
             {error && <Banner tone="bad">{error}</Banner>}
             <Button type="submit" variant="obsidian" size="lg" fullWidth loading={loading}>
               Sign in
