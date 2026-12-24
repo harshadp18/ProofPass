@@ -134,6 +134,14 @@ const CLAIMS: Record<VctId, Record<string, string | number | boolean>> = {
     documentType: 'Income certificate',
     issuingAuthority: 'DigiLocker / Digital India Corporation',
   },
+  [VCT.SIGNED_DOCUMENT]: {
+    signedBy: 'Demo State Board',
+    issuerRecognised: true,
+    trustRoot: 'ProofPass Demo Root CA',
+    signedOn: '2026-06-01',
+    documentType: 'Marksheet',
+    holderName: 'Demo Holder One',
+  },
 };
 
 interface Req {

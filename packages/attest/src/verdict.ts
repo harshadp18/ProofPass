@@ -23,4 +23,6 @@ export const VERDICT_BY_REASON: Record<AttestReason, Verdict> = {
   SIGNER_NOT_ALLOWLISTED: 'UNTRUSTED_OR_UNSIGNED',
   PDF_ENCRYPTED: 'UNTRUSTED_OR_UNSIGNED',
   PDF_UNREADABLE: 'UNTRUSTED_OR_UNSIGNED',
+  // Genuine, but it has its own tab with its own consent text.
+  AADHAAR_PDF: 'CRYPTO_VERIFIED',
 };

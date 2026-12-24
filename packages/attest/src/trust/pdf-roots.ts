@@ -3,6 +3,7 @@ import { X509Certificate } from 'node:crypto';
 import type { Evidence } from '../verdict';
 import type { ReadCertificate } from './anchors';
 import { CCA_CERTIFICATES } from './cca';
+import { CCA_STORE } from './cca-store.generated';
 import type { PinnedCertificate } from './uidai';
 
 export interface PdfRoot {
@@ -21,6 +22,12 @@ export interface PinnedRoot extends PinnedCertificate {
 
 export const DEMO_ROOT_ID = 'demo-root';
 export const DEMO_ROOT_FILE = 'demo/demo-root.crt';
+/** Authority of the test files that leave it out. It is loaded only together with the demo root. */
+export const DEMO_SUB_CA_FILE = 'demo/demo-sub-ca.crt';
+
+/** Authorities under a root from `scripts/build-cca-store.ts`: in the code, not read from a file. */
+const storeOf = (rootId: string): Uint8Array[] =>
+  CCA_STORE.filter((c) => c.rootId === rootId).map((c) => Buffer.from(c.der, 'base64'));
 
 /** Throws when a file is missing or differs from its fingerprint, so the server does not start. */
 export function loadPdfRoots(
@@ -38,13 +45,17 @@ export function loadPdfRoots(
     id: root.id,
     evidence: 'OFFICIAL',
     raw: load('cca', root),
-    intermediates: root.intermediates?.map((c) => load('intermediates', c)),
+    intermediates: [
+      ...(root.intermediates ?? []).map((c) => load('intermediates', c)),
+      ...storeOf(root.id),
+    ],
   }));
   if (options.trustDemoCa)
     roots.push({
       id: DEMO_ROOT_ID,
       evidence: 'TEST',
       raw: new X509Certificate(read(DEMO_ROOT_FILE)).raw,
+      intermediates: [new X509Certificate(read(DEMO_SUB_CA_FILE)).raw],
     });
   return roots;
 }

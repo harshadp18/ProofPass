@@ -32,6 +32,7 @@ export const AttestReasonSchema = z.enum([
   'SIGNER_NOT_ALLOWLISTED',
   'PDF_ENCRYPTED',
   'PDF_UNREADABLE',
+  'AADHAAR_PDF',
 ]);
 export type AttestReason = z.infer<typeof AttestReasonSchema>;
 
@@ -67,6 +68,9 @@ export const AttestSignedQrRequest = z
   .strict();
 export type AttestSignedQrRequest = z.infer<typeof AttestSignedQrRequest>;
 
+/** Plain text from an untrusted file: the wallet shows it as text and never as a link. */
+export const MAX_DETAIL = 160;
+
 /** A rejected document is a 200 with `minted: false`, never an HTTP error. */
 export const AttestResponse = z.discriminatedUnion('minted', [
   z.object({
@@ -86,6 +90,8 @@ export const AttestResponse = z.discriminatedUnion('minted', [
     reason: AttestReasonSchema,
     evidence: EvidenceSchema.nullable(),
     signerLabel: z.string().max(160).nullable(),
+    /** The authority that is not known, or the signature format. Never the name of a signer. */
+    detail: z.string().max(MAX_DETAIL).optional(),
   }),
 ]);
 export type AttestResponse = z.infer<typeof AttestResponse>;

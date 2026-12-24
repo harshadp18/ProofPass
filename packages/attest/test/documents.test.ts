@@ -16,10 +16,9 @@ import {
   signPdf,
   type Identity,
 } from '../scripts/marksheet-pdf';
-import { readAadhaar } from '../src/documents/aadhaar';
+import { isAadhaar } from '../src/documents/aadhaar';
 import { readDegree } from '../src/documents/degree';
 import { typeOf } from '../src/documents/generic';
-import { readLicence } from '../src/documents/licence';
 import { linesOf } from '../src/documents/lines';
 import { readMarksheet } from '../src/documents/marksheet';
 import { loadPdfRoots, PDF_SIGNERS, verifyDocumentPdf, type PdfRoot } from '../src/index';
@@ -242,49 +241,17 @@ Address : S/O Sample Parent, 1 Goa Street, Example Nagar, Mumbai, Maharashtra - 
 XXXX XXXX 0000`;
 
 describe('TA-24 the Aadhaar PDF of DigiLocker', () => {
-  it('gives the claims of the QR code and nothing else', () => {
-    expect(readAadhaar(page(AADHAAR), AT)).toEqual({
-      vct: VCT.AADHAAR_QR,
-      claims: {
-        ageOver18: true,
-        // One day before the 21st birthday.
-        ageOver21: false,
-        name: 'Example Holder Eleven',
-        gender: 'F',
-        state: 'Maharashtra',
-      },
-    });
-  });
-  it('the layout of the card: the name stands above the birth date', () => {
+  it('is recognised in both layouts, and nothing is read from it', () => {
     const card = `UIDAI
 Example Holder Eleven
 जन्म तारीख/DOB: 25/12/2004
 महिला/ FEMALE
-Address: Example Nagar, Srinagar, Jammu & Kashmir, 190001
 0000 0000 0000`;
-    expect(readAadhaar(page(card), AT)!.claims).toEqual({
-      ageOver18: true,
-      ageOver21: true,
-      name: 'Example Holder Eleven',
-      gender: 'F',
-      state: 'Jammu and Kashmir',
-    });
+    expect([AADHAAR, card].map((text) => isAadhaar(page(text)))).toEqual([true, true]);
   });
-  it('a year alone counts as the youngest age', () => {
-    const lines = swap(AADHAAR, 'Date of Birth : 25/12/2005', 'Year of Birth : 2008');
-    expect(readAadhaar(lines, AT)!.claims).toMatchObject({ ageOver18: false, ageOver21: false });
-  });
-  it('a missing or contradictory value gives nothing', () => {
-    for (const lines of [
-      swap(AADHAAR, 'Unique Identification Authority of India', 'Example Office'),
-      swap(AADHAAR, 'XXXX XXXX 0000', ''),
-      swap(AADHAAR, '25/12/2005', '31/02/2005'),
-      swap(AADHAAR, 'FEMALE', ''),
-      swap(AADHAAR, 'Maharashtra - 400001', 'Mumbai'),
-      page(`${AADHAAR}\nDate of Birth : 25/12/1990`),
-      page(`${AADHAAR}\nMALE`),
-    ])
-      expect(readAadhaar(lines, AT)).toBeNull();
+  it('another paper that mentions Aadhaar is not one', () => {
+    for (const text of [LICENCE, `${CBSE_12}\nAadhaar XXXX XXXX 0000`, MU_DEGREE])
+      expect(isAadhaar(page(text))).toBe(false);
   });
 });
 
@@ -297,51 +264,6 @@ Date of Issue : 01-10-2024
 Validity (NT) : 14-Aug-2041 Validity (TR) : 01-01-2020
 Status : ACTIVE
 Address : 1 Example Street`;
-
-describe('TA-25 driving licence', () => {
-  it('gives age, validity and status', () => {
-    expect(readLicence(page(LICENCE), AT)).toEqual({
-      vct: VCT.DRIVING_LICENCE,
-      claims: {
-        ageOver18: true,
-        // The 21st birthday counts.
-        ageOver21: true,
-        licenceValid: true,
-        licenceStatus: 'ACTIVE',
-        validUntil: '2041-08-14',
-        name: 'Example Holder Twelve',
-      },
-      // The end of that day in India.
-      notAfter: Date.parse('2041-08-15T00:00:00+05:30') / 1000,
-    });
-  });
-  it('a period, and the last day of validity', () => {
-    const until = (to: string) =>
-      swap(LICENCE, 'Validity (NT) : 14-Aug-2041', `Valid Till : 01-10-2024 to ${to}`);
-    expect(readLicence(until('24-12-2026'), AT)!.claims).toMatchObject({ licenceValid: true });
-    expect(readLicence(until('23-12-2026'), AT)).toEqual({
-      vct: VCT.DRIVING_LICENCE,
-      claims: expect.objectContaining({ licenceValid: false, licenceStatus: 'EXPIRED' }),
-    });
-  });
-  it('a suspended licence is not valid', () => {
-    expect(readLicence(swap(LICENCE, 'ACTIVE', 'SUSPENDED'), AT)!.claims).toMatchObject({
-      licenceValid: false,
-      licenceStatus: 'SUSPENDED',
-    });
-  });
-  it('an unknown status, a missing date or a learner’s licence gives nothing', () => {
-    for (const lines of [
-      swap(LICENCE, 'ACTIVE', 'UNDER REVIEW'),
-      swap(LICENCE, 'Date of Birth : 24-12-2005', ''),
-      swap(LICENCE, 'Validity (NT) : 14-Aug-2041', ''),
-      swap(LICENCE, 'INDIAN UNION DRIVING LICENCE', "LEARNER'S DRIVING LICENCE"),
-      swap(LICENCE, 'ZZ00 20200000001', ''),
-      page(`${LICENCE}\nValid Till : 01-01-2050`),
-    ])
-      expect(readLicence(lines, AT)).toBeNull();
-  });
-});
 
 describe('TA-26 any other document', () => {
   it('has a type from a fixed list, never text of the page', () => {
@@ -361,7 +283,7 @@ describe('TA-26 any other document', () => {
   });
 
   let signer: Identity;
-  let stranger: Identity;
+  let renewed: Identity;
   let roots: PdfRoot[];
   const newKeys = () =>
     importKeys(
@@ -381,7 +303,13 @@ describe('TA-26 any other document', () => {
     const known = await authority('ProDigiSign Sub CA DSC 2022', 2, root);
     const unknown = await authority('Another Sub CA', 3, root);
     signer = await makeCertificate({ ...DIC, serial: 4, keys: await newKeys(), issuer: known });
-    stranger = await makeCertificate({ ...DIC, serial: 5, keys: await newKeys(), issuer: unknown });
+    renewed = await makeCertificate({
+      organisation: 'Digital  India Corporation.',
+      commonName: 'DS DIGITAL INDIA CORPORATION 2',
+      serial: 5,
+      keys: await newKeys(),
+      issuer: unknown,
+    });
     const der = (i: Identity) => new Uint8Array(i.certificate.toSchema().toBER(false));
     // The place of CCA India 2022, so that the entries of the app apply as they are.
     roots = [
@@ -396,9 +324,9 @@ describe('TA-26 any other document', () => {
   const signed = async (text: string, who = signer) =>
     signPdf(await drawMarksheet({ lines: text.split('\n') }), who);
 
-  it('a renewed DigiLocker certificate of the same authority is accepted, another is not', async () => {
+  it('a renewed DigiLocker certificate is accepted, also from another authority', async () => {
     const text = 'EXAMPLE OFFICE\nINCOME CERTIFICATE\nExample Holder Thirteen';
-    expect(await verifyDocumentPdf(await signed(text), roots, AT)).toEqual({
+    const expected = {
       verdict: 'CRYPTO_VERIFIED',
       reason: 'OK',
       evidence: 'OFFICIAL',
@@ -409,18 +337,16 @@ describe('TA-26 any other document', () => {
         documentType: 'Income certificate',
         issuingAuthority: 'DigiLocker / Digital India Corporation',
       },
-    });
-    expect((await verifyDocumentPdf(await signed(text, stranger), roots, AT)).reason).toBe(
-      'SIGNER_NOT_ALLOWLISTED',
-    );
+    };
+    expect(await verifyDocumentPdf(await signed(text), roots, AT)).toEqual(expected);
+    expect(await verifyDocumentPdf(await signed(text, renewed), roots, AT)).toEqual(expected);
     expect((await verifyDocumentPdf(await signed(text), [], AT)).reason).toBe('CHAIN_NOT_TRUSTED');
   });
   it.each([
     ['marksheet', CBSE_12, VCT.MARKSHEET],
     ['degree', MU_DEGREE, VCT.DEGREE_CERTIFICATE],
     ['grade card', MU_GRADES, VCT.DEGREE_CERTIFICATE],
-    ['Aadhaar', AADHAAR, VCT.AADHAAR_QR],
-    ['licence', LICENCE, VCT.DRIVING_LICENCE],
+    ['licence', LICENCE, VCT.DIGILOCKER_DOCUMENT],
   ])('a signed %s, and the same file changed', async (_name, text, vct) => {
     const pdf = await signed(text);
     expect(await verifyDocumentPdf(pdf, roots, AT)).toMatchObject({ reason: 'OK', vct });
@@ -432,11 +358,32 @@ describe('TA-26 any other document', () => {
     });
     expect(await verifyDocumentPdf(append(pdf, '\n%'), roots, AT)).not.toHaveProperty('claims');
   });
-  it('a document without readable text is attested as "Other document"', async () => {
+  it('TA-25 a driving licence gives only its kind: no name, number, date or age', async () => {
+    expect(await verifyDocumentPdf(await signed(LICENCE), roots, AT)).toMatchObject({
+      claims: { documentVerified: true, documentType: 'Driving licence' },
+    });
+    expect(JSON.stringify(await verifyDocumentPdf(await signed(LICENCE), roots, AT))).not.toMatch(
+      /Twelve|ZZ00|2005|2041|age|O\+/,
+    );
+  });
+  it('TA-24 a signed Aadhaar PDF is sent to its own tab', async () => {
+    expect(await verifyDocumentPdf(await signed(AADHAAR), roots, AT)).toEqual({
+      verdict: 'CRYPTO_VERIFIED',
+      reason: 'AADHAAR_PDF',
+      evidence: 'OFFICIAL',
+      signerLabel: 'DigiLocker (Digital India Corporation)',
+    });
+  });
+  it('a document without readable text says only who signed it', async () => {
     const pdf = await signPdf(await drawMarksheet({ lines: [' '], pages: 11 }), signer);
     expect(await verifyDocumentPdf(pdf, roots, AT)).toMatchObject({
-      vct: VCT.DIGILOCKER_DOCUMENT,
-      claims: { documentType: 'Other document' },
+      vct: VCT.SIGNED_DOCUMENT,
+      claims: {
+        signedBy: 'DIGITAL INDIA CORPORATION',
+        issuerRecognised: true,
+        trustRoot: 'Unit root',
+        signedOn: '2026-06-01',
+      },
     });
   });
 
@@ -446,7 +393,7 @@ describe('TA-26 any other document', () => {
       'degree',
       { degreeAwarded: true, degreeName: 'Bachelor of Engineering in Computer Engineering' },
     ],
-    ['licence', { licenceValid: true, ageOver21: true }],
+    ['licence', { documentVerified: true, documentType: 'Driving licence' }],
     ['income', { documentType: 'Income certificate', issuingAuthority: 'ProofPass Test Locker' }],
   ])('the test file %s is test evidence', async (name, claims) => {
     const at = (path: string) => readFileSync(resolve(import.meta.dirname, path));

@@ -10,8 +10,7 @@ import {
   type Identity,
 } from '../scripts/marksheet-pdf';
 import { maskText } from '../scripts/mask-text';
-import { PDF_SIGNERS, verifyDocumentPdf, type PdfRoot, type PdfSigner } from '../src/index';
-import { fingerprintOf } from '../src/marksheet/chain';
+import { verifyDocumentPdf, type PdfRoot } from '../src/index';
 import { digilockerHsc } from '../src/marksheet/profiles/digilocker-hsc';
 
 const AT = new Date('2026-12-23T12:00:00Z');
@@ -62,11 +61,6 @@ describe('TA-13 the fields', () => {
       passingYear: '2025',
       result: 'PASS',
       percentageOrCgpa: '81.50%',
-      details: {
-        stream: 'SCIENCE',
-        seatNumber: 'X000001',
-        totalMarks: { maximum: 600, obtained: 489 },
-      },
     });
   });
   it('the invented page has the masked lines of the genuine one', () => {
@@ -105,7 +99,6 @@ describe('TA-13 the fields', () => {
 describe('TA-13 the signed file', () => {
   let signer: Identity;
   let roots: PdfRoot[];
-  let signers: PdfSigner[];
   const keys = () =>
     importKeys(
       generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey.export({
@@ -136,16 +129,19 @@ describe('TA-13 the signed file', () => {
       ca: true,
       issuer: ca,
     });
-    const digilocker = PDF_SIGNERS.find((s) => s.id === 'digilocker')!;
-    signer = await makeCertificate({ ...digilocker, serial: 4, keys: await keys(), issuer: subCa });
+    signer = await makeCertificate({
+      organisation: 'DIGITAL INDIA CORPORATION',
+      commonName: 'DS DIGITAL INDIA CORPORATION',
+      serial: 4,
+      keys: await keys(),
+      issuer: subCa,
+    });
     roots = [
       { id: 'cca', evidence: 'OFFICIAL', raw: der(root), intermediates: [der(subCa), der(ca)] },
     ];
-    // Without a pin, only the chain can make this signer known.
-    signers = [{ ...digilocker, sha256: undefined, rootId: 'cca' }];
   });
-  const verify = async (lines = LINES, known = roots, list = signers) =>
-    verifyDocumentPdf(await signPdf(await drawMarksheet({ lines }), signer), known, AT, list);
+  const verify = async (lines = LINES, known = roots) =>
+    verifyDocumentPdf(await signPdf(await drawMarksheet({ lines }), signer), known, AT);
 
   it('gives the claims and nothing else of the page', async () => {
     expect(await verify()).toEqual({
@@ -166,15 +162,17 @@ describe('TA-13 the signed file', () => {
       },
     });
   });
-  it('the chain needs the pinned authorities; the pinned signer does not', async () => {
+  it('the chain needs the known authorities, and the missing one is named', async () => {
     const bare = roots.map((r) => ({ ...r, intermediates: undefined }));
-    expect((await verify(LINES, bare)).reason).toBe('CHAIN_NOT_TRUSTED');
-    const digilocker = PDF_SIGNERS.find((s) => s.id === 'digilocker')!;
-    const pin = [{ ...digilocker, sha256: await fingerprintOf(signer.certificate) } as PdfSigner];
-    expect((await verify(LINES, bare, pin)).reason).toBe('OK');
-    expect((await verify(LINES, roots, pin)).reason).toBe('OK');
-    // The entry of the app pins the certificate of DigiLocker, so this one is refused.
-    expect((await verify(LINES, roots, [...PDF_SIGNERS])).reason).toBe('SIGNER_NOT_ALLOWLISTED');
+    expect(await verify(LINES, bare)).toEqual({
+      verdict: 'UNTRUSTED_OR_UNSIGNED',
+      reason: 'CHAIN_NOT_TRUSTED',
+      evidence: null,
+      signerLabel: null,
+      detail: 'Sub CA',
+    });
+    const upper = roots.map((r) => ({ ...r, intermediates: r.intermediates!.slice(0, 1) }));
+    expect(await verify(LINES, upper)).toMatchObject({ detail: 'CA' });
   });
   it.each([
     ['Percentage : 31.20 Result : FAIL', 'FAIL', '31.20%'],
@@ -187,16 +185,7 @@ describe('TA-13 the signed file', () => {
     expect(result.claims).toMatchObject({ passedClass12: false, resultStatus });
     expect(result.claims.percentageOrCgpa).toBe(percentage);
   });
-  it('a missing, unclear or repeated field is not guessed: only the type is attested', async () => {
-    const generic = (documentType: string) => ({
-      reason: 'OK',
-      vct: VCT.DIGILOCKER_DOCUMENT,
-      claims: {
-        documentVerified: true,
-        documentType,
-        issuingAuthority: 'DigiLocker / Digital India Corporation',
-      },
-    });
+  it('a missing, unclear or repeated field is not guessed: there is no marksheet', async () => {
     for (const lines of [
       change(OUTCOME),
       change(OUTCOME, OUTCOME, 'Percentage : 99.00 Result : PASS'),
@@ -205,10 +194,30 @@ describe('TA-13 the signed file', () => {
       change(NAME, "Candidate's Mother's Name Sample"),
       change('FEBRUARY 2025', 'FEBRUARY'),
     ])
-      expect(await verify(lines)).toMatchObject(generic('Class 12 marksheet'));
-    expect(await verify(change('Statement of Marks', 'Migration Certificate'))).toMatchObject(
-      generic('Migration certificate'),
-    );
+      expect(await verify(lines)).toEqual({
+        verdict: 'CRYPTO_VERIFIED',
+        reason: 'OK',
+        evidence: 'OFFICIAL',
+        signerLabel: 'DigiLocker (Digital India Corporation)',
+        vct: VCT.SIGNED_DOCUMENT,
+        claims: {
+          signedBy: 'DIGITAL INDIA CORPORATION',
+          issuerRecognised: true,
+          trustRoot: 'Root',
+          signedOn: '2026-06-01',
+          documentType: 'Class 12 marksheet',
+          ...(lines.includes(NAME) ? { holderName: 'Example Holder Three' } : {}),
+        },
+      });
+    expect(await verify(change('Statement of Marks', 'Migration Certificate'))).toMatchObject({
+      reason: 'OK',
+      vct: VCT.DIGILOCKER_DOCUMENT,
+      claims: {
+        documentVerified: true,
+        documentType: 'Migration certificate',
+        issuingAuthority: 'DigiLocker / Digital India Corporation',
+      },
+    });
   });
   it('the general reader finds the same facts when the page differs a little', async () => {
     const result = await verify(change('(Surname first)'));

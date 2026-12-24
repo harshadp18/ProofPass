@@ -1,4 +1,4 @@
-/** Any other document with a genuine DigiLocker signature: only what it is, nothing that it says. */
+/** Kinds of papers. An income certificate or a licence gives only its kind, nothing that it says. */
 import { VCT } from '@proofpass/core';
 import type { ReadDocument } from './document';
 import { boardOf, examOf } from './marksheet';
@@ -52,10 +52,18 @@ export function typeOf(lines: readonly string[]): string {
   return 'Other document';
 }
 
-export const genericDocument = (
+/** Papers with facts that ProofPass reads. When it cannot, they are "Signed documents" (DV-69). */
+const READ = /marksheet|degree|^Other document$/i;
+
+/** A paper of a document locker that has no facts for ProofPass: its kind is all there is to say. */
+export function lockerDocument(
   lines: readonly string[],
   issuingAuthority: string,
-): ReadDocument => ({
-  vct: VCT.DIGILOCKER_DOCUMENT,
-  claims: { documentVerified: true, documentType: typeOf(lines), issuingAuthority },
-});
+): ReadDocument | null {
+  const documentType = typeOf(lines);
+  if (READ.test(documentType)) return null;
+  return {
+    vct: VCT.DIGILOCKER_DOCUMENT,
+    claims: { documentVerified: true, documentType, issuingAuthority },
+  };
+}

@@ -1,0 +1,1182 @@
+{
+  "id": "202b736c-6d64-49bd-b549-328f79e16d30",
+  "prevId": "d480ae73-c14b-4734-b703-6713022877c7",
+  "version": "7",
+  "dialect": "postgresql",
+  "tables": {
+    "issuer.admins": {
+      "name": "admins",
+      "schema": "issuer",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "email": {
+          "name": "email",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "password_hash": {
+          "name": "password_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "admins_email_unique": {
+          "name": "admins_email_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "email"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "issuer.attested_credentials": {
+      "name": "attested_credentials",
+      "schema": "issuer",
+      "columns": {
+        "credential_id": {
+          "name": "credential_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "vct": {
+          "name": "vct",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status_index": {
+          "name": "status_index",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "state": {
+          "name": "state",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "anchor_tx": {
+          "name": "anchor_tx",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "revoked_at": {
+          "name": "revoked_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "attested_created_idx": {
+          "name": "attested_created_idx",
+          "columns": [
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": false,
+              "nulls": "first"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "attested_credentials_status_index_unique": {
+          "name": "attested_credentials_status_index_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "status_index"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "attested_credentials_vct_check": {
+          "name": "attested_credentials_vct_check",
+          "value": "\"issuer\".\"attested_credentials\".\"vct\" IN ('urn:proofpass:verified-id:aadhaar-qr:1','urn:proofpass:academic:marksheet:1','urn:proofpass:academic:degree-certificate:1','urn:proofpass:verified-id:driving-licence:1','urn:proofpass:digilocker:document:1','urn:proofpass:document:signed:1')"
+        },
+        "attested_credentials_status_index_check": {
+          "name": "attested_credentials_status_index_check",
+          "value": "\"issuer\".\"attested_credentials\".\"status_index\" BETWEEN 0 AND 16383"
+        },
+        "attested_credentials_state_check": {
+          "name": "attested_credentials_state_check",
+          "value": "\"issuer\".\"attested_credentials\".\"state\" IN ('ISSUED','SUSPENDED','REVOKED')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "issuer.audit_log": {
+      "name": "audit_log",
+      "schema": "issuer",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "actor_id": {
+          "name": "actor_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "action": {
+          "name": "action",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "target": {
+          "name": "target",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "details": {
+          "name": "details",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::jsonb"
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "issuer_audit_created_idx": {
+          "name": "issuer_audit_created_idx",
+          "columns": [
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": false,
+              "nulls": "first"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "audit_log_action_check": {
+          "name": "audit_log_action_check",
+          "value": "\"issuer\".\"audit_log\".\"action\" IN ('LOGIN','OFFER_CREATED','OFFER_CANCELLED','CERTIFICATE_GENERATED','CREDENTIAL_REVOKED','CREDENTIAL_SUSPENDED','CREDENTIAL_REINSTATED','KEY_GENERATED','KEY_ROTATED','KEY_RETIRED','KEY_MARKED_COMPROMISED','DOCUMENT_ATTESTED','DOCUMENT_REJECTED','DEMO_RESET','HOUSEKEEPING')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "issuer.credentials": {
+      "name": "credentials",
+      "schema": "issuer",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "member_id": {
+          "name": "member_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "vct": {
+          "name": "vct",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "claims": {
+          "name": "claims",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "semester": {
+          "name": "semester",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "status_list_id": {
+          "name": "status_list_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status_idx": {
+          "name": "status_idx",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "state": {
+          "name": "state",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "channel": {
+          "name": "channel",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "holder_thumbprint": {
+          "name": "holder_thumbprint",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "issued_at": {
+          "name": "issued_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "revoked_at": {
+          "name": "revoked_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "revocation_reason": {
+          "name": "revocation_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "anchor_tx": {
+          "name": "anchor_tx",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "credentials_member_idx": {
+          "name": "credentials_member_idx",
+          "columns": [
+            {
+              "expression": "member_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "credentials_holder_idx": {
+          "name": "credentials_holder_idx",
+          "columns": [
+            {
+              "expression": "holder_thumbprint",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "credentials_state_idx": {
+          "name": "credentials_state_idx",
+          "columns": [
+            {
+              "expression": "state",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "credentials_member_id_members_id_fk": {
+          "name": "credentials_member_id_members_id_fk",
+          "tableFrom": "credentials",
+          "tableTo": "members",
+          "schemaTo": "issuer",
+          "columnsFrom": [
+            "member_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "credentials_status_list_id_status_lists_id_fk": {
+          "name": "credentials_status_list_id_status_lists_id_fk",
+          "tableFrom": "credentials",
+          "tableTo": "status_lists",
+          "schemaTo": "issuer",
+          "columnsFrom": [
+            "status_list_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "credentials_status_list_id_status_idx_key": {
+          "name": "credentials_status_list_id_status_idx_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "status_list_id",
+            "status_idx"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "credentials_vct_check": {
+          "name": "credentials_vct_check",
+          "value": "\"issuer\".\"credentials\".\"vct\" IN ('urn:proofpass:vct:student-enrolment:v1','urn:proofpass:vct:semester-result:v1','urn:proofpass:vct:degree:v1','urn:proofpass:vct:employment:v1','urn:proofpass:vct:membership:v1')"
+        },
+        "credentials_status_idx_check": {
+          "name": "credentials_status_idx_check",
+          "value": "\"issuer\".\"credentials\".\"status_idx\" BETWEEN 0 AND 16383"
+        },
+        "credentials_state_check": {
+          "name": "credentials_state_check",
+          "value": "\"issuer\".\"credentials\".\"state\" IN ('OFFERED','ISSUED','REVOKED','SUSPENDED','OFFER_EXPIRED','LOCKED')"
+        },
+        "credentials_channel_check": {
+          "name": "credentials_channel_check",
+          "value": "\"issuer\".\"credentials\".\"channel\" IN ('DIGITAL','DIRECT','PAPER')"
+        },
+        "credentials_revocation_reason_check": {
+          "name": "credentials_revocation_reason_check",
+          "value": "\"issuer\".\"credentials\".\"revocation_reason\" IN ('LEFT_ORGANISATION','ISSUED_IN_ERROR','REPLACED','OTHER')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "issuer.members": {
+      "name": "members",
+      "schema": "issuer",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "member_ref": {
+          "name": "member_ref",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "display_name": {
+          "name": "display_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "birth_date": {
+          "name": "birth_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "active": {
+          "name": "active",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "attributes": {
+          "name": "attributes",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "members_member_ref_unique": {
+          "name": "members_member_ref_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "member_ref"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "issuer.offers": {
+      "name": "offers",
+      "schema": "issuer",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "credential_id": {
+          "name": "credential_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "channel": {
+          "name": "channel",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "code_hash": {
+          "name": "code_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "doc_id": {
+          "name": "doc_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "state": {
+          "name": "state",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "failed_attempts": {
+          "name": "failed_attempts",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "c_nonce": {
+          "name": "c_nonce",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "c_nonce_expires_at": {
+          "name": "c_nonce_expires_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "redeemed_at": {
+          "name": "redeemed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "offers_state_expires_idx": {
+          "name": "offers_state_expires_idx",
+          "columns": [
+            {
+              "expression": "state",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "expires_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "offers_credential_id_credentials_id_fk": {
+          "name": "offers_credential_id_credentials_id_fk",
+          "tableFrom": "offers",
+          "tableTo": "credentials",
+          "schemaTo": "issuer",
+          "columnsFrom": [
+            "credential_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "offers_credential_id_unique": {
+          "name": "offers_credential_id_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "credential_id"
+          ]
+        },
+        "offers_doc_id_unique": {
+          "name": "offers_doc_id_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "doc_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "offers_channel_check": {
+          "name": "offers_channel_check",
+          "value": "\"issuer\".\"offers\".\"channel\" IN ('DIGITAL','DIRECT','PAPER')"
+        },
+        "offers_state_check": {
+          "name": "offers_state_check",
+          "value": "\"issuer\".\"offers\".\"state\" IN ('OPEN','REDEEMED','EXPIRED','LOCKED','CANCELLED')"
+        },
+        "offers_doc_check": {
+          "name": "offers_doc_check",
+          "value": "(\"issuer\".\"offers\".\"channel\" = 'PAPER') = (\"issuer\".\"offers\".\"doc_id\" IS NOT NULL)"
+        },
+        "offers_code_check": {
+          "name": "offers_code_check",
+          "value": "(\"issuer\".\"offers\".\"channel\" = 'DIRECT') = (\"issuer\".\"offers\".\"code_hash\" IS NULL)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "issuer.rate_limits": {
+      "name": "rate_limits",
+      "schema": "issuer",
+      "columns": {
+        "key": {
+          "name": "key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "window_start": {
+          "name": "window_start",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "count": {
+          "name": "count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "rate_limits_key_window_start_pk": {
+          "name": "rate_limits_key_window_start_pk",
+          "columns": [
+            "key",
+            "window_start"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "issuer.semester_results": {
+      "name": "semester_results",
+      "schema": "issuer",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "member_id": {
+          "name": "member_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "semester": {
+          "name": "semester",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "result": {
+          "name": "result",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "sgpa": {
+          "name": "sgpa",
+          "type": "numeric(4, 2)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "academic_year": {
+          "name": "academic_year",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "semester_results_member_id_members_id_fk": {
+          "name": "semester_results_member_id_members_id_fk",
+          "tableFrom": "semester_results",
+          "tableTo": "members",
+          "schemaTo": "issuer",
+          "columnsFrom": [
+            "member_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "semester_results_member_id_semester_key": {
+          "name": "semester_results_member_id_semester_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "member_id",
+            "semester"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "semester_results_semester_check": {
+          "name": "semester_results_semester_check",
+          "value": "\"issuer\".\"semester_results\".\"semester\" BETWEEN 1 AND 8"
+        },
+        "semester_results_result_check": {
+          "name": "semester_results_result_check",
+          "value": "\"issuer\".\"semester_results\".\"result\" IN ('PASS','FAIL')"
+        },
+        "semester_results_sgpa_check": {
+          "name": "semester_results_sgpa_check",
+          "value": "\"issuer\".\"semester_results\".\"sgpa\" BETWEEN 0 AND 10"
+        },
+        "semester_results_academic_year_check": {
+          "name": "semester_results_academic_year_check",
+          "value": "\"issuer\".\"semester_results\".\"academic_year\" ~ '^\\d{4}-\\d{2}$'"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "issuer.sessions": {
+      "name": "sessions",
+      "schema": "issuer",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "admin_id": {
+          "name": "admin_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "token_hash": {
+          "name": "token_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "last_seen_at": {
+          "name": "last_seen_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "sessions_expires_idx": {
+          "name": "sessions_expires_idx",
+          "columns": [
+            {
+              "expression": "expires_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "sessions_admin_id_admins_id_fk": {
+          "name": "sessions_admin_id_admins_id_fk",
+          "tableFrom": "sessions",
+          "tableTo": "admins",
+          "schemaTo": "issuer",
+          "columnsFrom": [
+            "admin_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "sessions_token_hash_unique": {
+          "name": "sessions_token_hash_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "token_hash"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "issuer.signing_keys": {
+      "name": "signing_keys",
+      "schema": "issuer",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "kid": {
+          "name": "kid",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "public_jwk": {
+          "name": "public_jwk",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "private_jwk_encrypted": {
+          "name": "private_jwk_encrypted",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "state": {
+          "name": "state",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "is_current": {
+          "name": "is_current",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "onchain_add_tx": {
+          "name": "onchain_add_tx",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "onchain_retire_tx": {
+          "name": "onchain_retire_tx",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "retired_at": {
+          "name": "retired_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "signing_keys_one_current": {
+          "name": "signing_keys_one_current",
+          "columns": [
+            {
+              "expression": "is_current",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"issuer\".\"signing_keys\".\"is_current\"",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "signing_keys_kid_unique": {
+          "name": "signing_keys_kid_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "kid"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "signing_keys_state_check": {
+          "name": "signing_keys_state_check",
+          "value": "\"issuer\".\"signing_keys\".\"state\" IN ('PENDING','ACTIVE','RETIRED','COMPROMISED')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "issuer.status_lists": {
+      "name": "status_lists",
+      "schema": "issuer",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "uri": {
+          "name": "uri",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "bits": {
+          "name": "bits",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 2
+        },
+        "size": {
+          "name": "size",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 16384
+        },
+        "bytes": {
+          "name": "bytes",
+          "type": "bytea",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "version": {
+          "name": "version",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "token": {
+          "name": "token",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "token_exp": {
+          "name": "token_exp",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "anchor_tx": {
+          "name": "anchor_tx",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "anchored_version": {
+          "name": "anchored_version",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "status_lists_uri_unique": {
+          "name": "status_lists_uri_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "uri"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "status_lists_bits_check": {
+          "name": "status_lists_bits_check",
+          "value": "\"issuer\".\"status_lists\".\"bits\" = 2"
+        },
+        "status_lists_size_check": {
+          "name": "status_lists_size_check",
+          "value": "\"issuer\".\"status_lists\".\"size\" = 16384"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "issuer.wallet_links": {
+      "name": "wallet_links",
+      "schema": "issuer",
+      "columns": {
+        "secret_hash": {
+          "name": "secret_hash",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "member_id": {
+          "name": "member_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "last_seen_at": {
+          "name": "last_seen_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "wallet_links_member_idx": {
+          "name": "wallet_links_member_idx",
+          "columns": [
+            {
+              "expression": "member_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "wallet_links_member_id_members_id_fk": {
+          "name": "wallet_links_member_id_members_id_fk",
+          "tableFrom": "wallet_links",
+          "tableTo": "members",
+          "schemaTo": "issuer",
+          "columnsFrom": [
+            "member_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    }
+  },
+  "enums": {},
+  "schemas": {
+    "issuer": "issuer"
+  },
+  "sequences": {},
+  "roles": {},
+  "policies": {},
+  "views": {},
+  "_meta": {
+    "columns": {},
+    "schemas": {},
+    "tables": {}
+  }
+}

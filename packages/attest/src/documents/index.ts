@@ -1,26 +1,26 @@
 /**
- * Signed PDF → verdict and, only for `OK`, one document with its claims (SPEC §5.14.3, §5.14.4, DV-65).
- * The signature is checked first and in full; what the document says is read only after that.
+ * Signed PDF → verdict and, only for `OK`, one document with its claims (SPEC §5.14.3, §5.14.4, DV-65,
+ * DV-68). The signature, the chain and the signer are checked first and in full; what the document says
+ * is read only after that, and only when the signer is an institution that ProofPass knows.
  */
 import { VCT } from '@proofpass/core';
-import type { Certificate } from 'pkijs';
-import { PDF_SIGNERS, type PdfSigner } from '../trust/signers';
+import { levelOf, PDF_SIGNERS, type DocumentKind, type PdfSigner } from '../trust/signers';
 import type { PdfRoot } from '../trust/pdf-roots';
 import { VERDICT_BY_REASON, type AttestReason, type Evidence, type Verdict } from '../verdict';
-import { findRoot, findSigner, isValidAt } from '../marksheet/chain';
+import { buildChain, commonNameOf, maySignDocuments, parseCertificate } from '../marksheet/chain';
 import { toMarksheetClaims } from '../marksheet/claims';
 import { checkPdfSignature } from '../marksheet/pdf-signature';
 import { demoBoard } from '../marksheet/profiles/demo-board';
 import { digilockerHsc } from '../marksheet/profiles/digilocker-hsc';
 import type { Profile } from '../marksheet/profiles/profile';
 import { extractText } from '../marksheet/text';
-import { readAadhaar } from './aadhaar';
+import { isAadhaar, isAadhaarSigner } from './aadhaar';
 import { readDegree } from './degree';
-import type { DocumentReader, ReadDocument } from './document';
-import { genericDocument } from './generic';
-import { readLicence } from './licence';
+import type { ReadDocument } from './document';
+import { lockerDocument } from './generic';
 import { linesOf } from './lines';
-import { readMarksheet } from './marksheet';
+import { examOf, readMarksheet } from './marksheet';
+import { signedDocument, type SignedBy } from './signed';
 
 export type DocumentResult =
   | ({
@@ -34,22 +34,59 @@ export type DocumentResult =
       reason: Exclude<AttestReason, 'OK'>;
       evidence: Evidence | null;
       signerLabel: string | null;
+      /** The authority that is missing or the signature format; never the name of a signer. */
+      detail?: string;
     };
 
 /** The exact layouts, written from a real file (TA-13) or from our own test files. */
 const PROFILES: readonly Profile[] = [demoBoard, digilockerHsc];
-/** For every other layout of a document locker. The first one that finds all its values is used. */
-const READERS: readonly DocumentReader[] = [readAadhaar, readLicence, readDegree, readMarksheet];
 
-function readLocker(text: string | null, authority: string, at: Date): ReadDocument {
-  const lines = linesOf(text ?? '');
-  for (const read of READERS) {
-    const document = read(lines, at);
-    if (document) return document;
-  }
-  // Genuine, but not a layout that we can read in full. Nothing is guessed from it.
-  return genericDocument(lines, authority);
+interface Facts {
+  /** Compared with what the signer may issue. */
+  kind: DocumentKind;
+  document: ReadDocument;
 }
+/** From the exact layout, or else from the first reader that finds all its values. */
+function factsOf(
+  signer: PdfSigner,
+  text: string,
+  lines: readonly string[],
+  at: Date,
+): Facts | null {
+  const profile = PROFILES.find((p) => p.signerIds.includes(signer.id) && p.matches(text));
+  const raw = profile?.extract(text);
+  const claims = raw && toMarksheetClaims(raw);
+  if (claims) return { kind: raw.examLevel, document: { vct: VCT.MARKSHEET, claims } };
+  const degree = readDegree(lines, at);
+  if (degree) return { kind: 'DEGREE', document: degree };
+  const marksheet = readMarksheet(lines, at);
+  return marksheet && { kind: examOf(lines)?.level ?? 'OTHER', document: marksheet };
+}
+
+/** Everything that a recognised institution says; what cannot be read is left out, not guessed. */
+function readDocument(
+  signer: PdfSigner,
+  by: SignedBy,
+  text: string | null,
+  at: Date,
+): ReadDocument {
+  const lines = linesOf(text ?? '');
+  const facts = factsOf(signer, text ?? '', lines, at);
+  // Signed by an institution that does not issue such a paper: no fact is taken from it.
+  if (facts && !signer.mayIssue.includes(facts.kind)) return signedDocument(by, true, null);
+  return (
+    facts?.document ??
+    (signer.authority ? lockerDocument(lines, signer.authority) : null) ??
+    signedDocument(by, true, lines)
+  );
+}
+
+/** Text of an untrusted file, for the screen of the person who chose it. */
+const printable = (text: string): string =>
+  text
+    .replace(/[\p{C}\s]+/gu, ' ')
+    .trim()
+    .slice(0, 160);
 
 export async function verifyDocumentPdf(
   pdf: Uint8Array,
@@ -59,38 +96,44 @@ export async function verifyDocumentPdf(
 ): Promise<DocumentResult> {
   let evidence: Evidence | null = null;
   let signerLabel: string | null = null;
-  const rejected = (reason: Exclude<AttestReason, 'OK'>): DocumentResult => ({
+  const rejected = (
+    reason: Exclude<AttestReason, 'OK'>,
+    detail?: string | null,
+  ): DocumentResult => ({
     verdict: VERDICT_BY_REASON[reason],
     reason,
     evidence,
     signerLabel,
+    ...(detail && printable(detail) ? { detail: printable(detail) } : {}),
   });
 
   const signature = await checkPdfSignature(pdf);
-  if (!signature.ok) return rejected(signature.reason);
-  const { signedData, signer, signingTime } = signature;
-  const embedded = (signedData.certificates ?? []).filter(
-    (c): c is Certificate => 'tbsView' in c && 'subjectPublicKeyInfo' in c,
-  );
-  const checkDate = signingTime && signingTime <= at ? signingTime : at;
-  const root = await findRoot(signer, embedded, roots, checkDate);
-  // The name of an unknown signer can be a person's name: it is not returned.
-  const known = await findSigner(signer, root, signers);
-  if (!root && !(known && isValidAt(signer, checkDate))) return rejected('CHAIN_NOT_TRUSTED');
-  if (!known) return rejected('SIGNER_NOT_ALLOWLISTED');
-  // Only a root can be a test root. A pinned certificate without a root is a real one.
-  evidence = root?.evidence ?? 'OFFICIAL';
-  signerLabel = known.label;
+  if (!signature.ok) return rejected(signature.reason, signature.detail);
+  const { signer, embedded, signingTime } = signature;
+  // A time in the future proves nothing: then today decides.
+  const signedAt = signingTime && signingTime <= at ? signingTime : null;
+  const chain = buildChain(signer, embedded, roots, signedAt ?? at);
+  if (!chain.root) return rejected('CHAIN_NOT_TRUSTED', chain.missing);
+  if (!maySignDocuments(signer)) return rejected('CHAIN_NOT_TRUSTED');
 
-  const text = await extractText(pdf);
-  const profile =
-    text !== null && PROFILES.find((p) => p.signerIds.includes(known.id) && p.matches(text));
-  const claims = profile ? toMarksheetClaims(profile.extract(text!)) : null;
-  const document: ReadDocument | null = claims
-    ? { vct: VCT.MARKSHEET, claims }
-    : known.locker
-      ? readLocker(text, known.locker.authority, at)
-      : null;
-  if (!document) return rejected(profile ? 'CLAIMS_INCOMPLETE' : 'LAYOUT_NOT_SUPPORTED');
+  const who = levelOf(signer, chain.root.evidence, signers);
+  // The name of a private person is not returned.
+  if (who.level === 3) return rejected('SIGNER_NOT_ALLOWLISTED');
+  evidence = chain.root.evidence;
+  signerLabel = who.level === 1 ? who.signer.label : who.organisation;
+  if (isAadhaarSigner(who.organisation)) return rejected('AADHAAR_PDF');
+
+  const by: SignedBy = {
+    organisation: who.organisation,
+    trustRoot: commonNameOf(parseCertificate(chain.root.raw)) ?? chain.root.id,
+    signedAt,
+  };
+  // The text of an organisation that we do not know is not even opened.
+  let document: ReadDocument = signedDocument(by, false, null);
+  if (who.level === 1) {
+    const text = await extractText(pdf);
+    if (text !== null && isAadhaar(linesOf(text))) return rejected('AADHAAR_PDF');
+    document = readDocument(who.signer, by, text, at);
+  }
   return { verdict: 'CRYPTO_VERIFIED', reason: 'OK', evidence, signerLabel, ...document };
 }

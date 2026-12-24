@@ -37,3 +37,6 @@ test-results/
 # Extension builds for tests. `apps/extension/dist-live` is committed: it is loaded without a build.
 dist-test/
 dist-e2e/
+
+# Real documents for local checks. Never commit, upload or quote them.
+private-samples/

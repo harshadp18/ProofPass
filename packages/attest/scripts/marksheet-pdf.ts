@@ -2,7 +2,9 @@
  * Builds signed test marksheets (SPEC §5.14.6). All data is invented. The same keys and dates give
  * the same bytes. Used by `gen-fixtures.ts` and by the tests; never part of an app.
  */
+import { createHash, createPrivateKey, sign as signWithKey } from 'node:crypto';
 import {
+  BitString,
   fromBER,
   Integer,
   Null,
@@ -19,10 +21,12 @@ import {
   AttributeTypeAndValue,
   BasicConstraints,
   Certificate,
+  CertificatePolicies,
   ContentInfo,
   EncapsulatedContentInfo,
   Extension,
   IssuerAndSerialNumber,
+  PolicyInformation,
   SignedAndUnsignedAttributes,
   SignedData,
   SignerInfo,
@@ -53,6 +57,13 @@ export async function makeCertificate(input: {
   /** Missing: self-signed. */
   issuer?: Identity;
   ca?: boolean;
+  /** Policy of CCA India for the machine of an organisation. Default: every named organisation. */
+  documentSigner?: boolean;
+  /** First byte of the key usage; missing: the certificate has no such field. */
+  keyUsage?: number;
+  /** Subject `serialNumber`. */
+  orgSerial?: string;
+  hash?: 'SHA-1' | 'SHA-256';
   from?: string;
   to?: string;
 }): Promise<Identity> {
@@ -65,6 +76,7 @@ export async function makeCertificate(input: {
     new AttributeTypeAndValue({ type: '2.5.4.6', value: new PrintableString({ value: 'IN' }) }),
     ...(input.organisation ? [name('2.5.4.10', input.organisation)] : []),
     name('2.5.4.3', input.commonName),
+    ...(input.orgSerial ? [name('2.5.4.5', input.orgSerial)] : []),
   );
   c.issuer = input.issuer ? input.issuer.certificate.subject : c.subject;
   c.notBefore.value = new Date(input.from ?? '2026-01-01T00:00:00Z');
@@ -76,8 +88,37 @@ export async function makeCertificate(input: {
       extnValue: new BasicConstraints({ cA: input.ca ?? false }).toSchema().toBER(false),
     }),
   ];
+  if (input.keyUsage !== undefined)
+    c.extensions.push(
+      new Extension({
+        extnID: '2.5.29.15',
+        critical: true,
+        extnValue: new BitString({ valueHex: Uint8Array.of(input.keyUsage).buffer }).toBER(false),
+      }),
+    );
+  if (input.documentSigner ?? (input.organisation !== undefined && !input.ca))
+    c.extensions.push(
+      new Extension({
+        extnID: '2.5.29.32',
+        critical: false,
+        extnValue: new CertificatePolicies({
+          certificatePolicies: [new PolicyInformation({ policyIdentifier: '2.16.356.100.10.1' })],
+        })
+          .toSchema()
+          .toBER(false),
+      }),
+    );
   await c.subjectPublicKeyInfo.importKey(input.keys.publicKey);
-  await c.sign((input.issuer?.keys ?? input.keys).privateKey, 'SHA-256');
+  const hash = input.hash ?? 'SHA-256';
+  // A WebCrypto RSA key is bound to one hash.
+  const pkcs8 = await crypto.subtle.exportKey(
+    'pkcs8',
+    (input.issuer?.keys ?? input.keys).privateKey,
+  );
+  const signingKey = await crypto.subtle.importKey('pkcs8', pkcs8, { ...RSA, hash }, false, [
+    'sign',
+  ]);
+  await c.sign(signingKey, hash);
   return { certificate: c, keys: input.keys };
 }
 
@@ -134,6 +175,7 @@ const CONTENTS = 16_000;
 const RANGE = '/ByteRange [ 0 1111111111 1111111111 1111111111 ]';
 
 const latin1 = (bytes: Uint8Array) => Buffer.from(bytes).toString('latin1');
+const own = (bytes: Uint8Array): ArrayBuffer => new Uint8Array(bytes).buffer;
 const fromLatin1 = (text: string) => new Uint8Array(Buffer.from(text, 'latin1'));
 
 export interface SignOptions {
@@ -145,6 +187,37 @@ export interface SignOptions {
   /** Wrongly puts the signed bytes into the CMS as well. */
   attached?: boolean;
   signers?: number;
+  /** `adbe.pkcs7.sha1` with an envelope that leaves out the SHA-1. */
+  noHashInside?: boolean;
+  /** `/Cert` of the format without an envelope: hex strings or strings with escapes. */
+  certificates?: 'hex' | 'literal' | 'one';
+  /** No `signingTime` in the envelope, as PAdES wants it: only `/M` has the time. */
+  timeOnlyInM?: boolean;
+}
+
+/** A string as other PDF tools write it, with an escape for every special byte. */
+const literal = (bytes: Uint8Array): PDFString =>
+  PDFString.of(
+    Array.from(bytes, (b, i) => {
+      const c = String.fromCharCode(b);
+      if ('()\\'.includes(c)) return `\\${c}`;
+      if (c === '\n') return '\\n';
+      if (c === '\r') return '\\r';
+      // Some bytes as three digits, and the end of a line that does not count.
+      return i % 7 === 0 ? `\\${b.toString(8).padStart(3, '0')}` : i % 97 === 5 ? `${c}\\\n` : c;
+    }).join(''),
+  );
+
+function certificatesFor(identity: Identity, options: SignOptions) {
+  if (options.subFilter !== 'adbe.x509.rsa_sha1') return {};
+  const all = [identity.certificate, ...(options.chain ?? [])].map((c) =>
+    Buffer.from(c.toSchema().toBER(false)),
+  );
+  const text: (bytes: Buffer) => PDFString | PDFHexString =
+    options.certificates === 'literal'
+      ? literal
+      : (b: Buffer) => PDFHexString.of(b.toString('hex'));
+  return { Cert: options.certificates === 'one' ? text(all[0]!) : all.map((der) => text(der)) };
 }
 
 export async function signPdf(
@@ -161,6 +234,7 @@ export async function signPdf(
       ByteRange: [0, 1111111111, 1111111111, 1111111111].map((n) => PDFNumber.of(n)),
       Contents: PDFHexString.of('0'.repeat(CONTENTS)),
       M: PDFString.fromDate(options.signingTime ?? SIGNED_AT),
+      ...certificatesFor({ certificate, keys }, options),
     }),
   );
   const page = pdf.getPage(0);
@@ -181,6 +255,17 @@ export async function signPdf(
   return signBytes(await pdf.save({ useObjectStreams: false }), { certificate, keys }, options);
 }
 
+/** A second signature over a file that is already signed, as an update at its end. */
+export const signAgain = (pdf: Uint8Array, identity: Identity): Promise<Uint8Array> =>
+  signBytes(
+    append(
+      pdf,
+      `\n90 0 obj\n<</Type /Sig /SubFilter /adbe.pkcs7.detached\n${RANGE}\n/Contents <${'0'.repeat(CONTENTS)}>>>\nendobj\n%%EOF\n`,
+    ),
+    identity,
+    {},
+  );
+
 /** Fills `/ByteRange` and `/Contents` of a saved file. */
 async function signBytes(
   saved: Uint8Array,
@@ -195,13 +280,31 @@ async function signBytes(
   text = text.replace(RANGE, range.padEnd(RANGE.length));
   const data = fromLatin1(text.slice(0, from) + text.slice(to));
 
+  const seal = (der: Uint8Array) => {
+    const hex = Buffer.from(der).toString('hex');
+    if (hex.length > CONTENTS) throw new Error('The signature is too long');
+    return fromLatin1(`${text.slice(0, from)}<${hex.padEnd(CONTENTS, '0')}>${text.slice(to)}`);
+  };
+  if (options.subFilter === 'adbe.x509.rsa_sha1') {
+    const key = createPrivateKey({
+      key: Buffer.from(await crypto.subtle.exportKey('pkcs8', keys.privateKey)),
+      format: 'der',
+      type: 'pkcs8',
+    });
+    const signature = signWithKey('RSA-SHA1', data, key);
+    return seal(new Uint8Array(new OctetString({ valueHex: own(signature) }).toBER(false)));
+  }
+
+  /** The old envelope format signs the SHA-1 of the file instead of the file. */
+  const hashed = options.subFilter === 'adbe.pkcs7.sha1' && !options.noHashInside;
+  const covered = hashed ? new Uint8Array(createHash('sha1').update(data).digest()) : data;
   const hash = options.hash ?? 'SHA-256';
   // A WebCrypto RSA key is bound to one hash.
   const pkcs8 = await crypto.subtle.exportKey('pkcs8', keys.privateKey);
   const privateKey = await crypto.subtle.importKey('pkcs8', pkcs8, { ...RSA, hash }, false, [
     'sign',
   ]);
-  const digest = await crypto.subtle.digest(hash, data);
+  const digest = await crypto.subtle.digest(hash, covered);
   const attribute = (type: string, value: unknown) => new Attribute({ type, values: [value] });
   const signerInfo = () =>
     new SignerInfo({
@@ -217,10 +320,14 @@ async function signBytes(
             '1.2.840.113549.1.9.3',
             new ObjectIdentifier({ value: '1.2.840.113549.1.7.1' }),
           ),
-          attribute(
-            '1.2.840.113549.1.9.5',
-            new UTCTime({ valueDate: options.signingTime ?? SIGNED_AT }),
-          ),
+          ...(options.timeOnlyInM
+            ? []
+            : [
+                attribute(
+                  '1.2.840.113549.1.9.5',
+                  new UTCTime({ valueDate: options.signingTime ?? SIGNED_AT }),
+                ),
+              ]),
           attribute('1.2.840.113549.1.9.4', new OctetString({ valueHex: digest })),
         ],
       }),
@@ -230,12 +337,15 @@ async function signBytes(
     version: 1,
     encapContentInfo: new EncapsulatedContentInfo({
       eContentType: '1.2.840.113549.1.7.1',
-      ...(options.attached ? { eContent: new OctetString({ valueHex: data.slice().buffer }) } : {}),
+      ...(options.attached || hashed
+        ? { eContent: new OctetString({ valueHex: own(covered) }) }
+        : {}),
     }),
     signerInfos,
     certificates: [certificate, ...(options.chain ?? [])],
   });
-  for (let i = 0; i < signerInfos.length; i++) await signedData.sign(privateKey, i, hash, data);
+  for (let i = 0; i < signerInfos.length; i++)
+    await signedData.sign(privateKey, i, hash, own(covered));
   for (const s of signerInfos)
     s.signatureAlgorithm = new AlgorithmIdentifier({
       algorithmId: '1.2.840.113549.1.1.1',
@@ -245,9 +355,7 @@ async function signBytes(
     contentType: '1.2.840.113549.1.7.2',
     content: signedData.toSchema(true),
   });
-  const hex = Buffer.from(cms.toSchema().toBER(false)).toString('hex');
-  if (hex.length > CONTENTS) throw new Error('The signature is too long');
-  return fromLatin1(`${text.slice(0, from)}<${hex.padEnd(CONTENTS, '0')}>${text.slice(to)}`);
+  return seal(new Uint8Array(cms.toSchema().toBER(false)));
 }
 
 /** Changes text without changing the length, as a forger would. */

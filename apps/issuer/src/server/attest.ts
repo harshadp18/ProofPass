@@ -84,15 +84,13 @@ async function mint(input: {
   claims: Record<string, ClaimValue>;
   evidence: Evidence;
   signerLabel: string;
-  /** Seconds since epoch: the document itself ends then. */
-  notAfter?: number;
   holder: JWK;
   now: number;
 }): Promise<AttestResponse> {
-  const { vct, evidence, notAfter, now } = input;
+  const { vct, evidence, now } = input;
   const { kid, privateJwk } = await getCurrentSigningKey();
   // The same moment as `exp` of the credential (§5.3).
-  const expiresAt = new Date(expiryOf(vct, now, notAfter) * 1000);
+  const expiresAt = new Date(expiryOf(vct, now) * 1000);
   return db().transaction(async (tx) => {
     const [list] = await tx.select({ uri: statusLists.uri }).from(statusLists).limit(1);
     if (!list) throw new Error("status list is missing");
@@ -108,7 +106,6 @@ async function mint(input: {
       issuerKid: kid,
       now,
       evidence,
-      notAfter,
     });
     await audit(
       { actorId: null, action: "DOCUMENT_ATTESTED", target: row.id, details: { vct, evidence } },
@@ -139,15 +136,16 @@ async function answer(
     return mint({
       vct: "vct" in result ? result.vct : VCT.AADHAAR_QR,
       claims: { ...result.claims },
-      notAfter: "notAfter" in result ? result.notAfter : undefined,
       evidence: result.evidence,
       signerLabel: result.signerLabel,
       holder,
       now,
     });
   const { verdict, reason, evidence, signerLabel } = result;
+  // `detail` names an authority or a format for the person who sent the file. It is not stored.
+  const detail = "detail" in result ? result.detail : undefined;
   await audit({ actorId: null, action: "DOCUMENT_REJECTED", details: { kind, verdict, reason } });
-  return { minted: false, verdict, reason, evidence, signerLabel };
+  return { minted: false, verdict, reason, evidence, signerLabel, ...(detail ? { detail } : {}) };
 }
 
 /** The proof is checked before the document (S-30). */

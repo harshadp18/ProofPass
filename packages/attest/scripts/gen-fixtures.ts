@@ -119,6 +119,36 @@ const locker = await makeCertificate({
   issuer: root,
 });
 
+/**
+ * An authority that the files below leave out, as many real ones do. The bridge knows it only from
+ * `certs/demo/demo-sub-ca.crt`, which it loads together with the demo root.
+ */
+const subCa = await makeCertificate({
+  organisation: 'ProofPass Test PKI',
+  commonName: 'ProofPass Demo Sub CA',
+  serial: 6,
+  keys: await importKeys(pkcs8('marksheet-sub-ca-key.pem')),
+  issuer: root,
+  ca: true,
+  keyUsage: 0x06,
+});
+const boardBelow = await makeCertificate({
+  ...BOARD,
+  serial: 7,
+  keys: await importKeys(pkcs8('marksheet-board-key.pem')),
+  issuer: subCa,
+  keyUsage: 0xc0,
+});
+/** A company that is not in the list of signers: its files give no facts. */
+const company = await makeCertificate({
+  organisation: 'Example Trading Company',
+  commonName: 'DS Example Trading Company 1',
+  serial: 8,
+  keys: await importKeys(pkcs8('marksheet-company-key.pem')),
+  issuer: subCa,
+  keyUsage: 0xc0,
+});
+
 const draw = (text?: MarksheetText) => drawMarksheet(text);
 const good = await signPdf(await draw(), board);
 const pdfs = {
@@ -128,16 +158,27 @@ const pdfs = {
   'marksheet-unsigned': await (await draw()).save({ useObjectStreams: false }),
   'marksheet-personal-cert': await signPdf(await draw(), person),
   'marksheet-lookalike': await signPdf(await draw(), lookalike),
+  // The old format of some boards: no envelope, and only the certificate of the signer.
+  'marksheet-rsa-sha1': await signPdf(await draw(), boardBelow, {
+    subFilter: 'adbe.x509.rsa_sha1',
+    certificates: 'literal',
+  }),
+  'marksheet-company': await signPdf(await draw(), company),
   'locker-marksheet-10': await signPdf(await draw({ lines: MARKSHEET_10 }), locker),
   'locker-degree': await signPdf(await draw({ lines: DEGREE }), locker),
   'locker-licence': await signPdf(await draw({ lines: LICENCE }), locker),
   'locker-income': await signPdf(await draw({ lines: INCOME }), locker),
 };
-const der = Buffer.from(root.certificate.toSchema().toBER(false)).toString('base64');
-writeFileSync(
-  resolve(PACKAGE, 'certs/demo/demo-root.crt'),
-  `-----BEGIN CERTIFICATE-----\n${der.match(/.{1,64}/g)!.join('\n')}\n-----END CERTIFICATE-----\n`,
-);
+for (const [name, { certificate }] of [
+  ['demo-root', root],
+  ['demo-sub-ca', subCa],
+] as const) {
+  const der = Buffer.from(certificate.toSchema().toBER(false)).toString('base64');
+  writeFileSync(
+    resolve(PACKAGE, `certs/demo/${name}.crt`),
+    `-----BEGIN CERTIFICATE-----\n${der.match(/.{1,64}/g)!.join('\n')}\n-----END CERTIFICATE-----\n`,
+  );
+}
 for (const [name, bytes] of Object.entries(pdfs)) {
   writeFileSync(resolve(DEMO, `${name}.pdf`), bytes);
   console.log(`${name}.pdf (${bytes.length} bytes)`);

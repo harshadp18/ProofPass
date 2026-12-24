@@ -9,11 +9,9 @@ const BOARD =
   /^(\p{L}+(?: \p{L}+)? State Board of Secondary and Higher Secondary Education)(?:, ?\p{L}+)?$/gmu;
 const EXAM = /^HIGHER SECONDARY CERTIFICATE EXAMINATION\n(?:\p{L}+[ /-]*){1,3}(\d{4})$/gmu;
 const TITLE = /^Statement of Marks$/gm;
-const STREAM_AND_SEAT = /^Stream ?:? ?(\S.*?) Seat No\.? ?:? ?(\S+)$/gm;
 /** The candidate stands before the label of the next field; the name after it is the mother's. */
 const NAME =
   /^Candidate['’]s \p{L}+ Name\n\([^)\n]*\)\n([\p{L}\p{M}.'’ -]+) Candidate['’]s Mother['’]s Name(?: .*)?$/gmu;
-const TOTAL = /^TOTAL\nMARKS (\d{2,4}) (\d{1,4})(?: .*)?$/gm;
 const OUTCOME = /^Percentage ?: ?(\S*) ?Result ?: ?(\p{L}+)$/gmu;
 
 const RESULTS: Record<string, string> = { PASSED: 'PASS', FAILED: 'FAIL' };
@@ -48,8 +46,6 @@ export const digilockerHsc: Profile = {
     const page = tidy(text);
     const outcome = only(page, OUTCOME);
     const result = outcome?.[1]?.toUpperCase();
-    const [stream, seatNumber] = only(page, STREAM_AND_SEAT) ?? [];
-    const total = only(page, TOTAL)?.map(Number);
     return {
       studentName: only(page, NAME)?.[0] ?? null,
       institutionOrBoard: only(page, BOARD)?.[0] ?? '',
@@ -58,11 +54,6 @@ export const digilockerHsc: Profile = {
       passingYear: only(page, EXAM)?.[0] ?? null,
       result: result ? (RESULTS[result] ?? result) : null,
       percentageOrCgpa: percentageOf(outcome?.[0]),
-      details: {
-        stream: stream ?? null,
-        seatNumber: seatNumber ?? null,
-        totalMarks: total ? { maximum: total[0]!, obtained: total[1]! } : null,
-      },
     };
   },
 };

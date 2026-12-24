@@ -82,6 +82,8 @@ const MARKSHEET = {
 };
 /** Signed by the allow-listed demo board under a root of this test. */
 let genuinePdf: Uint8Array<ArrayBuffer>;
+/** The same page, signed by others and in other formats (DV-68). */
+let signedAs: Record<"oldFormat" | "company" | "lost" | "person", Uint8Array<ArrayBuffer>>;
 /** A page with the signature of the test locker (DV-65). */
 let lockerPdf: (lines: string[]) => Promise<Uint8Array<ArrayBuffer>>;
 async function createPdf() {
@@ -99,6 +101,22 @@ async function createPdf() {
     issuer: root,
   });
   genuinePdf = new Uint8Array(await signPdf(await drawMarksheet(MARKSHEET), board));
+  const draw = () => drawMarksheet(MARKSHEET);
+  const cert = async (commonName: string, organisation?: string, issuer = root) =>
+    makeCertificate({ organisation, commonName, serial: 9, keys: await newKeys(), issuer });
+  const unknownCa = await makeCertificate({
+    commonName: "Quuxmarker Sub-CA",
+    serial: 5,
+    keys: await newKeys(),
+    ca: true,
+  });
+  const pdf = async (...args: Parameters<typeof signPdf>) => new Uint8Array(await signPdf(...args));
+  signedAs = {
+    oldFormat: await pdf(await draw(), board, { subFilter: "adbe.x509.rsa_sha1" }),
+    company: await pdf(await draw(), await cert("DS Vexmarker Trading 1", "Vexmarker Trading")),
+    lost: await pdf(await draw(), await cert("DS Vexmarker 2", "Vexmarker Trading", unknownCa)),
+    person: await pdf(await draw(), await cert("Zyxmarker Person", "Personal")),
+  };
   const locker = await makeCertificate({
     organisation: "ProofPass Test Locker",
     commonName: "ProofPass Test Locker Document Signer",
@@ -291,6 +309,64 @@ describe("TI-24 and TI-25 nothing of the document is stored or logged", () => {
     }
   });
 
+  it("TI-32 other formats and signers: only the answer names a signer, a date or an authority", async () => {
+    const written: string[] = [];
+    const spies = (["log", "info", "warn", "error"] as const).map((m) =>
+      vi.spyOn(console, m).mockImplementation((...a) => void written.push(a.map(String).join(" "))),
+    );
+    const send = async (pdf: Uint8Array<ArrayBuffer>) =>
+      AttestResponse.parse(await (await upload({ pdf })).json());
+    let answers: AttestResponse[];
+    try {
+      answers = [
+        await send(signedAs.oldFormat),
+        await send(signedAs.company),
+        await send(signedAs.lost),
+        await send(signedAs.person),
+      ];
+    } finally {
+      for (const s of spies) s.mockRestore();
+    }
+    const [oldFormat, company, lost, person] = answers;
+    expect(oldFormat).toMatchObject({ minted: true, vct: VCT.MARKSHEET });
+    expect(company).toMatchObject({
+      minted: true,
+      vct: VCT.SIGNED_DOCUMENT,
+      signerLabel: "Vexmarker Trading",
+    });
+    // No fact of the page is in the credential of a signer that we do not know.
+    if (!company!.minted) throw new Error("not minted");
+    const claims = company!.credential
+      .split("~")
+      .slice(1, -1)
+      .map((d) => JSON.parse(Buffer.from(d, "base64url").toString()) as [string, string, unknown]);
+    expect(Object.fromEntries(claims.map(([, name, value]) => [name, value]))).toEqual({
+      signedBy: "Vexmarker Trading",
+      issuerRecognised: false,
+      trustRoot: "Root",
+      signedOn: "2026-06-01",
+    });
+    expect(lost).toEqual({
+      minted: false,
+      verdict: "UNTRUSTED_OR_UNSIGNED",
+      reason: "CHAIN_NOT_TRUSTED",
+      evidence: null,
+      signerLabel: null,
+      detail: "Quuxmarker Sub-CA",
+    });
+    expect(person).toEqual({
+      minted: false,
+      verdict: "UNTRUSTED_OR_UNSIGNED",
+      reason: "SIGNER_NOT_ALLOWLISTED",
+      evidence: null,
+      signerLabel: null,
+    });
+    const kept = `${await dump()}\n${written.join("\n")}`;
+    expect(kept).toContain(company!.credentialId);
+    for (const value of [...Object.values(MARKSHEET), "Zyxmarker", "Vexmarker", "Quuxmarker"])
+      expect(kept.includes(value), value).toBe(false);
+  });
+
   it("attested_credentials has exactly the columns of SPEC §7.1", async () => {
     const rows = await db().execute<{ column_name: string }>(
       "SELECT column_name FROM information_schema.columns WHERE table_schema = 'issuer' AND table_name = 'attested_credentials'",
@@ -425,7 +501,7 @@ describe("TI-30 other documents (DV-65)", () => {
     const minted = [await mint(degree), await mint(LICENCE), await mint(income)];
     expect(minted.map((m) => m.vct)).toEqual([
       VCT.DEGREE_CERTIFICATE,
-      VCT.DRIVING_LICENCE,
+      VCT.DIGILOCKER_DOCUMENT,
       VCT.DIGILOCKER_DOCUMENT,
     ]);
     const cookie = await adminCookie();
@@ -438,11 +514,17 @@ describe("TI-30 other documents (DV-65)", () => {
     for (const value of ["Zyxmarker", "Income certificate", "Marine Engineering", "2041-08-14"])
       expect(stored.includes(value), value).toBe(false);
   });
-  it("a licence credential ends with the licence", async () => {
-    const day = new Date(Date.now() + 20 * 86_400_000).toISOString().slice(0, 10);
-    const printed = day.split("-").reverse().join("-");
-    const r = await mint(LICENCE.map((l) => l.replace("14-08-2041", printed)));
-    expect(r.expiresAt).toBe(`${day}T18:30:00.000Z`);
+  it("a licence credential holds its kind and nothing that the licence says (DV-70)", async () => {
+    const r = await mint(LICENCE);
+    const facts = r.credential
+      .split("~")
+      .slice(1, -1)
+      .map((d) => (JSON.parse(Buffer.from(d, "base64url").toString()) as unknown[]).slice(1));
+    expect(Object.fromEntries(facts as [string, unknown][])).toEqual({
+      documentVerified: true,
+      documentType: "Driving licence",
+      issuingAuthority: "ProofPass Test Locker",
+    });
   });
 });
 

@@ -8,8 +8,6 @@ export type ReadDocument = {
   [V in DocumentVct]: {
     vct: V;
     claims: ClaimsOf<V>;
-    /** Seconds since epoch: the document itself ends then, so the credential must too. */
-    notAfter?: number;
   };
 }[DocumentVct];
 

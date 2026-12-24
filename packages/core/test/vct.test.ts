@@ -22,6 +22,7 @@ describe('TC-26 claim validation and kinds', () => {
       VCT.DEGREE_CERTIFICATE,
       VCT.DRIVING_LICENCE,
       VCT.DIGILOCKER_DOCUMENT,
+      VCT.SIGNED_DOCUMENT,
     ]);
     expect(ISSUER_KINDS).toHaveLength(4);
   });
@@ -80,6 +81,30 @@ describe('TC-26 claim validation and kinds', () => {
     expect(validateClaims(VCT.MEMBERSHIP, { ...ok, extra: 1 }).success).toBe(false);
     const { ageOver18: _omit, ...missing } = ok;
     expect(validateClaims(VCT.MEMBERSHIP, missing).success).toBe(false);
+  });
+
+  it('signed document: signer and root always, everything about the page optional (DV-69)', () => {
+    const ok = {
+      signedBy: 'Example Trading Company',
+      issuerRecognised: false,
+      trustRoot: 'CCA India 2022',
+    };
+    const valid = (o: object) => validateClaims(VCT.SIGNED_DOCUMENT, o).success;
+    expect(valid(ok)).toBe(true);
+    expect(
+      valid({ ...ok, signedOn: '2026-06-01', documentType: 'Marksheet', holderName: 'Demo' }),
+    ).toBe(true);
+    for (const wrong of [
+      { signedBy: 'x'.repeat(161) },
+      { signedBy: '' },
+      { signedOn: '01/06/2026' },
+      { passedClass12: true },
+      { ageOver18: true },
+    ])
+      expect(valid({ ...ok, ...wrong })).toBe(false);
+    for (const vct of VCT_IDS.filter((v) => v !== VCT.SIGNED_DOCUMENT))
+      for (const claim of ['signedBy', 'issuerRecognised'])
+        expect(CLAIM_NAMES[vct]).not.toContain(claim);
   });
 
   it('student enrolment and semester result', () => {

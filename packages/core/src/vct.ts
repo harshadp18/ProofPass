@@ -14,6 +14,7 @@ export const VCT = {
   DEGREE_CERTIFICATE: 'urn:proofpass:academic:degree-certificate:1',
   DRIVING_LICENCE: 'urn:proofpass:verified-id:driving-licence:1',
   DIGILOCKER_DOCUMENT: 'urn:proofpass:digilocker:document:1',
+  SIGNED_DOCUMENT: 'urn:proofpass:document:signed:1',
 } as const;
 
 export type VctId = (typeof VCT)[keyof typeof VCT];
@@ -34,6 +35,7 @@ export const VCTS_BY_KIND = {
     VCT.DEGREE_CERTIFICATE,
     VCT.DRIVING_LICENCE,
     VCT.DIGILOCKER_DOCUMENT,
+    VCT.SIGNED_DOCUMENT,
   ],
 } as const satisfies Record<IssuerKind, readonly VctId[]>;
 
@@ -155,6 +157,20 @@ export const CLAIM_SCHEMAS = {
       issuingAuthority: text(120),
     })
     .strict(),
+  /**
+   * A genuine signature of an organisation, and nothing that proves what the document says (DV-69). An
+   * organisation that ProofPass does not recognise never gets a type or a name into it.
+   */
+  [VCT.SIGNED_DOCUMENT]: z
+    .object({
+      signedBy: text(160),
+      issuerRecognised: z.boolean(),
+      trustRoot: text(120),
+      signedOn: z.iso.date().optional(),
+      documentType: text(120).optional(),
+      holderName: text(120).optional(),
+    })
+    .strict(),
 } as const;
 
 export type ClaimsOf<V extends VctId> = z.infer<(typeof CLAIM_SCHEMAS)[V]>;
@@ -181,6 +197,7 @@ export const VCT_DISPLAY_NAMES: Record<VctId, string> = {
   [VCT.DEGREE_CERTIFICATE]: 'Degree certificate',
   [VCT.DRIVING_LICENCE]: 'Driving licence',
   [VCT.DIGILOCKER_DOCUMENT]: 'DigiLocker document',
+  [VCT.SIGNED_DOCUMENT]: 'Signed document',
 };
 
 export const CLAIM_LABELS: Record<string, string> = {
@@ -223,6 +240,11 @@ export const CLAIM_LABELS: Record<string, string> = {
   documentVerified: 'Signature verified',
   documentType: 'Document type',
   issuingAuthority: 'Issuing authority',
+  signedBy: 'Signed by',
+  issuerRecognised: 'Recognised issuer',
+  trustRoot: 'Trust root',
+  signedOn: 'Signed on',
+  holderName: 'Name on the document',
 };
 
 /** Credential validity in days (SPEC §5.2). */
@@ -237,6 +259,7 @@ export const VALIDITY_DAYS: Record<VctId, number> = {
   [VCT.DEGREE_CERTIFICATE]: 365,
   [VCT.DRIVING_LICENCE]: 180,
   [VCT.DIGILOCKER_DOCUMENT]: 365,
+  [VCT.SIGNED_DOCUMENT]: 365,
 };
 
 export const RESERVED_CLAIM_NAMES = [

@@ -12,6 +12,7 @@
     "build": "tsc -p tsconfig.json",
     "test": "vitest run",
     "fixtures": "tsx scripts/gen-fixtures.ts",
+    "cca-store": "tsx scripts/build-cca-store.ts",
     "inspect": "tsx scripts/inspect-pdf-signer.ts",
     "typecheck": "tsc --noEmit",
     "lint": "prettier --check src test scripts"

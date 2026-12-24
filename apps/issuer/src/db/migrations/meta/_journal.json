@@ -15,6 +15,13 @@
       "when": 1798108598433,
       "tag": "0001_bridge_documents",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798117536966,
+      "tag": "0002_signed_documents",
+      "breakpoints": true
     }
   ]
 }

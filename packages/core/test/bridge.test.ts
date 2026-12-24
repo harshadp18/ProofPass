@@ -111,10 +111,14 @@ describe('TC-28 bridge claim schemas and kinds', () => {
     expect(ok({ examTitle: 'x'.repeat(161) })).toBe(false);
   });
 
-  it('only percentageOrCgpa may be absent', () => {
+  it('only percentageOrCgpa may be absent, and what a signed document cannot prove', () => {
     for (const vct of VCT_IDS) {
       const withMarks: string[] = [VCT.MARKSHEET, VCT.DEGREE_CERTIFICATE];
-      const expected = withMarks.includes(vct) ? ['percentageOrCgpa'] : [];
+      const expected = withMarks.includes(vct)
+        ? ['percentageOrCgpa']
+        : vct === VCT.SIGNED_DOCUMENT
+          ? ['signedOn', 'documentType', 'holderName']
+          : [];
       expect(optionalClaims(vct), vct).toEqual(expected);
       for (const name of CLAIM_NAMES[vct]) {
         const { [name]: _omit, ...rest } = SAMPLE_CLAIMS[vct];
