@@ -23,11 +23,11 @@ After a context reset: read `CLAUDE.md`, `docs/BUILD_PLAN.md` and this file, the
 | 8.7 Round 3, part A: 13 more authorities in the offline store (DV-76) | done, live since 25 December, 00:06 IST (bridge and platform) |
 | 8.8 Round 3, part B: every PDF of DigiLocker gives a credential, licence and degree layouts, policy `signed-document-check` (DV-77) | done, live since 25 December, 00:06 IST (bridge and platform). Licence and degree: invented files only |
 | 8.9 Round 3, part C: forwarded PDFs, copies that were saved again, "Is this your document?", names compared on the device (DV-78) | done, live since 25 December, 00:06 IST (bridge and platform) |
-| 8.10 Round 3, part D: photos are straightened before they are read, always a card, "Verify with the original PDF" (DV-79) | done, 25 December; not deployed yet. Measured with two genuine class 12 files drawn as 24 phone-like pictures; no photo from a real phone tried |
+| 8.10 Round 3, part D: photos are straightened before they are read, always a card, "Verify with the original PDF" (DV-79) | done, live since 25 December, 00:58 IST (bridge and platform). Measured with two genuine class 12 files drawn as 24 phone-like pictures; no photo from a real phone tried |
 
 **Next step:** the project owner checks genuine DigiLocker files of each kind (TA-13): put them in `private-samples/` (ignored by git) and run `pnpm --filter @proofpass/attest inspect`. It prints the format, signer, chain and result of each file and no value of a document. The files themselves stay private.
 
-**Known problems:** none open. Fonts are self-hosted (`public/fonts`, `src/app/fonts.css`), so a build needs no download.
+**Known problems:** none open in the code. On the development network, an open connection to Vercel sometimes goes dead. Chrome notices it after 20 seconds (`ERR_HTTP2_PING_FAILED` in its network log of 25 December), connects again and goes on; two live extension tests ran out of time because of it and passed when repeated. If a live page seems to hang, wait 20 seconds or use another network. About 120 requests in a row from one address make Vercel ask scripts such as `curl` for a browser check (403) for some time; browsers are not affected. Fonts are self-hosted (`public/fonts`, `src/app/fonts.css`), so a build needs no download.
 
 ## Live (Neon Singapore, Vercel `sin1`)
 
