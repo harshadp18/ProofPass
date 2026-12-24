@@ -333,7 +333,9 @@ describe('TA-21 DigiLocker is known by its organisation, not by one certificate'
     for (const s of PDF_SIGNERS) {
       const demo = s.id === 'demo-board' || s.id === 'demo-locker';
       expect([s.id, s.evidence === 'TEST']).toEqual([s.id, demo]);
-      expect(s.label.includes('DigiLocker') || !!s.authority?.includes('DigiLocker')).toBe(!demo);
+      // Boards and ministries sign for themselves; only the lockers carry its name.
+      const locker = !demo && s.authority !== undefined;
+      expect(s.label.includes('DigiLocker') || !!s.authority?.includes('DigiLocker')).toBe(locker);
     }
   });
 });

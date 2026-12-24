@@ -3,13 +3,15 @@
  * India can buy a certificate under the same root, so a valid chain alone gives no facts.
  *
  * The whole organisation name (`O`) of the certificate must match, so a renewed certificate works.
- * Fill this list only from certificates of genuine files, with what `scripts/inspect-pdf-signer.ts`
- * prints. Never guess a spelling: until then the files of that organisation are "Signed documents".
+ * An entry comes from the certificate of a genuine file, as `scripts/inspect-pdf-signer.ts` prints it, or
+ * it is the full legal name of a well-known public body and has `confirmed: false` (DV-73). An authority
+ * checks the legal name, so a wrong spelling only matches nothing. Never add a company that way.
  */
 import type { Certificate } from 'pkijs';
 import { isDocumentSigner, organisationOf, subjectSerialOf } from '../marksheet/chain';
 import type { Evidence } from '../verdict';
 
+/** `OTHER`: every other paper, also a driving licence. */
 export const DOCUMENT_KINDS = ['CLASS_10', 'CLASS_12', 'DEGREE', 'OTHER'] as const;
 export type DocumentKind = (typeof DOCUMENT_KINDS)[number];
 
@@ -22,6 +24,8 @@ export interface PdfSigner {
   /** `serialNumber` of the subject. Only when two genuine certificates had the same value. */
   orgSerials?: readonly string[];
   mayIssue: readonly DocumentKind[];
+  /** Not set: the name was read in the certificate of a genuine file. */
+  confirmed?: false;
   /** The institution signs with the certificate of an officer, seen in a genuine file. */
   allowOfficerCert?: boolean;
   /** Test signers count only under the test root, and real ones only under a CCA India root. */
@@ -57,6 +61,37 @@ export const PDF_SIGNERS: readonly PdfSigner[] = [
     evidence: 'OFFICIAL',
     authority: 'DigiLocker / Digital India Corporation',
   },
+  {
+    // Read from a genuine marksheet of DigiLocker, signed on 3 September 2025. The division signed for
+    // DigiLocker before Digital India Corporation did.
+    id: 'digilocker-negd',
+    label: 'DigiLocker (National e-Governance Division, NeGD)',
+    organisations: ['NATIONAL E-GOVERNANCE DIVISION'],
+    mayIssue: DOCUMENT_KINDS,
+    evidence: 'OFFICIAL',
+    authority: 'DigiLocker / National e-Governance Division',
+  },
+  ...(
+    [
+      // The FAQ of DigiLocker names this ministry as the signer of driving licences.
+      ['morth', 'Ministry of Road Transport and Highways', ['OTHER']],
+      ['cbse', 'Central Board of Secondary Education', ['CLASS_10', 'CLASS_12']],
+      ['cisce', 'Council for the Indian School Certificate Examinations', ['CLASS_10', 'CLASS_12']],
+      [
+        'msbshse',
+        'Maharashtra State Board of Secondary and Higher Secondary Education',
+        ['CLASS_10', 'CLASS_12'],
+      ],
+      ['mumbai', 'University of Mumbai', ['DEGREE']],
+    ] as const
+  ).map(([id, name, mayIssue]): PdfSigner => ({
+    id,
+    label: name,
+    organisations: [name],
+    mayIssue,
+    evidence: 'OFFICIAL',
+    confirmed: false,
+  })),
 ];
 
 /** Upper case and spaces make no difference, nor does punctuation; every letter and digit does. */

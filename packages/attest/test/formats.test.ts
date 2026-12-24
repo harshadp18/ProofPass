@@ -255,6 +255,9 @@ describe('TA-28 the chain', () => {
     );
     expect(CCA_STORE.length).toBeGreaterThan(70);
     expect(new Set(CCA_STORE.map((c) => c.sha256)).size).toBe(CCA_STORE.length);
+    const aboveOf = new Map(
+      pinned.map((r) => [r.id, [r.raw, ...r.intermediates!].map((raw) => parseCertificate(raw))]),
+    );
     for (const entry of CCA_STORE) {
       const raw = Buffer.from(entry.der, 'base64');
       const certificate = parseCertificate(raw);
@@ -262,8 +265,7 @@ describe('TA-28 the chain', () => {
       expect(new X509Certificate(raw).subject).toContain(entry.subject);
       expect(entry.subject).not.toMatch(/emsign/i);
       expect([entry.subject, isAuthority(certificate)]).toEqual([entry.subject, true]);
-      const home = pinned.find((r) => r.id === entry.rootId)!;
-      const above = [parseCertificate(home.raw), ...home.intermediates!.map(parseCertificate)];
+      const above = aboveOf.get(entry.rootId)!;
       expect([entry.subject, above.some((c) => isIssuedBy(certificate, c))]).toEqual([
         entry.subject,
         true,

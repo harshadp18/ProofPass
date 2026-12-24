@@ -3,24 +3,19 @@
  * DV-68). The signature, the chain and the signer are checked first and in full; what the document says
  * is read only after that, and only when the signer is an institution that ProofPass knows.
  */
-import { VCT } from '@proofpass/core';
-import { levelOf, PDF_SIGNERS, type DocumentKind, type PdfSigner } from '../trust/signers';
+import { levelOf, PDF_SIGNERS, type PdfSigner } from '../trust/signers';
 import type { PdfRoot } from '../trust/pdf-roots';
 import { VERDICT_BY_REASON, type AttestReason, type Evidence, type Verdict } from '../verdict';
 import { buildChain, commonNameOf, maySignDocuments, parseCertificate } from '../marksheet/chain';
-import { toMarksheetClaims } from '../marksheet/claims';
 import { checkPdfSignature } from '../marksheet/pdf-signature';
-import { demoBoard } from '../marksheet/profiles/demo-board';
-import { digilockerHsc } from '../marksheet/profiles/digilocker-hsc';
-import type { Profile } from '../marksheet/profiles/profile';
-import { linesOfRows, readPages, type PageText } from '../marksheet/text';
-import { isAadhaar, isAadhaarSigner } from './aadhaar';
-import { readDegree } from './degree';
+import { linesOfRows, type PageText } from '../marksheet/rows';
+import { readPages } from '../marksheet/text';
+import { isAadhaarSigner } from './aadhaar';
 import type { ReadDocument } from './document';
+import { factsOf, isAadhaar } from './facts';
 import { lockerDocument } from './generic';
-import { examOf, readMarksheet } from './marksheet';
+import { printable } from './printable';
 import { signedDocument, type SignedBy } from './signed';
-import { readStateBoard } from './state-board';
 
 export type DocumentResult =
   | ({
@@ -38,40 +33,10 @@ export type DocumentResult =
       detail?: string;
     };
 
-/** The exact layouts, written from a real file (TA-13) or from our own test files. */
-const PROFILES: readonly Profile[] = [demoBoard, digilockerHsc];
-
-interface Facts {
-  /** Compared with what the signer may issue. */
-  kind: DocumentKind;
-  document: ReadDocument;
-}
-/**
- * From an exact layout in the order of the file, or else by the places on the page: first the papers of a
- * State Board, then the reader that finds all its values.
- */
-function factsOf(
-  signer: PdfSigner,
-  { raw: text, rows }: PageText,
-  lines: readonly string[],
-  at: Date,
-): Facts | null {
-  const profile = PROFILES.find((p) => p.signerIds.includes(signer.id) && p.matches(text));
-  const raw = profile?.extract(text);
-  const claims = raw && toMarksheetClaims(raw);
-  if (claims) return { kind: raw.examLevel, document: { vct: VCT.MARKSHEET, claims } };
-  const stateBoard = readStateBoard(rows);
-  if (stateBoard !== undefined) return stateBoard;
-  const degree = readDegree(lines, at);
-  if (degree) return { kind: 'DEGREE', document: degree };
-  const marksheet = readMarksheet(lines, at);
-  return marksheet && { kind: examOf(lines)?.level ?? 'OTHER', document: marksheet };
-}
-
 /** Everything that a recognised institution says; what cannot be read is left out, not guessed. */
 function readDocument(signer: PdfSigner, by: SignedBy, text: PageText, at: Date): ReadDocument {
   const lines = linesOfRows(text.rows);
-  const facts = factsOf(signer, text, lines, at);
+  const facts = factsOf(signer.id, text, lines, at);
   // Signed by an institution that does not issue such a paper: no fact is taken from it.
   if (facts && !signer.mayIssue.includes(facts.kind)) return signedDocument(by, true, null);
   return (
@@ -80,13 +45,6 @@ function readDocument(signer: PdfSigner, by: SignedBy, text: PageText, at: Date)
     signedDocument(by, true, lines)
   );
 }
-
-/** Text of an untrusted file, for the screen of the person who chose it. */
-const printable = (text: string): string =>
-  text
-    .replace(/[\p{C}\s]+/gu, ' ')
-    .trim()
-    .slice(0, 160);
 
 export async function verifyDocumentPdf(
   pdf: Uint8Array,

@@ -2,7 +2,7 @@
  * Finds the value of a printed label by its place on the page (SPEC §5.14.4): behind the label, in the
  * next cell of its row, or below it. The next known label always ends the search.
  */
-import type { Row } from '../marksheet/text';
+import type { Row } from '../marksheet/rows';
 
 /** Every label of a family of documents; only some of them are read. */
 export type Labels = Record<string, RegExp>;

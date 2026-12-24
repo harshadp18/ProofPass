@@ -5,7 +5,7 @@
  */
 import { VCT } from '@proofpass/core';
 import { toMarksheetClaims } from '../marksheet/claims';
-import { linesOfRows, type Row } from '../marksheet/text';
+import { linesOfRows, type Row } from '../marksheet/rows';
 import type { ReadDocument } from './document';
 import { partRows, valuesAt, type Labels, type PartRow, type Value } from './labels';
 import { one, outcomeWord, personName, type Outcome } from './lines';

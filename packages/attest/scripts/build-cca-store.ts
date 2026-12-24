@@ -7,6 +7,9 @@
  * A download address proves nothing (some of these servers even have a broken TLS chain). Only this
  * counts: the file is the certificate of an authority, and its signature leads, link by link, to a CCA
  * India root that is pinned in `src/trust/cca.ts`. Everything else is left out.
+ *
+ * Certificates from `private-samples/cca/` are read too. An authority that is already in the store is
+ * checked again and stays, so a server that does not answer today removes nothing.
  */
 import { execFileSync } from 'node:child_process';
 import { X509Certificate } from 'node:crypto';
@@ -25,6 +28,7 @@ import type { Certificate } from 'pkijs';
 import { isAuthority, isIssuedBy, parseCertificate } from '../src/marksheet/chain';
 import { readPdfSignature } from '../src/marksheet/pdf-signature';
 import { CCA_CERTIFICATES } from '../src/trust/cca';
+import { CCA_STORE } from '../src/trust/cca-store.generated';
 
 process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0';
 
@@ -91,6 +95,16 @@ const FILES = [
     'ncodesplca.der',
   ]),
   'https://esign.cdac.in/esignWebsite/resources/assets/files/CDAC-CA.cer',
+  ...below('https://www.safescryptnew.com/', [
+    'SafeScryptCA2022.cer',
+    'SafeScryptDocSigner2022.cer',
+    'SafeScryptClass3Organization2022.cer',
+    'SafeScryptClass3Individual2022.cer',
+    'SafeScryptAuthSignatory2022.cer',
+    'SafeScryptClass3RA2022.cer',
+    'SafeScryptDGFT2022.cer',
+    'SafeScryptIncomeTax2022.cer',
+  ]),
   'https://www.safescrypt.com/drupal/download/SafeScryptCA2014.cer',
   'https://www.safescrypt.com/drupal/download/SafeScryptCA2014_subCAs.zip',
   ...below(SIGNX, [
@@ -175,6 +189,7 @@ async function download(url: string) {
 
 for (const { file } of CCA_CERTIFICATES)
   add(readFileSync(resolve(PACKAGE, 'certs/cca', file)), `certs/cca/${file}`);
+for (const { der, source } of CCA_STORE) add(Buffer.from(der, 'base64'), source);
 for (const page of PAGES) {
   const html = (await get(page))?.toString('utf8') ?? '';
   const links = [...html.matchAll(/href="([^"]+\.cer)"/gi)].map((m) => new URL(m[1]!, page).href);
@@ -184,10 +199,15 @@ for (const page of PAGES) {
 for (const file of FILES) await download(file);
 const more = process.argv[2];
 if (more) addFolder(resolve(process.env.INIT_CWD ?? '.', more), (file) => `by hand: ${file}`);
+const byHand = join(SAMPLES, 'cca');
+if (existsSync(byHand)) addFolder(byHand, (file) => `by hand: ${file}`);
 
 /** What the sample files hold. Only authorities are kept, never the certificate of a signer. */
 if (existsSync(SAMPLES))
-  for (const [i, name] of readdirSync(SAMPLES).sort().entries()) {
+  for (const [i, name] of readdirSync(SAMPLES)
+    .sort()
+    .filter((file) => statSync(join(SAMPLES, file)).isFile())
+    .entries()) {
     const read = await readPdfSignature(readFileSync(join(SAMPLES, name)));
     if (!read.signer) continue;
     for (const c of read.embedded)

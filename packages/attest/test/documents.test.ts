@@ -16,9 +16,10 @@ import {
   signPdf,
   type Identity,
 } from '../scripts/marksheet-pdf';
-import { isAadhaar } from '../src/documents/aadhaar';
+import { isAadhaar } from '../src/documents/facts';
 import { readDegree } from '../src/documents/degree';
 import { typeOf } from '../src/documents/generic';
+import { readLicence } from '../src/documents/licence';
 import { linesOf } from '../src/documents/lines';
 import { readMarksheet } from '../src/documents/marksheet';
 import { loadPdfRoots, PDF_SIGNERS, verifyDocumentPdf, type PdfRoot } from '../src/index';
@@ -346,7 +347,7 @@ describe('TA-26 any other document', () => {
     ['marksheet', CBSE_12, VCT.MARKSHEET],
     ['degree', MU_DEGREE, VCT.DEGREE_CERTIFICATE],
     ['grade card', MU_GRADES, VCT.DEGREE_CERTIFICATE],
-    ['licence', LICENCE, VCT.DIGILOCKER_DOCUMENT],
+    ['licence', LICENCE, VCT.DRIVING_LICENCE],
   ])('a signed %s, and the same file changed', async (_name, text, vct) => {
     const pdf = await signed(text);
     expect(await verifyDocumentPdf(pdf, roots, AT)).toMatchObject({ reason: 'OK', vct });
@@ -358,13 +359,18 @@ describe('TA-26 any other document', () => {
     });
     expect(await verifyDocumentPdf(append(pdf, '\n%'), roots, AT)).not.toHaveProperty('claims');
   });
-  it('TA-25 a driving licence gives only its kind: no name, number, date or age', async () => {
-    expect(await verifyDocumentPdf(await signed(LICENCE), roots, AT)).toMatchObject({
+  it('TA-25 a driving licence that cannot be read in full gives only its kind', async () => {
+    const unclear = LICENCE.replace('Status : ACTIVE', 'Status : UNDER REVIEW');
+    const result = await verifyDocumentPdf(await signed(unclear), roots, AT);
+    expect(result).toMatchObject({
+      vct: VCT.DIGILOCKER_DOCUMENT,
       claims: { documentVerified: true, documentType: 'Driving licence' },
     });
-    expect(JSON.stringify(await verifyDocumentPdf(await signed(LICENCE), roots, AT))).not.toMatch(
-      /Twelve|ZZ00|2005|2041|age|O\+/,
-    );
+    expect(JSON.stringify(result)).not.toMatch(/Twelve|ZZ00|2005|2041|age|O\+/);
+  });
+  it('TA-25 the number, address, blood group and birth date of a licence are not kept', async () => {
+    const result = await verifyDocumentPdf(await signed(LICENCE), roots, AT);
+    expect(JSON.stringify(result)).not.toMatch(/ZZ00|2005|Street|Parent|O\+/);
   });
   it('TA-24 a signed Aadhaar PDF is sent to its own tab', async () => {
     expect(await verifyDocumentPdf(await signed(AADHAAR), roots, AT)).toEqual({
@@ -393,7 +399,7 @@ describe('TA-26 any other document', () => {
       'degree',
       { degreeAwarded: true, degreeName: 'Bachelor of Engineering in Computer Engineering' },
     ],
-    ['licence', { documentVerified: true, documentType: 'Driving licence' }],
+    ['licence', { licenceValid: true, licenceStatus: 'ACTIVE', name: 'Demo Holder One' }],
     ['income', { documentType: 'Income certificate', issuingAuthority: 'ProofPass Test Locker' }],
   ])('the test file %s is test evidence', async (name, claims) => {
     const at = (path: string) => readFileSync(resolve(import.meta.dirname, path));

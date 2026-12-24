@@ -37,7 +37,7 @@ function percentageOf(printed: string | undefined): string | null | undefined {
 
 export const digilockerHsc: Profile = {
   id: 'digilocker-hsc',
-  signerIds: ['digilocker'],
+  signerIds: ['digilocker', 'digilocker-negd'],
   matches(text) {
     const page = tidy(text);
     return [BOARD, EXAM, TITLE].every((pattern) => only(page, pattern));

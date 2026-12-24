@@ -1,4 +1,4 @@
-/** Kinds of papers. An income certificate or a licence gives only its kind, nothing that it says. */
+/** Kinds of papers. An income certificate gives only its kind, nothing that it says. */
 import { VCT } from '@proofpass/core';
 import type { ReadDocument } from './document';
 import { boardOf, examOf } from './marksheet';
