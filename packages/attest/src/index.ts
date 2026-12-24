@@ -8,6 +8,7 @@ export * from './trust/signers';
 export * from './aadhaar/index';
 export type { AadhaarClaims } from './aadhaar/claims';
 export * from './documents/index';
+export { isPdf } from './marksheet/pdf-file';
 export { signerFacts, type SignerFacts } from './documents/signer-facts';
 export type { DocumentVct, ReadDocument } from './documents/document';
 export * from './signed-qr';

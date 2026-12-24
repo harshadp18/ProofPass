@@ -10,7 +10,16 @@ import { QrCamera } from "@/components/QrCamera";
 import { ScannedForm } from "@/components/ScannedForm";
 import { VerdictCard } from "@/components/VerdictCard";
 import { WalletShell } from "@/components/WalletShell";
-import { Banner, Button, Card, Field, LinkButton, Pill, SegmentedControl } from "@/components/ui";
+import {
+  Banner,
+  Button,
+  Card,
+  ConfirmDialog,
+  Field,
+  LinkButton,
+  Pill,
+  SegmentedControl,
+} from "@/components/ui";
 import { messageOf } from "@/lib/api-client";
 import { cn } from "@/lib/cn";
 import { formatDisclosedValue } from "@/lib/share-summary";
@@ -22,6 +31,7 @@ import {
   DocumentError,
   hasDemoFixtures,
   MARKSHEET_FIXTURES,
+  nameOn,
   OTHER_FIXTURES,
   PasswordNeeded,
   readAadhaarFile,
@@ -32,7 +42,8 @@ import {
   type DocumentKind,
 } from "@/lib/wallet/documents";
 import { InvalidCredentialError, resolveIssuer } from "@/lib/wallet/offers";
-import { useWalletStore } from "@/lib/wallet/store";
+import { differsFromWallet } from "@/lib/wallet/names";
+import { useCredentials, useWalletStore } from "@/lib/wallet/store";
 import { claimLabel, hostOf } from "@/lib/wallet/view";
 import type { ScannedField, ScannedPaper } from "@proofpass/attest/browser";
 import { VCT, VCT_DISPLAY_NAMES } from "@proofpass/core/vct";
@@ -44,14 +55,12 @@ const KINDS = {
   AADHAAR: {
     title: "Aadhaar",
     input: "Aadhaar document",
-    accept: "image/*,application/pdf",
     fixtures: AADHAAR_FIXTURES,
     fixtureNote: "Invented people, signed with a ProofPass test key. None of these is an Aadhaar.",
   },
   MARKSHEET: {
     title: "Marksheet",
     input: "Signed PDF or picture",
-    accept: "application/pdf,image/jpeg,image/png,image/webp",
     fixtures: MARKSHEET_FIXTURES,
     fixtureNote:
       "Invented marksheets, signed with a ProofPass test certificate. None of these is from a real board.",
@@ -59,7 +68,6 @@ const KINDS = {
   OTHER: {
     title: "Degree or other DigiLocker document",
     input: "Signed PDF or picture",
-    accept: "application/pdf,image/jpeg,image/png,image/webp",
     fixtures: OTHER_FIXTURES,
     fixtureNote:
       "Invented documents, signed by a ProofPass test locker. None of these is from DigiLocker.",
@@ -95,6 +103,21 @@ function otherTab(chosen: Chosen, tab: DocumentKind): string | null {
     : null;
 }
 
+/** The holder decides whose document it is, before anything is sent (DV-78). */
+interface Question {
+  name: string | null;
+  differs: boolean;
+}
+function OtherName() {
+  return (
+    <Banner tone="warn" title="The name does not match">
+      This is not the name on the checked documents in your wallet. Continue only if the document is
+      yours, for example with a shorter form of your name. Its card will say &quot;Name not
+      matched&quot;.
+    </Banner>
+  );
+}
+
 const eyebrow = "font-mono text-[10.5px] font-semibold uppercase tracking-[0.08em] text-muted";
 
 export default function WalletDocumentPage() {
@@ -104,6 +127,7 @@ export default function WalletDocumentPage() {
   const addCredential = useWalletStore((s) => s.addCredential);
   const addScan = useWalletStore((s) => s.addScan);
   const showToast = useWalletStore((s) => s.showToast);
+  const credentials = useCredentials();
 
   const [bridge, setBridge] = useState<IssuerResolveResponse | null>(null);
   const [bridgeError, setBridgeError] = useState<string | null>(null);
@@ -119,8 +143,10 @@ export default function WalletDocumentPage() {
   /** Read from a picture. Of this nothing is sent, so there is nothing to agree to. */
   const [scanned, setScanned] = useState<ScannedPaper | null>(null);
   const [agreed, setAgreed] = useState(false);
+  const [question, setQuestion] = useState<Question | null>(null);
   const [checking, setChecking] = useState(false);
   const [checked, setChecked] = useState<CheckedDocument | null>(null);
+  const [otherName, setOtherName] = useState(false);
   const [adding, setAdding] = useState(false);
   const [error, setError] = useState<Problem | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -162,7 +188,9 @@ export default function WalletDocumentPage() {
     forgetLocked();
     setChosen(null);
     setScanned(null);
+    setQuestion(null);
     setChecked(null);
+    setOtherName(false);
     setAgreed(false);
     setError(null);
   }
@@ -232,12 +260,38 @@ export default function WalletDocumentPage() {
       return res.blob();
     });
 
-  async function handleCheck() {
-    if (!chosen || !bridge || !agreed || checking) return;
+  async function handleAsk() {
+    if (!chosen || !agreed || checking) return;
     setError(null);
+    const name = await nameOn(chosen).catch(() => null);
+    setQuestion({ name, differs: differsFromWallet(name, credentials) });
+  }
+
+  function handleNotMine() {
+    startOver();
+    setError({
+      title: "Nothing was issued",
+      text: "The document was not sent. Add only documents that are yours.",
+    });
+  }
+
+  async function handleCheck() {
+    if (!chosen || !bridge || !question || checking) return;
+    const { name } = question;
+    setQuestion(null);
     setChecking(true);
     try {
-      setChecked(await checkDocument(chosen, bridge));
+      const { nameInClaims } = await import("@proofpass/attest/browser");
+      const found = await checkDocument(chosen, bridge);
+      setOtherName(
+        found.minted &&
+          differsFromWallet(
+            nameInClaims(found.credential.claims) ?? name,
+            credentials,
+            found.credential.evidence === "TEST",
+          ),
+      );
+      setChecked(found);
       setChosen(null);
     } catch (e) {
       setError(problemOf(e));
@@ -250,7 +304,9 @@ export default function WalletDocumentPage() {
     setError(null);
     setAdding(true);
     try {
-      await addCredential(checked.credential);
+      await addCredential(
+        otherName ? { ...checked.credential, nameMatch: "NOT_MATCHED" } : checked.credential,
+      );
       showToast("Credential added");
       router.replace("/wallet");
     } catch (e) {
@@ -455,11 +511,11 @@ export default function WalletDocumentPage() {
                     : "Drag and drop, paste or choose the signed PDF from DigiLocker, exactly as you downloaded it. A photo or a scan can't be verified: a printed page has no digital signature." +
                       (canScanImages ? " We can only read it into an unverified card for you." : "")}
                 </p>
+                {/* No "accept": a phone greys out a forwarded PDF that has no type or a wrong one. */}
                 <input
                   ref={fileInputRef}
                   type="file"
                   aria-label={words.input}
-                  accept={words.accept}
                   onChange={(e) => {
                     readFile(e.target.files?.[0]);
                     // The same file can be chosen again.
@@ -539,7 +595,7 @@ export default function WalletDocumentPage() {
                 variant="primary"
                 loading={checking}
                 disabled={!agreed}
-                onClick={() => void handleCheck()}
+                onClick={() => void handleAsk()}
               >
                 Check document
               </Button>
@@ -549,6 +605,32 @@ export default function WalletDocumentPage() {
             </div>
           </div>
         )}
+        <ConfirmDialog
+          open={question !== null}
+          eyebrow="Before it is checked"
+          title="Is this your document?"
+          description={
+            <>
+              {question?.name ? (
+                <>
+                  Name on the document:{" "}
+                  <strong className="font-semibold text-ink">{question.name}</strong>
+                </>
+              ) : (
+                "We could not read a name on it here. Look at the document yourself."
+              )}
+              <span className="mt-2 block">
+                A signature proves that a document is genuine, not whose it is. Add only your own.
+              </span>
+            </>
+          }
+          extraFields={question?.differs && <OtherName />}
+          variant="primary"
+          confirmLabel="Yes, it is mine"
+          cancelLabel="No"
+          onConfirm={() => void handleCheck()}
+          onCancel={handleNotMine}
+        />
 
         {checked && (
           <div className="mt-5 flex flex-col gap-4">
@@ -577,8 +659,9 @@ export default function WalletDocumentPage() {
                     ))}
                   </dl>
                 </div>
+                {otherName && <OtherName />}
                 <div className="rounded-[10px] border border-line/10 bg-bg px-4 py-3">
-                  <DocumentAssurance />
+                  <DocumentAssurance nameMatch={otherName ? "NOT_MATCHED" : undefined} />
                 </div>
                 <div className="flex flex-wrap gap-2">
                   <Button variant="primary" loading={adding} onClick={() => void handleAdd()}>

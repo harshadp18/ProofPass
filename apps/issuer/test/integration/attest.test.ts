@@ -197,6 +197,7 @@ const prove = async (over: { nonce?: string; audience?: string } = {}) =>
 interface Upload {
   pdf?: Uint8Array<ArrayBuffer>;
   type?: string;
+  name?: string;
   proof?: string | null;
   consent?: string | null;
   extra?: [string, string];
@@ -208,7 +209,7 @@ async function upload(over: Upload = {}) {
   if (over.consent !== null) form.append("consent", over.consent ?? "true");
   if (over.extra) form.append(...over.extra);
   const file = new Blob([over.pdf ?? genuinePdf], { type: over.type ?? "application/pdf" });
-  form.append("file", file, "Zyxmarker file.pdf");
+  form.append("file", file, over.name ?? "Zyxmarker file.pdf");
   return call(marksheetRoute, "/api/v1/attest/marksheet-pdf", { body: form, origin: PLATFORM });
 }
 const attest = async (qr: string) => wallet({ qr, proof: await prove(), consent: true });
@@ -550,6 +551,27 @@ describe("TI-26 marksheet upload", () => {
     expect(await errorCode(broken)).toBe("VALIDATION_FAILED");
     // Exactly the limit is read and checked.
     expect((await upload({ pdf: large(5_000_000) })).status).toBe(200);
+  });
+  it("TI-35 the same bytes give the same result under any name and type", async () => {
+    const result = async (over: Upload) => {
+      const r = AttestResponse.parse(await (await upload(over)).json());
+      if (!r.minted) throw new Error(r.reason);
+      const received = verifier.pdfSpy.mock.lastCall![0] as Uint8Array;
+      expect(received.length).toBe(genuinePdf.length);
+      return { vct: r.vct, evidence: r.evidence, signerLabel: r.signerLabel, reason: r.reason };
+    };
+    const original = await result({});
+    for (const [name, type] of [
+      ["DOC-20261224-WA0003.pdf", "application/pdf"],
+      ["12th (1).pdf", "application/octet-stream"],
+      ["12th.pdf.pdf", ""],
+      ["DOC-20261224-WA0003", "application/octet-stream"],
+      ["12th", ""],
+      ["12th.bin", "binary/octet-stream"],
+    ] as const) {
+      await clearRateLimits();
+      expect(await result({ name, type })).toEqual(original);
+    }
   });
   it("overwrites the file in memory when it has answered", async () => {
     await upload();

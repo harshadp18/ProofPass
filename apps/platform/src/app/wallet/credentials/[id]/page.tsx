@@ -141,7 +141,7 @@ export default function CredentialDetailPage() {
                 Assurance
               </dt>
               <dd className="mt-0.5">
-                <DocumentAssurance evidence={credential.evidence} />
+                <DocumentAssurance evidence={credential.evidence} nameMatch={credential.nameMatch} />
               </dd>
             </div>
           )}

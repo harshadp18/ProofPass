@@ -1,11 +1,10 @@
+import { isPdf } from "@proofpass/attest";
 import { AttestMarksheetFields } from "@proofpass/core/api/bridge";
 import { env } from "@/env";
 import { attestMarksheetPdf } from "@/server/attest";
 import { ApiError, MAX_JSON_BYTES, parse, preflight, readBody, route } from "@/server/http";
 import { assertBridge } from "@/server/kinds";
 import { rateLimit, rateLimitIp } from "@/server/rate-limit";
-
-const PDF_START = "%PDF-";
 
 /** The file and the text parts. Everything stays in memory (SPEC §9.27). */
 async function readUpload(req: Request) {
@@ -33,8 +32,8 @@ async function readUpload(req: Request) {
       ...Object.fromEntries(parts.filter(([k]) => k !== "file")),
     });
     const pdf = new Uint8Array(await file.arrayBuffer());
-    const start = Buffer.from(pdf.subarray(0, PDF_START.length)).toString("latin1");
-    if (file.type !== "application/pdf" || start !== PDF_START)
+    // By its content: a forwarded file often has no name, or no type but "octet-stream" (DV-78).
+    if (file.type.startsWith("image/") || !isPdf(pdf))
       throw new ApiError("UNSUPPORTED_MEDIA_TYPE");
     return { pdf, proof: fields.proof };
   } finally {

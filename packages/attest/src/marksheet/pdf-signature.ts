@@ -4,6 +4,7 @@ import { fromBER, OctetString } from 'asn1js';
 import { Certificate, ContentInfo, SignedData } from 'pkijs';
 import type { AttestReason } from '../verdict';
 import { parseCertificate } from './chain';
+import { hasPackedSignature } from './pdf-file';
 import { dictionaryAround, pdfDate, type PdfDictionary } from './pdf-objects';
 
 type Refusal = Exclude<AttestReason, 'OK'>;
@@ -124,7 +125,7 @@ export async function readPdfSignature(pdf: Uint8Array): Promise<PdfSignatureFac
   if (/\/Encrypt\s*(\d+\s+\d+\s+R|<<)/.test(text)) return no('PDF_ENCRYPTED');
 
   const range = ranges.at(-1);
-  if (!range) return no('NO_SIGNATURE');
+  if (!range) return no(hasPackedSignature(pdf, text) ? 'BAD_CONTENTS_GAP' : 'NO_SIGNATURE');
   const dictionary = dictionaryAround(text, range.index);
   const named = dictionary?.entries.get('SubFilter');
   const format = named?.type === 'name' ? named.text : undefined;

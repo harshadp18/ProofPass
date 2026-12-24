@@ -1,4 +1,7 @@
-/** TE-24 to TE-26, TE-28, TE-31, TE-42, TE-44 and TE-45: a checked document becomes a credential, a changed one does not. */
+/**
+ * TE-24 to TE-26, TE-28, TE-31, TE-42, TE-44, TE-45 and TE-50 to TE-52: a checked document becomes a
+ * credential, a changed one does not.
+ */
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
@@ -10,6 +13,9 @@ import { createWallet, openInWallet, openPage, signInVerifier, unlock } from "./
 test.describe.configure({ mode: "serial" });
 
 const LABEL = "Document cryptographically authentic; holder biometric/OTP binding on roadmap";
+const CHANGED =
+  "This copy was changed or saved again after signing. Download it again from DigiLocker.";
+const UNSIGNED = "This copy has no signature. It may be a print, scan or compressed copy.";
 const picture = (name: string) => `public/demo/${name}.png`;
 
 let holder: Page;
@@ -37,6 +43,39 @@ test.afterAll(async () => {
   for (const page of [holder, verifier]) await page.context().close();
 });
 
+/** Records the forms that the page sends: the request events have no file parts. */
+const recordForms = () =>
+  holder.evaluate(() => {
+    const forms: [string, string][][] = [];
+    Object.assign(window, { forms });
+    const real = window.fetch;
+    window.fetch = async (url, init) => {
+      if (init?.body instanceof FormData) {
+        const parts: [string, string][] = [];
+        for (const [key, value] of init.body) {
+          if (typeof value === "string") parts.push([key, value]);
+          else {
+            const bytes = new Uint8Array(await value.arrayBuffer());
+            const text = Array.from(bytes, (b) => String.fromCharCode(b)).join("");
+            parts.push([key, `${value.name} ${btoa(text)}`]);
+          }
+        }
+        forms.push(parts);
+      }
+      return real(url, init);
+    };
+  });
+const recordedForms = () =>
+  holder.evaluate(() => (window as unknown as { forms: [string, string][][] }).forms);
+
+/** The holder says that it is their document. Nothing is sent before that. */
+async function startCheck(): Promise<void> {
+  await holder.getByRole("button", { name: "Check document" }).click();
+  const question = holder.getByRole("dialog", { includeHidden: false });
+  await expect(question.getByRole("heading", { name: "Is this your document?" })).toBeVisible();
+  await question.getByRole("button", { name: "Yes, it is mine" }).click();
+}
+
 async function check(file: string, input = "Aadhaar document"): Promise<void> {
   await holder.getByLabel(input).setInputFiles(file);
   const consent = holder.getByRole("checkbox");
@@ -44,7 +83,7 @@ async function check(file: string, input = "Aadhaar document"): Promise<void> {
   const button = holder.getByRole("button", { name: "Check document" });
   await expect(button).toBeDisabled();
   await consent.check();
-  await button.click();
+  await startCheck();
 }
 
 /** The verifier asks, and the holder opens the request. */
@@ -135,11 +174,11 @@ test("TE-26 a signed marksheet shares only that class 12 is passed", async () =>
   await unlock(holder);
   await holder.getByRole("tab", { name: "Marksheet" }).click();
   const refusals = [
-    ["tampered", "This document was changed. Nothing was issued.", "changed after it was signed", "DIGEST_MISMATCH"],
-    ["unsigned", "We couldn't verify a trusted signature.", "This PDF has no digital signature.", "NO_SIGNATURE"],
+    ["tampered", "This document was changed. Nothing was issued.", CHANGED, "DIGEST_MISMATCH"],
+    ["unsigned", "We couldn't verify a trusted signature.", UNSIGNED, "NO_SIGNATURE"],
     ["personal-cert", "We couldn't verify a trusted signature.", "signed with a private person's certificate", "SIGNER_NOT_ALLOWLISTED"],
     ["lookalike", "We couldn't verify a trusted signature.", "we don't recognise the authority behind it.", "CHAIN_NOT_TRUSTED"],
-    ["appended", "This document was changed. Nothing was issued.", "changed after it was signed", "BYTES_OUTSIDE_SIGNATURE"],
+    ["appended", "This document was changed. Nothing was issued.", CHANGED, "BYTES_OUTSIDE_SIGNATURE"],
   ] as const;
   for (const [name, verdict, reason, code] of refusals) {
     await check(pdf(name), "Signed PDF");
@@ -194,7 +233,7 @@ test("TE-31 a whole e-Aadhaar, a photo and a pasted picture are read on the devi
   await holder.getByLabel("Password of the PDF").fill("DEMO2001");
   await holder.getByRole("button", { name: "Open PDF" }).click();
   await holder.getByRole("checkbox").check();
-  await holder.getByRole("button", { name: "Check document" }).click();
+  await startCheck();
   await expect(verified).toBeVisible();
 
   // A picture from the clipboard.
@@ -207,7 +246,7 @@ test("TE-31 a whole e-Aadhaar, a photo and a pasted picture are read on the devi
     document.dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true }));
   }, image);
   await holder.getByRole("checkbox").check();
-  await holder.getByRole("button", { name: "Check document" }).click();
+  await startCheck();
   await expect(verified).toBeVisible();
 
   // Only the nonce and the digits of the code left the browser: no file and no password.
@@ -393,7 +432,7 @@ test("TE-45 the kind of a PDF decides, not the tab, and an Aadhaar PDF is never 
   const consent = (text: RegExp) => expect(holder.getByRole("checkbox", { name: text })).toBeVisible();
   const agree = async () => {
     await holder.getByRole("checkbox").check();
-    await holder.getByRole("button", { name: "Check document" }).click();
+    await startCheck();
     await expect(holder.getByRole("heading", { name: "Signature verified" })).toBeVisible();
   };
   const { PDFDocument } = createRequire(resolve("../../packages/attest/package.json"))(
@@ -512,5 +551,115 @@ test("TE-50 a paper that gives no credential of its own still shows its kind and
   for (const text of ["ProofPass Test Locker", "Driving licence", "RTO, DEMOPUR", LABEL, "Test document"])
     await expect(verifier.getByText(text).first()).toBeVisible();
   await expect(verifier.getByText("DEMO HOLDER ONE")).toHaveCount(0);
+  expect(consoleErrors).toEqual([]);
+});
+
+test("TE-51 a forwarded PDF is known by its bytes, and a copy that was saved again is called so", async () => {
+  const input = holder.getByLabel("Signed PDF or picture");
+  const ready = holder.getByRole("heading", { name: "File ready. Check it?" });
+  const original = readFileSync("public/demo/marksheet-good.pdf");
+  await holder.goto("/wallet/document");
+  await unlock(holder);
+  await holder.getByRole("tab", { name: "Marksheet" }).click();
+  // A phone greys out what does not fit the list, so there is none.
+  await expect(input).not.toHaveAttribute("accept");
+  sent.length = 0;
+  for (const [name, mimeType] of [
+    ["DOC-20261224-WA0003.pdf", "application/pdf"],
+    ["12th (1).pdf", "application/octet-stream"],
+    ["12th.pdf.pdf", ""],
+    ["DOC-20261224-WA0003", ""],
+  ] as const) {
+    await input.setInputFiles({ name, mimeType, buffer: original });
+    await expect(ready).toBeVisible();
+    await expect(holder.getByRole("checkbox", { name: /your name, board, exam, year/ })).toBeVisible();
+    await holder.getByRole("button", { name: "Cancel" }).click();
+  }
+  // Dropped on the page.
+  const data = await holder.evaluateHandle((bytes) => {
+    const transfer = new DataTransfer();
+    const file = Uint8Array.from(atob(bytes), (c) => c.charCodeAt(0));
+    transfer.items.add(new File([file], "12th", { type: "application/octet-stream" }));
+    return transfer;
+  }, original.toString("base64"));
+  await holder.getByText(/^Drag and drop, paste or choose/).dispatchEvent("drop", { dataTransfer: data });
+  await expect(ready).toBeVisible();
+  expect(sent).toEqual([]);
+
+  // "No" sends nothing.
+  await holder.getByRole("checkbox").check();
+  await holder.getByRole("button", { name: "Check document" }).click();
+  await expect(holder.getByRole("dialog")).toContainText("Name on the document: Demo Holder Two");
+  await holder.getByRole("button", { name: "No", exact: true }).click();
+  await expect(holder.getByText("The document was not sent.")).toBeVisible();
+  await expect(ready).toHaveCount(0);
+  expect(sent).toEqual([]);
+
+  // "Yes" sends the bytes of the file, every one as it was, and not its name.
+  await recordForms();
+  await input.setInputFiles({ name: "12th", mimeType: "", buffer: original });
+  await holder.getByRole("checkbox").check();
+  await startCheck();
+  await expect(holder.getByRole("heading", { name: "Signature verified" })).toBeVisible();
+  const forms = (await recordedForms()).map((parts) => Object.fromEntries(parts));
+  expect(forms).toEqual([
+    {
+      proof: expect.any(String),
+      consent: "true",
+      file: `document.pdf ${original.toString("base64")}`,
+    },
+  ]);
+
+  // Another program saved the file again: its signature is packed or no longer fits.
+  const { PDFDocument } = createRequire(resolve("../../packages/attest/package.json"))("pdf-lib") as {
+    PDFDocument: { load(b: Buffer): Promise<{ save(o: object): Promise<Uint8Array> }> };
+  };
+  for (const useObjectStreams of [true, false]) {
+    await holder.getByRole("button", { name: /^(Discard|Try another document)$/ }).click();
+    const again = await (await PDFDocument.load(original)).save({ useObjectStreams });
+    await input.setInputFiles({ name: "12th.pdf", mimeType: "application/pdf", buffer: Buffer.from(again) });
+    await holder.getByRole("checkbox").check();
+    await startCheck();
+    await expect(holder.getByRole("alert").filter({ hasText: "Document check" })).toContainText(CHANGED);
+  }
+  expect(consoleErrors).toEqual([]);
+});
+
+test("TE-52 a document with another name is marked on this device", async () => {
+  const warning = holder.getByText("The name does not match", { exact: true });
+  const add = async (tab: string, file: string, input: string) => {
+    await holder.goto("/wallet/document");
+    await unlock(holder);
+    await holder.getByRole("tab", { name: tab }).click();
+    await holder.getByLabel(input).setInputFiles(`public/demo/${file}`);
+    await holder.getByRole("checkbox").check();
+    await holder.getByRole("button", { name: "Check document" }).click();
+  };
+  const yes = async () => {
+    await holder.getByRole("button", { name: "Yes, it is mine" }).click();
+    await expect(holder.getByRole("heading", { name: "Signature verified" })).toBeVisible();
+  };
+  // The Aadhaar of TE-24 is of Demo Holder One. The degree prints the name in another case.
+  await add("Other document", "locker-degree.pdf", "Signed PDF or picture");
+  await expect(holder.getByRole("dialog")).toContainText(/Name on the document: Demo Holder One/i);
+  await expect(warning).toHaveCount(0);
+  await holder.getByRole("button", { name: "No", exact: true }).click();
+
+  await add("Marksheet", "marksheet-good.pdf", "Signed PDF or picture");
+  await expect(holder.getByRole("dialog")).toContainText("The name does not match");
+  if (process.env.SHOTS) await holder.screenshot({ path: `${process.env.SHOTS}/name.png` });
+  await recordForms();
+  await yes();
+  await expect(warning).toBeVisible();
+  // The comparison stays here: the bridge gets the proof, the consent and the file.
+  const [form] = await recordedForms();
+  expect(form!.map(([key]) => key)).toEqual(["proof", "consent", "file"]);
+  await holder.getByRole("button", { name: "Add to my wallet" }).click();
+  await expect(holder).toHaveURL(`${PLATFORM}/wallet`);
+  await expect(holder.getByText("Name not matched").first()).toBeVisible();
+  await holder.getByRole("heading", { name: "Marksheet", exact: true }).first().click();
+  await expect(holder).toHaveURL(/\/wallet\/credentials\//);
+  await expect(holder.getByText("Name not matched")).toBeVisible();
+  await expect(holder.getByText(LABEL)).toBeVisible();
   expect(consoleErrors).toEqual([]);
 });

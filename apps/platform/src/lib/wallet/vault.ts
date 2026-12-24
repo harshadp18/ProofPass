@@ -26,6 +26,8 @@ const VaultCredential = z.object({
   addedAt: Iso,
   source: z.enum(["DIGITAL_OFFER", "DIRECT_OFFER", "PAPER", "DOCUMENT_BRIDGE"]),
   evidence: EvidenceSchema.optional(),
+  /** The name on the document is not the one on the other checked documents here (DV-78). */
+  nameMatch: z.literal("NOT_MATCHED").optional(),
 });
 export type VaultCredential = z.infer<typeof VaultCredential>;
 /**

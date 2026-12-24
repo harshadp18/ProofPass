@@ -147,7 +147,11 @@ export default function WalletHomePage() {
                 credential={cred}
                 note={
                   cred.source === "DOCUMENT_BRIDGE" && (
-                    <DocumentAssurance evidence={cred.evidence} className="mt-2" />
+                    <DocumentAssurance
+                      evidence={cred.evidence}
+                      nameMatch={cred.nameMatch}
+                      className="mt-2"
+                    />
                   )
                 }
                 href={`/wallet/credentials/${encodeURIComponent(cred.id)}`}

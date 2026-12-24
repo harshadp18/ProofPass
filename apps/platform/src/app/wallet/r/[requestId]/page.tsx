@@ -517,7 +517,11 @@ export default function WalletConsentPage() {
                             {hostOf(cred.iss)} · added {formatShortDate(cred.addedAt)}
                           </p>
                           {cred.source === "DOCUMENT_BRIDGE" && (
-                            <DocumentAssurance evidence={cred.evidence} className="mt-1" />
+                            <DocumentAssurance
+                              evidence={cred.evidence}
+                              nameMatch={cred.nameMatch}
+                              className="mt-1"
+                            />
                           )}
                           {request.requiredClaims.includes("ageOver18") && (
                             <p className="mt-1 text-[12.5px] text-ink/80">

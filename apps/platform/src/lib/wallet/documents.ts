@@ -30,8 +30,11 @@ export type DocumentKind = "AADHAAR" | "MARKSHEET" | "OTHER";
 export type Chosen =
   | { send: "AADHAAR_QR"; qr: string }
   | { send: "SIGNED_QR"; payload: string }
-  /** `paper`: what its text looks like here. The bridge decides, after it has checked the signature. */
-  | { send: "PDF"; pdf: Blob; paper: Paper };
+  /**
+   * `paper` and `name`: what its text looks like here. The bridge decides, after it has checked the
+   * signature; the name is only shown to the holder.
+   */
+  | { send: "PDF"; pdf: Blob; paper: Paper; name: string | null };
 
 /** A picture without a signature: its text was read here, and nothing of it is ever sent (DV-75). */
 export interface Scanned {
@@ -91,7 +94,7 @@ export const VERDICT_VIEW: Record<Verdict, { tone: "ok" | "bad" | "warn"; text: 
 };
 
 const CHANGED =
-  "This file was changed after it was signed. WhatsApp, compression and PDF editors can do this. Download a fresh copy and upload it directly.";
+  "This copy was changed or saved again after signing. Download it again from DigiLocker.";
 const REASON_TEXT: Record<AttestReason, string> = {
   OK: "The digital signature is genuine and matches the content.",
   CLAIMS_INCOMPLETE:
@@ -106,7 +109,7 @@ const REASON_TEXT: Record<AttestReason, string> = {
   BAD_CONTENTS_GAP: CHANGED,
   BAD_CMS: "The signature in this file is damaged. Upload the original file.",
   NO_SIGNATURE:
-    "This PDF has no digital signature. Files from DigiLocker's Uploaded Documents and files saved with Print → Save as PDF have none. Download it again from Issued Documents.",
+    "This copy has no signature. It may be a print, scan or compressed copy.",
   UNSUPPORTED_SIGNATURE: "This signature format isn't supported yet.",
   CHAIN_NOT_TRUSTED: "The signature is intact, but we don't recognise the authority behind it.",
   SIGNER_NOT_ALLOWLISTED:
@@ -278,7 +281,7 @@ const NO_SECURE_QR =
 async function readAnyPdf(file: Blob, tab: DocumentKind, password?: string): Promise<Chosen> {
   checkSize(file);
   const { withPdf, PdfPasswordError, PdfReaderError } = await import("./pdf-pages");
-  const { namesUidai, paperOf } = await import("@proofpass/attest/browser");
+  const { nameOnPage, namesUidai, paperOf } = await import("@proofpass/attest/browser");
   const data = await file.arrayBuffer().catch(() => {
     throw new DocumentError("We couldn't read this file. Choose it again.");
   });
@@ -307,7 +310,7 @@ async function readAnyPdf(file: Blob, tab: DocumentKind, password?: string): Pro
     }
     if (password !== undefined)
       throw new DocumentError(REASON_TEXT.PDF_ENCRYPTED, { code: "PDF_ENCRYPTED" });
-    return { send: "PDF", pdf: file, paper };
+    return { send: "PDF", pdf: file, paper, name: text && nameOnPage(text, new Date()) };
   }).catch((e: unknown) => {
     if (e instanceof DocumentError) throw e;
     if (e instanceof PdfPasswordError) throw new PasswordNeeded(e.wrong);
@@ -318,7 +321,20 @@ async function readAnyPdf(file: Blob, tab: DocumentKind, password?: string): Pro
     return null;
   });
   if (chosen && chosen.send !== "PDF") return chosen;
-  return { send: "PDF", pdf: await readPdf(file), paper: chosen?.paper ?? UNKNOWN_PAPER };
+  // The bytes of the file as they are: its signature covers every one of them.
+  return {
+    send: "PDF",
+    pdf: await readPdf(file),
+    paper: chosen?.paper ?? UNKNOWN_PAPER,
+    name: chosen?.name ?? null,
+  };
+}
+
+/** The name on the document, for the question whose it is. `null`: it can't be read on this device. */
+export async function nameOn(chosen: Chosen): Promise<string | null> {
+  if (chosen.send === "PDF") return chosen.name;
+  const { nameInSecureQr, nameInSignedQr } = await import("@proofpass/attest/browser");
+  return chosen.send === "SIGNED_QR" ? nameInSignedQr(chosen.payload) : nameInSecureQr(chosen.qr);
 }
 
 /**
@@ -326,11 +342,13 @@ async function readAnyPdf(file: Blob, tab: DocumentKind, password?: string): Pro
  * password stay in this browser.
  */
 export async function readAadhaarFile(file: Blob, password?: string): Promise<Chosen> {
-  if ((await kindOf(file)) === "PDF") return readAnyPdf(file, "AADHAAR", password);
-  if (!file.type.startsWith("image/"))
+  const kind = await kindOf(file);
+  if (kind === "PDF") return readAnyPdf(file, "AADHAAR", password);
+  // A forwarded picture can have no type or a wrong one, and a browser may know more kinds than we do.
+  if (kind === null && !file.type.startsWith("image/"))
     throw new DocumentError("Use a picture or a PDF of the document.");
   const seen: Seen = { legacy: false, other: null };
-  const qr = await scan(file, ["SECURE"], seen);
+  const qr = await scan(kind ? new Blob([file], { type: kind }) : file, ["SECURE"], seen);
   if (qr !== null) return { send: "AADHAAR_QR", qr };
   if (seen.legacy) throw new DocumentError(LEGACY_XML_TEXT, { code: "AADHAAR_OLD_QR" });
   // Another kind of code: the check on this device explains why it is refused.
