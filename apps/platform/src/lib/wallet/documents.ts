@@ -15,6 +15,7 @@ import {
 import type { IssuerResolveResponse } from "@proofpass/core/api/platform";
 import { VCT, VCTS_BY_KIND } from "@proofpass/core/vct";
 import { apiFetch } from "@/lib/api-client";
+import { fileKind, HEAD_BYTES } from "./file-kind";
 import { checkCredential, InvalidCredentialError } from "./offers";
 import { qrKind, type QrKind } from "./qr-plan";
 import type { Seen } from "./qr-scan";
@@ -47,6 +48,8 @@ export const MARKSHEET_FIXTURES = [
   { file: "marksheet-tampered.pdf", label: "Changed file" },
   { file: "marksheet-unsigned.pdf", label: "No signature" },
   { file: "marksheet-personal-cert.pdf", label: "Personal certificate" },
+  { file: "marksheet-rsa-sha1.pdf", label: "Older signature format" },
+  { file: "marksheet-company.pdf", label: "Signed by another company" },
   { file: "locker-marksheet-10.pdf", label: "Class 10, other layout" },
   { file: "marksheet-qr-signed.png", label: "Picture, signed QR" },
   { file: "marksheet-qr-link.png", label: "Picture, QR with a link" },
@@ -72,37 +75,67 @@ export const VERDICT_VIEW: Record<Verdict, { tone: "ok" | "bad" | "warn"; text: 
   },
 };
 
+const CHANGED =
+  "This file was changed after it was signed. WhatsApp, compression and PDF editors can do this. Download a fresh copy and upload it directly.";
 const REASON_TEXT: Record<AttestReason, string> = {
   OK: "The digital signature is genuine and matches the content.",
   CLAIMS_INCOMPLETE:
     "The signature is genuine, but a field we need is missing or unclear. Nothing was issued.",
-  DIGEST_MISMATCH: "A trusted signature is there, but it does not match the content.",
+  DIGEST_MISMATCH: CHANGED,
   NOT_SECURE_QR: "This is not an Aadhaar Secure QR code.",
   QR_CORRUPT: "The data in the QR code is damaged. Try a sharper picture of the original.",
   UNKNOWN_SIGNER: "The code was signed by a key that ProofPass does not trust.",
   LAYOUT_NOT_SUPPORTED:
     "The signature is genuine, but we can't read this layout yet. Nothing was issued.",
-  BYTES_OUTSIDE_SIGNATURE:
-    "Something was added after signing. Upload the original file exactly as you downloaded it.",
-  BAD_CONTENTS_GAP: "The signature in this file is damaged. Upload the original file.",
+  BYTES_OUTSIDE_SIGNATURE: CHANGED,
+  BAD_CONTENTS_GAP: CHANGED,
   BAD_CMS: "The signature in this file is damaged. Upload the original file.",
   NO_SIGNATURE:
-    "This PDF has no digital signature. Printing or saving it again removes the signature: upload the original file exactly as you downloaded it.",
-  UNSUPPORTED_SIGNATURE: "This type of digital signature is not supported.",
-  CHAIN_NOT_TRUSTED: "The certificate does not come from an authority that ProofPass trusts.",
-  SIGNER_NOT_ALLOWLISTED: "The signature is valid, but the signer is not a board that ProofPass knows, and not DigiLocker.",
+    "This PDF has no digital signature. Files from DigiLocker's Uploaded Documents and files saved with Print → Save as PDF have none. Download it again from Issued Documents.",
+  UNSUPPORTED_SIGNATURE: "This signature format isn't supported yet.",
+  CHAIN_NOT_TRUSTED: "The signature is intact, but we don't recognise the authority behind it.",
+  SIGNER_NOT_ALLOWLISTED:
+    "This file was signed with a private person's certificate, not by an institution.",
   PDF_ENCRYPTED: "This PDF has a password. Remove the password first.",
   PDF_UNREADABLE: "This file is not a readable PDF.",
+  AADHAAR_PDF:
+    "The signature is genuine, but an Aadhaar document is not read here. Use the QR code of the document in the Aadhaar tab.",
 };
-export const reasonText = (reason: AttestReason): string => REASON_TEXT[reason];
+/** The same codes for the text of a QR code, where no file was changed or saved again. */
+const QR_REASON_TEXT: Partial<Record<AttestReason, string>> = {
+  DIGEST_MISMATCH: "A trusted signature is there, but it does not match the content.",
+  NO_SIGNATURE: "This QR code has no digital signature.",
+  UNSUPPORTED_SIGNATURE: "This type of digital signature is not supported.",
+};
+const MAX_DETAIL = 160;
+
+/** `detail` is text from an untrusted file. It is shown as plain text only. */
+export function reasonText(
+  { reason, detail }: { reason: AttestReason; detail?: string },
+  sent: Chosen["send"] = "PDF",
+): string {
+  const text = (sent !== "PDF" && QR_REASON_TEXT[reason]) || REASON_TEXT[reason];
+  const named = detail && (reason === "CHAIN_NOT_TRUSTED" || reason === "UNSUPPORTED_SIGNATURE");
+  return named ? `${text.slice(0, -1)}: ${detail.slice(0, MAX_DETAIL)}.` : text;
+}
+
+/** What "Signature verified" does not mean for a signed document (DV-69). */
+export function signedDocumentText(claims: Record<string, unknown>): string {
+  return claims.issuerRecognised === true
+    ? "The signature is genuine, but we could not read every detail."
+    : `Signed by ${String(claims.signedBy).slice(0, MAX_DETAIL)}. ProofPass does not recognise this organisation as an issuer.`;
+}
 
 /** A message for the holder. */
 export class DocumentError extends Error {
-  constructor(
-    message: string,
-    readonly title?: string,
-  ) {
+  readonly title?: string;
+  /** Shown in small text, so that a tester can report it. */
+  readonly code?: string;
+  /** The document belongs in the Aadhaar tab, which has its own consent text. */
+  readonly aadhaar?: boolean;
+  constructor(message: string, more: { title?: string; code?: string; aadhaar?: boolean } = {}) {
     super(message);
+    Object.assign(this, more);
   }
 }
 
@@ -122,6 +155,15 @@ const READER_TEXT =
 export class PasswordNeeded extends Error {
   constructor(readonly wrong: boolean) {
     super("password");
+  }
+}
+
+/** The kind that the bytes have, whatever the name says. */
+async function kindOf(file: Blob) {
+  try {
+    return fileKind(new Uint8Array(await file.slice(0, HEAD_BYTES).arrayBuffer()));
+  } catch {
+    throw new DocumentError("We couldn't read this file. Choose it again.");
   }
 }
 
@@ -158,58 +200,57 @@ async function scan(
   }
 }
 
-/** A signed PDF names the bytes that its signature covers. The bridge checks the signature. */
-const looksSigned = async (file: Blob) =>
-  new TextDecoder("latin1").decode(await file.arrayBuffer()).includes("/ByteRange");
-
 /**
  * An Aadhaar document: a photo, a screenshot or a PDF. The QR code is enough, so the file and its
- * password stay in this browser. Only the signed PDF of DigiLocker, which has no Secure QR code, is
- * itself the proof.
+ * password stay in this browser.
  */
 export async function readAadhaarFile(file: Blob, password?: string): Promise<Chosen> {
-  const isPdf = file.type === "application/pdf";
-  if (!isPdf && !file.type.startsWith("image/"))
+  if (file.type !== "application/pdf" && !file.type.startsWith("image/"))
     throw new DocumentError("Use a picture or a PDF of the document.");
   const seen: Seen = { legacy: false, other: null };
   const qr = await scan(file, ["SECURE"], seen, password);
   if (qr !== null) return { send: "AADHAAR_QR", qr };
-  if (isPdf && password === undefined && (await looksSigned(file)))
-    return { send: "PDF", pdf: await readPdf(file) };
   if (seen.legacy) throw new DocumentError(LEGACY_XML_TEXT);
   // Another kind of code: the check on this device explains why it is refused.
   if (seen.other !== null) return { send: "AADHAAR_QR", qr: seen.other };
   throw new DocumentError(
-    "We couldn't find a QR code. Use the PDF from UIDAI or DigiLocker, or a sharper picture of the whole document.",
+    "We couldn't find a QR code. Use the PDF from UIDAI, or a sharper picture of the whole document.",
   );
 }
 
 export const PICTURE_TITLE = "Picture scanned, not verified";
-const ORIGINAL_TEXT =
-  "Nothing was sent or issued. To verify this document, upload the original signed PDF from DigiLocker exactly as you downloaded it.";
+export const UNSIGNED_IMAGE_TEXT =
+  "Photos and scans can't be verified, because a printed page no longer carries the digital signature. In DigiLocker, open Issued Documents, download the original PDF, and upload that file without opening, editing or printing it first.";
+export const AADHAAR_PICTURE_TEXT = "This looks like an Aadhaar QR code";
 
-/** A marksheet or another document: the signed PDF, or a picture whose QR code has a signature. */
+/**
+ * A marksheet or another document: the signed PDF, or a picture whose QR code has a signature. Any
+ * other picture ends here, in this browser: it is not sent, and a link in its code is not opened.
+ */
 export async function readSignedDocument(file: Blob): Promise<Chosen> {
-  if (file.type === "application/pdf") return { send: "PDF", pdf: await readPdf(file) };
-  if (file.type !== "image/jpeg" && file.type !== "image/png")
-    throw new DocumentError("Use the signed PDF, or a JPEG or PNG picture.");
+  const kind = await kindOf(file);
+  if (kind === "PDF") return { send: "PDF", pdf: await readPdf(file) };
+  if (kind === null)
+    throw new DocumentError("Use the signed PDF, exactly as you downloaded it.", {
+      code: "NOT_A_PDF",
+    });
   const seen: Seen = { legacy: false, other: null };
-  const text = await scan(file, ["SIGNED", "SECURE"], seen);
-  if (text !== null)
-    return qrKind(text) === "SECURE"
-      ? { send: "AADHAAR_QR", qr: text }
-      : { send: "SIGNED_QR", payload: text };
-  throw new DocumentError(
-    seen.other !== null || seen.legacy
-      ? `The QR code in this picture has no digital signature: it holds only a link or plain text, which anybody could print. ${ORIGINAL_TEXT}`
-      : `We found no QR code with a digital signature in this picture, and a picture alone cannot prove that a document is genuine. ${ORIGINAL_TEXT}`,
-    PICTURE_TITLE,
-  );
+  // The type of the bytes, because the browser goes by it: the name can say `.pdf`.
+  const text = await scan(new Blob([file], { type: kind }), ["SIGNED", "SECURE"], seen);
+  if (seen.legacy || (text !== null && qrKind(text) === "SECURE"))
+    throw new DocumentError("Aadhaar has its own tab, which says what is read from the code.", {
+      title: AADHAAR_PICTURE_TEXT,
+      code: "AADHAAR_QR",
+      aadhaar: true,
+    });
+  if (text !== null) return { send: "SIGNED_QR", payload: text };
+  throw new DocumentError(UNSIGNED_IMAGE_TEXT, { title: PICTURE_TITLE, code: "UNSIGNED_IMAGE" });
 }
 
-export type CheckedDocument =
+type Checked =
   | { minted: true; result: Extract<AttestResponse, { minted: true }>; credential: VaultCredential }
   | { minted: false; result: Extract<AttestResponse, { minted: false }> };
+export type CheckedDocument = Checked & { sent: Chosen["send"] };
 
 /** The bytes are read here, so that a file that changed on disk is noticed before it is sent. */
 async function readPdf(file: Blob): Promise<Blob> {
@@ -230,7 +271,7 @@ async function attest(
   expected: readonly BridgeVct[],
   path: string,
   bodyOf: (proof: string) => unknown,
-): Promise<CheckedDocument> {
+): Promise<Checked> {
   const url = `${bridge.origin}/api/v1/attest`;
   const { privateJwk, publicJwk } = await generateP256();
   const { cNonce } = await apiFetch(`${url}/nonce`, {
@@ -279,7 +320,7 @@ async function attest(
   };
 }
 
-async function checkAadhaarQr(qr: string, bridge: IssuerResolveResponse): Promise<CheckedDocument> {
+async function checkAadhaarQr(qr: string, bridge: IssuerResolveResponse): Promise<Checked> {
   // Any other QR code stays on this device.
   if (!AttestAadhaarRequest.shape.qr.safeParse(qr).success)
     return {
@@ -301,10 +342,12 @@ async function checkAadhaarQr(qr: string, bridge: IssuerResolveResponse): Promis
 }
 
 /** Call only after the holder agreed. The bridge finds out which document a PDF is. */
-export function checkDocument(
+export const checkDocument = async (
   chosen: Chosen,
   bridge: IssuerResolveResponse,
-): Promise<CheckedDocument> {
+): Promise<CheckedDocument> => ({ ...(await check(chosen, bridge)), sent: chosen.send });
+
+function check(chosen: Chosen, bridge: IssuerResolveResponse): Promise<Checked> {
   if (chosen.send === "AADHAAR_QR") return checkAadhaarQr(chosen.qr, bridge);
   if (chosen.send === "SIGNED_QR")
     return attest(

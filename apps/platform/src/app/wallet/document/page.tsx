@@ -48,15 +48,15 @@ const KINDS = {
   MARKSHEET: {
     title: "Marksheet",
     input: "Signed PDF or picture",
-    accept: "application/pdf,image/jpeg,image/png",
+    accept: "application/pdf,image/jpeg,image/png,image/webp",
     fixtures: MARKSHEET_FIXTURES,
     fixtureNote:
       "Invented marksheets, signed with a ProofPass test certificate. None of these is from a real board.",
   },
   OTHER: {
-    title: "Degree, driving licence or other DigiLocker document",
+    title: "Degree or other DigiLocker document",
     input: "Signed PDF or picture",
-    accept: "application/pdf,image/jpeg,image/png",
+    accept: "application/pdf,image/jpeg,image/png,image/webp",
     fixtures: OTHER_FIXTURES,
     fixtureNote:
       "Invented documents, signed by a ProofPass test locker. None of these is from DigiLocker.",
@@ -66,10 +66,12 @@ const KINDS = {
 interface Problem {
   text: string;
   title?: string;
+  code?: string;
+  aadhaar?: boolean;
 }
 const problemOf = (e: unknown): Problem =>
   e instanceof DocumentError
-    ? { text: e.message, title: e.title }
+    ? { text: e.message, title: e.title, code: e.code, aadhaar: e.aadhaar }
     : { text: e instanceof InvalidCredentialError ? e.message : messageOf(e) };
 
 const eyebrow = "font-mono text-[10.5px] font-semibold uppercase tracking-[0.08em] text-muted";
@@ -138,6 +140,12 @@ export default function WalletDocumentPage() {
     setChecked(null);
     setAgreed(false);
     setError(null);
+  }
+
+  function openAadhaar() {
+    startOver();
+    setKind("AADHAAR");
+    setMode(isPhone ? "camera" : "upload");
   }
 
   async function read(source: () => Promise<Blob>, secret?: string) {
@@ -290,8 +298,22 @@ export default function WalletDocumentPage() {
           </Banner>
         )}
         {error && (
-          <Banner tone="warn" title={error.title} className="mt-4">
+          <Banner
+            tone="warn"
+            title={error.title}
+            className="mt-4"
+            action={
+              error.aadhaar && (
+                <Button variant="secondary" onClick={openAadhaar}>
+                  Open the Aadhaar tab
+                </Button>
+              )
+            }
+          >
             {error.text}
+            {error.code && (
+              <span className="mt-1.5 block font-mono text-[11px] text-muted">{error.code}</span>
+            )}
           </Banner>
         )}
 
@@ -380,7 +402,7 @@ export default function WalletDocumentPage() {
                 <p className="text-[13.5px] text-muted">
                   {isAadhaar
                     ? "Drag and drop, paste or choose the whole document: the PDF, a photo or a screenshot. No cropping needed. It is read on this device first; you see what would be sent before you agree."
-                    : "Drag and drop, paste or choose the signed PDF from DigiLocker, exactly as you downloaded it. A JPEG or PNG works only if its QR code has a digital signature."}
+                    : "Drag and drop, paste or choose the signed PDF from DigiLocker, exactly as you downloaded it. A photo or a scan can't be verified: a printed page has no digital signature."}
                 </p>
                 <input
                   ref={fileInputRef}
@@ -477,7 +499,7 @@ export default function WalletDocumentPage() {
 
         {checked && (
           <div className="mt-5 flex flex-col gap-4">
-            <VerdictCard result={checked.result} />
+            <VerdictCard checked={checked} />
             {checked.minted ? (
               <>
                 <div>
@@ -495,7 +517,7 @@ export default function WalletDocumentPage() {
                     {Object.entries(checked.credential.claims).map(([key, value]) => (
                       <div key={key} className="flex items-center justify-between gap-3 py-2.5">
                         <dt className="text-[14.5px] text-ink">{claimLabel(key)}</dt>
-                        <dd className="font-mono text-[13px] text-ink">
+                        <dd className="font-mono text-[13px] text-ink [overflow-wrap:anywhere]">
                           {formatDisclosedValue(key, value)}
                         </dd>
                       </div>
@@ -519,6 +541,11 @@ export default function WalletDocumentPage() {
                 <Button variant="primary" onClick={startOver}>
                   Try another document
                 </Button>
+                {checked.result.reason === "AADHAAR_PDF" && (
+                  <Button variant="secondary" onClick={openAadhaar}>
+                    Open the Aadhaar tab
+                  </Button>
+                )}
                 <LinkButton href="/wallet" variant="secondary">
                   Back to wallet
                 </LinkButton>

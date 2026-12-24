@@ -133,17 +133,19 @@ test("TE-26 a signed marksheet shares only that class 12 is passed", async () =>
   await unlock(holder);
   await holder.getByRole("tab", { name: "Marksheet" }).click();
   const refusals = [
-    ["tampered", "This document was changed. Nothing was issued.", "does not match the content"],
-    ["unsigned", "We couldn't verify a trusted signature.", "This PDF has no digital signature."],
-    ["personal-cert", "We couldn't verify a trusted signature.", "not a board that ProofPass knows"],
-    ["lookalike", "We couldn't verify a trusted signature.", "not come from an authority"],
-    ["appended", "This document was changed. Nothing was issued.", "Something was added after signing."],
+    ["tampered", "This document was changed. Nothing was issued.", "changed after it was signed", "DIGEST_MISMATCH"],
+    ["unsigned", "We couldn't verify a trusted signature.", "This PDF has no digital signature.", "NO_SIGNATURE"],
+    ["personal-cert", "We couldn't verify a trusted signature.", "signed with a private person's certificate", "SIGNER_NOT_ALLOWLISTED"],
+    ["lookalike", "We couldn't verify a trusted signature.", "we don't recognise the authority behind it.", "CHAIN_NOT_TRUSTED"],
+    ["appended", "This document was changed. Nothing was issued.", "changed after it was signed", "BYTES_OUTSIDE_SIGNATURE"],
   ] as const;
-  for (const [name, verdict, reason] of refusals) {
+  for (const [name, verdict, reason, code] of refusals) {
     await check(pdf(name), "Signed PDF");
     const card = holder.getByRole("alert").filter({ hasText: "Document check" });
     await expect(card).toContainText(verdict);
     await expect(card).toContainText(reason);
+    // In small text, so that a tester can report it.
+    await expect(card.getByText(code, { exact: true })).toBeVisible();
     await expect(holder.getByRole("button", { name: "Add to my wallet" })).toHaveCount(0);
     await holder.getByRole("button", { name: "Try another document" }).click();
   }
@@ -256,12 +258,22 @@ test("TE-42 a picture of a marksheet is verified only by a signed QR code", asyn
   const notVerified = holder.getByText("Picture scanned, not verified");
   sent.length = 0;
 
-  // A code with a link: nothing leaves the browser and nothing looks verified.
+  const refused = async () => {
+    await expect(notVerified).toBeVisible();
+    await expect(
+      holder.getByText(
+        "Photos and scans can't be verified, because a printed page no longer carries the digital signature. In DigiLocker, open Issued Documents, download the original PDF, and upload that file without opening, editing or printing it first.",
+      ),
+    ).toBeVisible();
+    await expect(holder.getByText("UNSIGNED_IMAGE", { exact: true })).toBeVisible();
+    await expect(holder.getByText("Signature verified")).toHaveCount(0);
+    await expect(holder.getByRole("button", { name: "Check document" })).toHaveCount(0);
+  };
+
+  // A code with a link: nothing leaves the browser, nothing looks verified, and the link stays shut.
   await input.setInputFiles(picture("marksheet-qr-link"));
-  await expect(notVerified).toBeVisible();
-  await expect(holder.getByText(/holds only a link or plain text/)).toBeVisible();
-  await expect(holder.getByText(/original signed PDF from DigiLocker/).first()).toBeVisible();
-  await expect(holder.getByText("Signature verified")).toHaveCount(0);
+  await refused();
+  await expect(holder).toHaveURL(`${PLATFORM}/wallet/document`);
 
   // No code at all, as a JPEG.
   const jpeg = await holder.evaluate(() => {
@@ -271,10 +283,39 @@ test("TE-42 a picture of a marksheet is verified only by a signed QR code", asyn
     return canvas.toDataURL("image/jpeg").split(",")[1]!;
   });
   const photo = { name: "photo.jpg", mimeType: "image/jpeg", buffer: Buffer.from(jpeg, "base64") };
-  await input.setInputFiles(photo);
-  await expect(holder.getByText(/found no QR code with a digital signature/)).toBeVisible();
-  await expect(notVerified).toBeVisible();
+  // Each time from a new page, so that the message is a new one.
+  const again = async () => {
+    await holder.goto("/wallet/document");
+    await unlock(holder);
+    await holder.getByRole("tab", { name: "Other document" }).click();
+  };
+  const webp = await holder.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 300;
+    return canvas.toDataURL("image/webp").split(",")[1]!;
+  });
+  for (const file of [
+    photo,
+    { ...photo, name: "marksheet.pdf", mimeType: "application/pdf" },
+    { name: "scan.webp", mimeType: "image/webp", buffer: Buffer.from(webp, "base64") },
+  ]) {
+    await again();
+    await input.setInputFiles(file);
+    await refused();
+  }
   expect(sent).toEqual([]);
+
+  // An Aadhaar code has its own tab and its own consent text.
+  await again();
+  await input.setInputFiles(picture("aadhaar-holder-one"));
+  await expect(holder.getByText("This looks like an Aadhaar QR code")).toBeVisible();
+  expect(sent).toEqual([]);
+  await holder.getByRole("button", { name: "Open the Aadhaar tab" }).click();
+  await expect(holder.getByRole("tab", { name: "Aadhaar" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await holder.getByRole("tab", { name: "Marksheet" }).click();
 
   // The signed code: its text is checked, the picture stays here.
   await check(picture("marksheet-qr-signed"), "Signed PDF or picture");
@@ -291,7 +332,7 @@ test("TE-42 a picture of a marksheet is verified only by a signed QR code", asyn
 test("TE-28 other documents of a locker become the right credential", async () => {
   for (const [file, title, value] of [
     ["locker-degree", "Degree Certificate", "Bachelor of Engineering in Computer Engineering"],
-    ["locker-licence", "Driving Licence", "2041-08-14"],
+    ["locker-licence", "DigiLocker Document", "Driving licence"],
     ["locker-income", "DigiLocker Document", "Income certificate"],
   ] as const) {
     await holder.goto("/wallet/document");
@@ -304,10 +345,38 @@ test("TE-28 other documents of a locker become the right credential", async () =
     await holder.getByRole("button", { name: "Add to my wallet" }).click();
     await expect(holder).toHaveURL(`${PLATFORM}/wallet`);
   }
-  await answerRequest(/driving licence/i);
+  await answerRequest(/degree verification/i);
   await holder.getByRole("button", { name: "Approve and share" }).click();
   await expect(holder.getByRole("heading", { name: "Shared" })).toBeVisible();
   await expect(verifier.getByText("VERIFIED", { exact: true }).first()).toBeVisible();
   await expect(verifier.getByText("Demo Holder One")).toHaveCount(0);
+  expect(consoleErrors).toEqual([]);
+});
+
+test("TE-44 an older format is read, and another company's file gives no facts", async () => {
+  const open = async (name: string) => {
+    await holder.goto("/wallet/document");
+    await unlock(holder);
+    await holder.getByRole("tab", { name: "Marksheet" }).click();
+    await check(`public/demo/marksheet-${name}.pdf`, "Signed PDF or picture");
+  };
+  await open("rsa-sha1");
+  await expect(holder.getByRole("heading", { name: "Signature verified" })).toBeVisible();
+  for (const text of ["Demo State Board", "81.50%", "Test document"])
+    await expect(holder.getByText(text).first()).toBeVisible();
+
+  await open("company");
+  await expect(
+    holder.getByText(
+      "Signed by Example Trading Company. ProofPass does not recognise this organisation as an issuer.",
+    ),
+  ).toBeVisible();
+  await expect(holder.getByText("Signed document", { exact: true })).toBeVisible();
+  await expect(holder.getByText(LABEL)).toBeVisible();
+  for (const fact of ["Demo Holder Two", "81.50%", "Passed class 12"])
+    await expect(holder.getByText(fact)).toHaveCount(0);
+  await holder.getByRole("button", { name: "Add to my wallet" }).click();
+  await expect(holder).toHaveURL(`${PLATFORM}/wallet`);
+  await expect(holder.getByRole("heading", { name: "Signed document" })).toBeVisible();
   expect(consoleErrors).toEqual([]);
 });

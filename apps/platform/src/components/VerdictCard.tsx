@@ -1,6 +1,11 @@
-import type { AttestResponse } from "@proofpass/core/api/bridge";
 import { cn } from "@/lib/cn";
-import { reasonText, VERDICT_VIEW } from "@/lib/wallet/documents";
+import {
+  reasonText,
+  signedDocumentText,
+  VERDICT_VIEW,
+  type CheckedDocument,
+} from "@/lib/wallet/documents";
+import { VCT } from "@proofpass/core/vct";
 import { Pill } from "./ui";
 
 const TINT = {
@@ -10,8 +15,15 @@ const TINT = {
 } as const;
 
 /** Verdict of a document check (SPEC §9.26 item 4), in the style of the verifier's ResultPanel. */
-export function VerdictCard({ result }: { result: AttestResponse }) {
-  const { tone, text } = VERDICT_VIEW[result.verdict];
+export function VerdictCard({ checked }: { checked: CheckedDocument }) {
+  const { result } = checked;
+  const signed =
+    checked.minted && checked.credential.vct === VCT.SIGNED_DOCUMENT
+      ? checked.credential.claims
+      : null;
+  const { text } = VERDICT_VIEW[result.verdict];
+  // A genuine signature of somebody that we do not know is no reason for a green card.
+  const tone = signed?.issuerRecognised === false ? "warn" : VERDICT_VIEW[result.verdict].tone;
   return (
     <div
       role={tone === "ok" ? "status" : "alert"}
@@ -24,7 +36,12 @@ export function VerdictCard({ result }: { result: AttestResponse }) {
         <h2 className="mt-1 font-display text-[28px] font-bold leading-[32px] tracking-[-0.02em]">
           {text}
         </h2>
-        <p className="mt-1.5 text-[14px] leading-[20px] text-ink">{reasonText(result.reason)}</p>
+        <p className="mt-1.5 text-[14px] leading-[20px] text-ink [overflow-wrap:anywhere]">
+          {signed ? signedDocumentText(signed) : reasonText(result, checked.sent)}
+        </p>
+        {result.reason !== "OK" && (
+          <p className="mt-1.5 font-mono text-[11px] text-muted">{result.reason}</p>
+        )}
       </div>
       {result.signerLabel && (
         <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5">

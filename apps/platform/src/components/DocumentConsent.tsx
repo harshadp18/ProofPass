@@ -15,15 +15,9 @@ const TEXT = {
     sent: "The document stays on this device. Only the digits of the QR code are sent.",
     stored: `Your name, gender, state and age facts are stored only in your encrypted wallet. ${ONLY_APPROVED}`,
   },
-  AADHAAR_PDF: {
-    consent:
-      'This PDF has no Aadhaar Secure QR code, so ProofPass will check the PDF\'s own digital signature and read your name, gender, state and birth date. The birth date is turned into "over 18" and "over 21" and dropped. The file, the Aadhaar number, the address and the photo are not kept. Only use your own document.',
-    sent: PDF_SENT,
-    stored: `Your name, gender, state and age facts are stored only in your encrypted wallet. ${ONLY_APPROVED}`,
-  },
   MARKSHEET_PDF: {
     consent:
-      "ProofPass will check the PDF's digital signature and read your name, board, exam, year, result and percentage. The file and your subject marks are not kept. Only use your own document.",
+      "ProofPass will check the PDF's digital signature and read who signed it, your name, board, exam, year, result and percentage. The file and your subject marks are not kept. Only use your own document.",
     sent: PDF_SENT,
     stored: `Your name, board, exam, year, result and percentage are stored only in your encrypted wallet. ${ONLY_APPROVED}`,
   },
@@ -35,14 +29,14 @@ const TEXT = {
   },
   OTHER_PDF: {
     consent:
-      "ProofPass will check the PDF's digital signature and find out which document it is. From a degree it reads your name, university, degree, year and result. From a driving licence it reads your name, age facts, status and last valid day. From any other document it keeps only the type. The file, numbers, address and birth date are not kept. Only use your own document.",
+      "ProofPass will check the PDF's digital signature and find out who signed it and which document it is. From a degree it reads your name, university, degree, year and result. From any other document it keeps only the signer, the date and the type, and your name if a line is unclear. The file, numbers, address and birth date are not kept. Only use your own document.",
     sent: PDF_SENT,
     stored: `The facts named above are stored only in your encrypted wallet. ${ONLY_APPROVED}`,
   },
 } as const;
 
 const textOf = (kind: DocumentKind, send: Chosen["send"]) =>
-  TEXT[send === "PDF" ? (`${kind}_PDF` as const) : send];
+  TEXT[send === "PDF" ? (kind === "MARKSHEET" ? "MARKSHEET_PDF" : "OTHER_PDF") : send];
 
 /** What is read, kept and discarded; nothing is sent before the box is checked. */
 export function DocumentConsent({
