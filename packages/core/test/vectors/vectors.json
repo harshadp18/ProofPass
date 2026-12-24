@@ -659,6 +659,30 @@
       },
       "issuerKind": "BRIDGE",
       "acceptTestEvidence": true
+    },
+    {
+      "name": "valid:signed-document-check",
+      "presentation": "eyJhbGciOiJFUzI1NiIsInR5cCI6ImRjK3NkLWp3dCIsImtpZCI6Ik9IVHlmaVdSTDQ0LWlnLVpHcWVUMndveUw3dUlCUVdQSUJWRDZEZFNYSFEifQ.eyJpc3MiOiJodHRwczovL2NvbGxlZ2UuZXhhbXBsZSIsImlhdCI6MTc2NjM2MTYwMCwibmJmIjoxNzY2MzYxNjAwLCJleHAiOjE3OTc4OTc2MDAsInZjdCI6InVybjpwcm9vZnBhc3M6ZG9jdW1lbnQ6c2lnbmVkOjEiLCJjbmYiOnsiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiTHl1UzdiSXBGLWpqSTVwRHR0cUE3R1d5cnplOEIzb1FsM3Z1VGlhMUIxNCIsInkiOiJjLXVuWUh3VzY5UzItNE02YlR2UWpBcGx1cmV1SmprZmd6QVk5X2ZqcEdrIn19LCJzdGF0dXMiOnsic3RhdHVzX2xpc3QiOnsiaWR4Ijo3LCJ1cmkiOiJodHRwczovL2NvbGxlZ2UuZXhhbXBsZS9zdGF0dXMvMGI2YzBkMWUtN2Q4ZS00ZjFhLTlhNmItMmYzYzRkNWU2ZjcwIn19LCJfc2QiOlsiM0pXcEsyRUkwd05mT19lM1Y1ODQ1Y1BHUlhEZWc5NEVGd3JTN1k0MEM1SSIsIjhOandkSERBUUh2SmppVy1vRk0wTjBTV252RnZYbVVGYXpUNXFmMzlzTzAiLCJTa25ETFNud2pzNDlYbkw3aVBaQ25wRXFpUUo3WnZqYXBYNUY2M0FzWXFVIiwiVHd0bV9IYmMzXy1EWWFaOTl5dEJJaV9ycU1FcVFfc0oybW1rNXh1aWs0VSIsIlU2MTJ2ejhNT3dFVERubEtmaW1iWGJqTndHT0JGZEpLeHhwVDI2ZkJIYjQiLCJVQVVFemdxSndjU3l3Y2ZrbmRtVjFvRUZreTczTExGUGxSTXViM0UtQmgwIiwiVzVZZU9kUS1KY1dfM1l2ZmFCdWlhdURTenRkbENUU1JaQ3hLbVppT0JIdyIsImJ1aWdVbTl3R3VJdUx4Vm5RM21qYUktMG5tYVVVaVI0aUpDN3UwRjFCYzAiLCJmV01BNWNVNUhEQlNoVDJEd3VtMTk0SEhsdWtnWlRPaS1zRFdrM3pwcWhZIiwibGhvUlRvcFpBOXQ5dVVsX2Qza0RpQ00zZm91MElJVWZZbDJyNHFsQ0g1byJdLCJfc2RfYWxnIjoic2hhLTI1NiIsInBwX2V2aWRlbmNlIjoiVEVTVCJ9.BATGy8gMOQ_L4ZzqWedy9L3JJJYCCyGyo_7FW-okbS-ev08oHQSZqLs-6NDH5rzinYaXCL-0ea18ZVKRyBoYrw~WyJqZ1A3U3RFWWFwQVlGcXhLVWVRbjZBIiwic2lnbmVkQnkiLCJEZW1vIFN0YXRlIEJvYXJkIl0~WyJzSW56VUtLYk15Y2RQWUctaTVKakN3IiwiaXNzdWVyUmVjb2duaXNlZCIsdHJ1ZV0~WyJJX1E4S0ozYjFyeFZRakVBVEJsWjJBIiwidHJ1c3RSb290IiwiUHJvb2ZQYXNzIERlbW8gUm9vdCBDQSJd~WyJ4ODBFNXNfVFZvdS1KNzY4c1YzZERnIiwic2lnbmVkT24iLCIyMDI2LTA2LTAxIl0~WyJ2RnItLW9NR0lkcUxJa2xzQ0YyU0pBIiwiZG9jdW1lbnRUeXBlIiwiTWFya3NoZWV0Il0~WyJzejRzUDJLTklEVU5Pd3M2VEl6amJnIiwiaXNzdWluZ0F1dGhvcml0eSIsIkRlbW8gU3RhdGUgVW5pdmVyc2l0eSJd~WyJfb3d3UGhBRDlqR3F4VFd5ZzRaaFBnIiwiZG9jdW1lbnREYXRlIiwiMjAyNi0wNS0zMCJd~eyJhbGciOiJFUzI1NiIsInR5cCI6ImtiK2p3dCJ9.eyJpYXQiOjE3NjY0MDAwMDAsImF1ZCI6Imh0dHBzOi8vcGxhdGZvcm0uZXhhbXBsZSIsIm5vbmNlIjoidmVjdG9ycy1ub25jZS14eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eCIsInNkX2hhc2giOiI0Ni1lX0VvVmpEeVNKSmdFSXJHbTZTTUd4d1JYeFJxSzZHbzZia0ozVUFNIn0.NkEsWjWDJEXgitBPSV0BMUFLbRiSa6hp_XCYgvTX80vr89u1LbsX4nW6BUdFpRrMbiZuyKZftAz3R4k7Voj47g",
+      "request": {
+        "audience": "https://platform.example",
+        "nonce": "vectors-nonce-xxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "vcts": ["urn:proofpass:document:signed:1"],
+        "requiredClaims": ["signedBy", "issuerRecognised"],
+        "optionalClaims": [
+          "documentType",
+          "signedOn",
+          "issuingAuthority",
+          "documentDate",
+          "trustRoot"
+        ]
+      },
+      "now": 1766400000,
+      "expected": {
+        "outcome": "VERIFIED",
+        "code": "OK"
+      },
+      "issuerKind": "BRIDGE",
+      "acceptTestEvidence": true
     }
   ]
 }

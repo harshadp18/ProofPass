@@ -159,7 +159,8 @@ export const CLAIM_SCHEMAS = {
     .strict(),
   /**
    * A genuine signature of an organisation, and nothing that proves what the document says (DV-69). An
-   * organisation that ProofPass does not recognise never gets a type or a name into it.
+   * organisation that ProofPass does not recognise never gets a type or a name into it. The authority
+   * is the one that the paper names, not the one that signed it (DV-77).
    */
   [VCT.SIGNED_DOCUMENT]: z
     .object({
@@ -169,6 +170,8 @@ export const CLAIM_SCHEMAS = {
       signedOn: z.iso.date().optional(),
       documentType: text(120).optional(),
       holderName: text(120).optional(),
+      issuingAuthority: text(160).optional(),
+      documentDate: z.iso.date().optional(),
     })
     .strict(),
 } as const;
@@ -245,6 +248,7 @@ export const CLAIM_LABELS: Record<string, string> = {
   trustRoot: 'Trust root',
   signedOn: 'Signed on',
   holderName: 'Name on the document',
+  documentDate: 'Date on the document',
 };
 
 /** Credential validity in days (SPEC §5.2). */

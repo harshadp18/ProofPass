@@ -53,7 +53,7 @@ export function typeOf(lines: readonly string[]): string {
 }
 
 /** Papers with facts that ProofPass reads. When it cannot, they are "Signed documents" (DV-69). */
-const READ = /marksheet|degree|^Other document$/i;
+const READ = /marksheet|degree|^Driving licence$|^Other document$/i;
 
 /** A paper of a document locker that has no facts for ProofPass: its kind is all there is to say. */
 export function lockerDocument(

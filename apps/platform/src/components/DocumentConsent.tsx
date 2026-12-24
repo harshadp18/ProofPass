@@ -48,7 +48,7 @@ const TEXT = {
   /** The text could not be recognised here, so this names all that the bridge may read. */
   OTHER_PDF: {
     consent:
-      "ProofPass will check the PDF's digital signature and find out who signed it and which document it is. From a marksheet or degree it reads your name, board or university, exam, year and result; from a driving licence your name, birth date (kept only as \"over 18\" and \"over 21\"), status and end date. From any other document it keeps the signer, the date, the kind, and your name if it is clear. The file, numbers and address are not kept. Only use your own document.",
+      "ProofPass will check the PDF's digital signature and find out who signed it and which document it is. From a marksheet or degree it reads your name, board or university, exam, year and result; from a driving licence your name, birth date (kept only as \"over 18\" and \"over 21\"), status and end date. From any other document it keeps the signer, the date, the kind and, if they are clear, your name and the authority. The file, numbers and address are not kept. Only use your own document.",
     sent: PDF_SENT,
     stored: `The facts named above are stored only in your encrypted wallet. ${ONLY_APPROVED}`,
   },
@@ -115,6 +115,12 @@ export function DocumentConsent({
             data.
           </li>
           <li>{text.stored}</li>
+          {chosen.send === "PDF" && (
+            <li>
+              If a detail is missing or unclear, the credential holds only who signed the document,
+              its kind and, if they are clear, your name, the authority and the date of the document.
+            </li>
+          )}
         </ul>
       </Details>
       <Link

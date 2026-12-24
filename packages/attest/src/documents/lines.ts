@@ -18,7 +18,7 @@ export function one<T extends string | number>(values: readonly T[]): T | null |
 
 /** The label of the next field on the same line, and what follows it. */
 const NEXT_LABEL =
-  /(?:^|[\s,/|(])(?:(?:candidate|student)['’]?s?\s+)?(?:mother|father|guardian|husband|spouse|roll|seat|enrol?ment|registration|regn?|index|school|college|cent(?:re|er)|date|dob|d\.o\.b|gender|sex|blood|year|examination|stream|address|valid(?:ity)?|status|s\/d\/w|s\/o|d\/o|w\/o|c\/o|son|daughter|wife)\b.*$/i;
+  /(?:^|[\s,/|(])(?:(?:candidate|student)['’]?s?\s+)?(?:mother|father|guardian|husband|spouse|roll|seat|enroll?ment|registration|regn?|index|school|college|cent(?:re|er)|date|dob|d\.o\.b|gender|sex|blood|year|examination|stream|address|valid(?:ity)?|status|s\/d\/w|s\/o|d\/o|w\/o|c\/o|son|daughter|wife)\b.*$/i;
 
 /**
  * Text after `label` at the start of a line, or the next line when nothing follows it. A remark in
@@ -88,7 +88,7 @@ export function marksOf(lines: readonly string[]): string | null | undefined {
   }
   if (found.length === 0)
     for (const [, value] of text.matchAll(
-      /\bCGP[AI]\b[ ]?[:=-]?[ ]?(\d{1,2}(?:\.\d{1,2})?)(?![\d.])/gi,
+      /\bCGP[AI]\b(?: of)?[ ]?[:=-]?[ ]?(\d{1,2}(?:\.\d{1,2})?)(?![\d.])/gi,
     )) {
       if (Number(value) > 10) return null;
       found.push(`${value} CGPA`);

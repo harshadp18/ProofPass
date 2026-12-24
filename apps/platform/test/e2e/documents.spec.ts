@@ -467,3 +467,50 @@ test("TE-45 the kind of a PDF decides, not the tab, and an Aadhaar PDF is never 
     await expect(verifier.getByText(secret)).toHaveCount(0);
   expect(consoleErrors).toEqual([]);
 });
+
+test("TE-50 a paper that gives no credential of its own still shows its kind and its signer", async () => {
+  const open = async (name: string) => {
+    await holder.goto("/wallet/document");
+    await unlock(holder);
+    await holder.getByRole("tab", { name: "Other document" }).click();
+    await check(`public/demo/locker-${name}.pdf`, "Signed PDF or picture");
+    await expect(holder.getByRole("heading", { name: "Signature verified" })).toBeVisible();
+  };
+  // The two layouts of DigiLocker, in two columns.
+  await open("licence-locker");
+  for (const text of ["Driving licence", "2045-03-15", "DEMO HOLDER ONE", "Test document"])
+    await expect(holder.getByText(text).first()).toBeVisible();
+  await open("degree-nad");
+  for (const text of ["BACHELOR OF TECHNOLOGY (CIVIL ENGINEERING)", "8.63 CGPA", "2023"])
+    await expect(holder.getByText(text).first()).toBeVisible();
+  await expect(holder.getByText(/DEMO0001|APAAR/)).toHaveCount(0);
+
+  await open("licence-expired");
+  await expect(holder.getByText("this licence is not valid today")).toBeVisible();
+  await expect(holder.getByText("Signed document", { exact: true })).toBeVisible();
+  await holder.getByRole("button", { name: "Add to my wallet" }).click();
+  await expect(holder).toHaveURL(`${PLATFORM}/wallet`);
+
+  // A verifier can ask for it, and sees who signed what; the name is not offered at all.
+  await verifier.goto("/verify");
+  await verifier.getByRole("heading", { name: "Genuine signed document" }).first().click();
+  // The other policy with an authority has no type to choose.
+  const choices = verifier.getByRole("button", { name: "Document type" }).locator("xpath=..");
+  for (const claim of ["Document type", "Issuing authority"])
+    await choices.getByRole("button", { name: claim }).click();
+  await verifier.getByRole("button", { name: "Create request" }).last().click();
+  await expect(verifier.getByText("Waiting for a response…")).toBeVisible();
+  const id = new URL(verifier.url()).pathname.split("/").pop()!;
+  await holder.goto("/wallet");
+  await unlock(holder);
+  await openInWallet(holder, `${PLATFORM}/wallet/r/${id}`);
+  for (const claim of ["Document type", "Issuing authority"])
+    await holder.getByRole("switch", { name: claim }).click();
+  await holder.getByRole("button", { name: "Approve and share" }).click();
+  await expect(holder.getByRole("heading", { name: "Shared" })).toBeVisible();
+  await expect(verifier.getByText("VERIFIED", { exact: true }).first()).toBeVisible();
+  for (const text of ["ProofPass Test Locker", "Driving licence", "RTO, DEMOPUR", LABEL, "Test document"])
+    await expect(verifier.getByText(text).first()).toBeVisible();
+  await expect(verifier.getByText("DEMO HOLDER ONE")).toHaveCount(0);
+  expect(consoleErrors).toEqual([]);
+});

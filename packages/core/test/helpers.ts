@@ -104,6 +104,8 @@ export const SAMPLE_CLAIMS: Record<VctId, Record<string, ClaimValue>> = {
     signedOn: '2026-06-01',
     documentType: 'Marksheet',
     holderName: 'Demo Holder One',
+    issuingAuthority: 'Demo State University',
+    documentDate: '2026-05-30',
   },
 };
 

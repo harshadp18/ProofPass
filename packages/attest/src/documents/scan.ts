@@ -100,7 +100,7 @@ export function scannedPaper(text: PageText, at: Date): ScannedPaper {
     });
   }
   if (paper.kind === 'LICENCE') {
-    const read = licenceFields(lines);
+    const read = licenceFields(text.rows, lines);
     return form({ Name: read.name, 'Valid until': read.validUntil });
   }
   return form({ Name: one([...names(valuesOf(lines, HOLDER)), ...certified(lines)]) });

@@ -9,7 +9,7 @@ const otherThan = (keep: string, types: readonly VctId[] = AGE_TYPES) =>
   [...new Set(types.flatMap((v) => CLAIM_NAMES[v]))].filter((c) => c !== keep);
 
 /**
- * Nineteen seeded policy rows (SPEC §9.8; the last six are DV-65). The seed computes `policy_hash` (§5.11). The nine v1
+ * Twenty seeded policy rows (SPEC §9.8; six are DV-65, the last one is DV-77). The seed computes `policy_hash` (§5.11). The nine v1
  * rows of v4.2 are never edited: their hashes are in test vectors and stored requests.
  */
 export const SEED_POLICIES: readonly PolicyDefinition[] = [
@@ -209,6 +209,17 @@ export const SEED_POLICIES: readonly PolicyDefinition[] = [
     requiredClaims: ['documentVerified', 'documentType'],
     optionalClaims: ['issuingAuthority'],
     forbiddenClaims: [],
+  },
+  {
+    id: 'signed-document-check',
+    version: 1,
+    purpose: 'Genuine signed document',
+    description:
+      'Shows who signed a document and what it is. Does not prove what the document says.',
+    vcts: [VCT.SIGNED_DOCUMENT],
+    requiredClaims: ['signedBy', 'issuerRecognised'],
+    optionalClaims: ['documentType', 'signedOn', 'issuingAuthority', 'documentDate', 'trustRoot'],
+    forbiddenClaims: ['holderName'],
   },
 ];
 

@@ -30,6 +30,7 @@ import type {
   AttestationsResponse,
   AttestResponse,
   AttestSignedQrRequest,
+  Incomplete,
   SignatureDates,
 } from "@proofpass/core/api/bridge";
 import type { CredentialStatusRequest, CredentialStatusResponse } from "@proofpass/core/api/issuer";
@@ -90,10 +91,11 @@ async function mint(input: {
   /** Seconds since epoch: the document itself ends then. */
   notAfter?: number;
   signature?: SignatureDates;
+  incomplete?: Incomplete[];
   holder: JWK;
   now: number;
 }): Promise<AttestResponse> {
-  const { vct, evidence, notAfter, signature, now } = input;
+  const { vct, evidence, notAfter, signature, incomplete, now } = input;
   const { kid, privateJwk } = await getCurrentSigningKey();
   // The same moment as `exp` of the credential (§5.3).
   const expiresAt = new Date(expiryOf(vct, now, notAfter) * 1000);
@@ -129,6 +131,7 @@ async function mint(input: {
       credential,
       expiresAt: expiresAt.toISOString(),
       ...(signature ? { signature } : {}),
+      ...(incomplete ? { incomplete } : {}),
     };
   });
 }
@@ -155,7 +158,7 @@ function logUnknown(result: DocumentResult, facts: SignerFacts | null) {
   } else if (result.reason === "CHAIN_NOT_TRUSTED" && result.detail)
     log.info("authority_not_in_store", {
       issuer: result.detail,
-      address: result.issuerAddress ?? null,
+      issuerUrl: result.issuerAddress ?? null,
     });
 }
 
@@ -173,6 +176,7 @@ async function answer(
       claims: { ...result.claims },
       notAfter: "notAfter" in result ? result.notAfter : undefined,
       signature: facts ? datesOf(facts) : undefined,
+      incomplete: "incomplete" in result ? result.incomplete : undefined,
       evidence: result.evidence,
       signerLabel: result.signerLabel,
       holder,

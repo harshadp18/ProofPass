@@ -26,7 +26,14 @@ import {
   makeCertificate,
   signPdf,
 } from "../../../../packages/attest/scripts/marksheet-pdf";
-import { DEGREE, INCOME, LICENCE } from "../../../../packages/attest/scripts/locker-pages";
+import {
+  DEGREE,
+  DEGREE_CELLS,
+  INCOME,
+  LICENCE,
+  LICENCE_CELLS,
+  type Cell,
+} from "../../../../packages/attest/scripts/locker-pages";
 import { signQr } from "../../../../packages/attest/scripts/marksheet-qr";
 import { GET as metadataRoute } from "@/app/.well-known/jwt-vc-issuer/route";
 import { POST as aadhaarRoute } from "@/app/api/v1/attest/aadhaar-qr/route";
@@ -88,7 +95,7 @@ let signedAs: Record<
   Uint8Array<ArrayBuffer>
 >;
 /** A page with the signature of the test locker (DV-65). */
-let lockerPdf: (lines: string[]) => Promise<Uint8Array<ArrayBuffer>>;
+let lockerPdf: (page: string[] | Cell[]) => Promise<Uint8Array<ArrayBuffer>>;
 async function createPdf() {
   const newKeys = () => {
     const pair = generateKeyPairSync("rsa", { modulusLength: 2048 });
@@ -106,7 +113,14 @@ async function createPdf() {
   genuinePdf = new Uint8Array(await signPdf(await drawMarksheet(MARKSHEET), board));
   const draw = () => drawMarksheet(MARKSHEET);
   const cert = async (commonName: string, organisation?: string, issuer = root) =>
-    makeCertificate({ organisation, commonName, serial: 9, keys: await newKeys(), issuer });
+    makeCertificate({
+      organisation,
+      commonName,
+      serial: 9,
+      keys: await newKeys(),
+      issuer,
+      issuerAddress: "http://example.test/quux-sub-ca.cer",
+    });
   const unknownCa = await makeCertificate({
     commonName: "Quuxmarker Sub-CA",
     serial: 5,
@@ -139,7 +153,10 @@ async function createPdf() {
     keys: await newKeys(),
     issuer: root,
   });
-  lockerPdf = async (lines) => new Uint8Array(await signPdf(await drawMarksheet({ lines }), locker));
+  lockerPdf = async (page) => {
+    const text = typeof page[0] === "string" ? { lines: page as string[] } : { cells: page as Cell[] };
+    return new Uint8Array(await signPdf(await drawMarksheet(text), locker));
+  };
 }
 
 const setKind = (kind: string) => {
@@ -421,7 +438,11 @@ describe("TI-24 and TI-25 nothing of the document is stored or logged", () => {
         organisation: "Vexmarker Trading",
         issuer: "Root",
       }),
-      expect.objectContaining({ event: "authority_not_in_store", issuer: "Quuxmarker Sub-CA" }),
+      expect.objectContaining({
+        event: "authority_not_in_store",
+        issuer: "Quuxmarker Sub-CA",
+        issuerUrl: "http://example.test/quux-sub-ca.cer",
+      }),
     ]);
   });
 
@@ -542,7 +563,7 @@ const signedQr = (body: unknown) =>
   call(signedQrRoute, "/api/v1/attest/signed-qr", { body, origin: PLATFORM });
 
 describe("TI-30 other documents (DV-65)", () => {
-  const mint = async (lines: string[]) => {
+  const mint = async (lines: string[] | Cell[]) => {
     const r = AttestResponse.parse(await (await upload({ pdf: await lockerPdf(lines) })).json());
     if (!r.minted) throw new Error(r.reason);
     const { payload } = parseCompactJwt(r.credential.split("~")[0]!);
@@ -572,6 +593,54 @@ describe("TI-30 other documents (DV-65)", () => {
     for (const value of ["Zyxmarker", "Income certificate", "Marine Engineering", "2041-08-14"])
       expect(stored.includes(value), value).toBe(false);
   });
+  it("TI-34 numbers, addresses and parents of a paper are in no credential, log or row (DV-77)", async () => {
+    const written: string[] = [];
+    const spies = [
+      vi.spyOn(process.stdout, "write").mockImplementation(((chunk: unknown) => {
+        written.push(String(chunk));
+        return true;
+      }) as never),
+      ...(["log", "info", "warn", "error"] as const).map((m) =>
+        vi.spyOn(console, m).mockImplementation((...a) => void written.push(a.map(String).join(" "))),
+      ),
+    ];
+    const other = (cells: Cell[], from: string, to: string) =>
+      cells.map(([x, y, text]): Cell => [x, y, text.replace(from, to)]);
+    const until = (day: string) => other(LICENCE_CELLS, "15-03-2045", day);
+    const degree = other(DEGREE_CELLS, "000000000000", "909090909090");
+    let minted: Awaited<ReturnType<typeof mint>>[];
+    try {
+      minted = [
+        await mint(LICENCE_CELLS),
+        await mint(until("15-03-2024")),
+        await mint(degree),
+        await mint(other(degree, "DEMO STATE UNIVERSITY", "DEMO TRAINING CENTRE")),
+        await mint(["A PAPER"]),
+      ];
+    } finally {
+      for (const s of spies) s.mockRestore();
+    }
+    expect(minted.map((m) => [m.vct, m.incomplete])).toEqual([
+      [VCT.DRIVING_LICENCE, undefined],
+      [VCT.SIGNED_DOCUMENT, ["LICENCE_NOT_VALID"]],
+      [VCT.DEGREE_CERTIFICATE, undefined],
+      [VCT.SIGNED_DOCUMENT, ["UNIVERSITY"]],
+      [VCT.SIGNED_DOCUMENT, ["PAGE"]],
+    ]);
+    const disclosed = minted
+      .flatMap((m) => m.credential.split("~").slice(1, -1))
+      .map((d) => Buffer.from(d, "base64url").toString())
+      .join("\n");
+    const kept = [disclosed, await dump(), written.join("\n")];
+    for (const secret of ["MH00", "20230000001", "DEMO0001", "909090909090", "CONV-00", "DEMO ROAD", "DEMO PARENT", "400000", "2005", "O+"])
+      expect([secret, kept.map((text) => text.includes(secret))]).toEqual([
+        secret,
+        [false, false, false],
+      ]);
+    for (const text of kept.slice(1))
+      for (const value of ["DEMO HOLDER", "DEMO STATE UNIVERSITY", "RTO, DEMOPUR"])
+        expect([value, text.includes(value)]).toEqual([value, false]);
+  });
   it("a licence credential holds the claims of its policy, and ends with the licence (DV-73)", async () => {
     const valid = await mint(LICENCE);
     const claimsIn = (r: typeof valid) =>
@@ -599,12 +668,17 @@ describe("TI-30 other documents (DV-65)", () => {
     const [y, m, d] = soon.split("-");
     const ending = await mint(LICENCE.map((l) => l.replace("14-08-2041", `${d}-${m}-${y}`)));
     expect(ending.expiresAt).toBe(`${soon}T18:30:00.000Z`);
-    // A page that we cannot read in full gives only the kind of the paper.
+    // A page that we cannot read in full gives what is clear, and says what is not (DV-77).
     const unclear = await mint(LICENCE.map((l) => l.replace("ACTIVE", "UNDER REVIEW")));
+    expect(unclear.incomplete).toEqual(["LICENCE_STATUS"]);
     expect(claimsIn(unclear)).toEqual({
-      documentVerified: true,
+      signedBy: "ProofPass Test Locker",
+      issuerRecognised: true,
+      trustRoot: "Root",
+      signedOn: "2026-06-01",
       documentType: "Driving licence",
-      issuingAuthority: "ProofPass Test Locker",
+      holderName: "Demo Holder One",
+      documentDate: "2020-10-01",
     });
   });
 });

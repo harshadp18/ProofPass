@@ -26,7 +26,7 @@ import { drawLetter, encrypt, LETTER_PASSWORD, savePlain } from './aadhaar-lette
 import { buildBody, buildText, signBody, tamper, toText, type Person } from './aadhaar-payload';
 import { DEMO_QR_KID } from '../src/trust/qr-issuers';
 import { signQr } from './marksheet-qr';
-import { DEGREE, INCOME, LICENCE, MARKSHEET_10 } from './locker-pages';
+import { DEGREE, DEGREE_CELLS, INCOME, LICENCE, LICENCE_CELLS, MARKSHEET_10 } from './locker-pages';
 import { qrPng, textQrPng } from './png';
 
 const KEYS = resolve(homedir(), '.proofpass');
@@ -168,6 +168,15 @@ const pdfs = {
   'locker-degree': await signPdf(await draw({ lines: DEGREE }), locker),
   'locker-licence': await signPdf(await draw({ lines: LICENCE }), locker),
   'locker-income': await signPdf(await draw({ lines: INCOME }), locker),
+  // The layouts of DigiLocker itself, in two columns (DV-77).
+  'locker-licence-locker': await signPdf(await draw({ cells: LICENCE_CELLS }), locker),
+  'locker-licence-expired': await signPdf(
+    await draw({
+      cells: LICENCE_CELLS.map(([x, y, text]) => [x, y, text.replace('15-03-2045', '15-03-2024')]),
+    }),
+    locker,
+  ),
+  'locker-degree-nad': await signPdf(await draw({ cells: DEGREE_CELLS }), locker),
 };
 for (const [name, { certificate }] of [
   ['demo-root', root],

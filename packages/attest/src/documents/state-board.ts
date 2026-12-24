@@ -8,8 +8,8 @@ import { toMarksheetClaims } from '../marksheet/claims';
 import type { RawMarksheet } from '../marksheet/profiles/profile';
 import { linesOfRows, type Row } from '../marksheet/rows';
 import type { ReadDocument } from './document';
-import { partRows, valuesAt, type Labels, type PartRow, type Value } from './labels';
-import { one, outcomeWord, personName, type Outcome } from './lines';
+import { partRows, valuesAt, wholeName, type Labels, type PartRow } from './labels';
+import { one, outcomeWord, type Outcome } from './lines';
 
 const LABELS: Labels = {
   name: /candidate['’]?s? (?:full )?name|(?:full )?name of (?:the )?(?:candidate|student)|student['’]?s? (?:full )?name/,
@@ -49,17 +49,6 @@ export type StateBoardResult = {
   kind: 'CLASS_10' | 'CLASS_12';
   document: ReadDocument;
 };
-
-/** A long name goes on in the next line, at the same place, in a row without any label. */
-function wholeName(value: Value, rows: readonly PartRow[]): string | null {
-  const first = personName(value.text);
-  const below = rows[value.row + 1]?.parts;
-  const more =
-    below?.length === 1 && below[0]!.label === null && Math.abs(below[0]!.x - value.x) < 4
-      ? personName(below[0]!.text)
-      : null;
-  return first && more ? `${first} ${more}` : first;
-}
 
 function outcomeIn(rows: readonly PartRow[], page: readonly Row[]): Outcome | null {
   const labelled = valuesAt(rows, 'result').map((v) => outcomeWord(v.text) ?? 'OTHER');

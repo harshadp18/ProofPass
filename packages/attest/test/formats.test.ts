@@ -322,11 +322,20 @@ describe('TA-29 who signed', () => {
       });
     }
   });
-  it('no policy can be answered with a signed document', () => {
+  it('only its own policy can be answered with a signed document', () => {
     expect(VCTS_BY_KIND.BRIDGE).toContain(VCT.SIGNED_DOCUMENT);
     expect(SEED_POLICIES.length).toBeGreaterThan(0);
     for (const policy of SEED_POLICIES)
-      expect([policy.id, policy.vcts.includes(VCT.SIGNED_DOCUMENT)]).toEqual([policy.id, false]);
+      expect([policy.id, policy.vcts.includes(VCT.SIGNED_DOCUMENT)]).toEqual([
+        policy.id,
+        policy.id === 'signed-document-check',
+      ]);
+    // It shows whether ProofPass knows the signer, and never the name on the document.
+    const own = SEED_POLICIES.find((p) => p.id === 'signed-document-check')!;
+    expect(own.vcts).toEqual([VCT.SIGNED_DOCUMENT]);
+    expect(own.requiredClaims).toEqual(['signedBy', 'issuerRecognised']);
+    expect(own.optionalClaims).toContain('documentType');
+    expect(own.forbiddenClaims).toEqual(['holderName']);
   });
   it('the name of a board on the certificate of an officer is not enough', async () => {
     const officer = await signer(subCa, { documentSigner: false });

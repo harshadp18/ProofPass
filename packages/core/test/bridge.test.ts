@@ -117,7 +117,7 @@ describe('TC-28 bridge claim schemas and kinds', () => {
       const expected = withMarks.includes(vct)
         ? ['percentageOrCgpa']
         : vct === VCT.SIGNED_DOCUMENT
-          ? ['signedOn', 'documentType', 'holderName']
+          ? ['signedOn', 'documentType', 'holderName', 'issuingAuthority', 'documentDate']
           : [];
       expect(optionalClaims(vct), vct).toEqual(expected);
       for (const name of CLAIM_NAMES[vct]) {

@@ -21,7 +21,7 @@ const EXPECTED_DISCLOSURES = {
   [VCT.DEGREE_CERTIFICATE]: 7,
   [VCT.DRIVING_LICENCE]: 6,
   [VCT.DIGILOCKER_DOCUMENT]: 3,
-  [VCT.SIGNED_DOCUMENT]: 6,
+  [VCT.SIGNED_DOCUMENT]: 8,
 } as const;
 
 describe('TC-03 / TC-04 issuance', () => {

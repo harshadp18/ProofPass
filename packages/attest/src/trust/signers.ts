@@ -24,12 +24,17 @@ export interface PdfSigner {
   /** `serialNumber` of the subject. Only when two genuine certificates had the same value. */
   orgSerials?: readonly string[];
   mayIssue: readonly DocumentKind[];
-  /** Not set: the name was read in the certificate of a genuine file. */
-  confirmed?: false;
+  /** `true`: the name was read in the certificate of a genuine file. `false`: it is the legal name only. */
+  confirmed?: boolean;
   /** The institution signs with the certificate of an officer, seen in a genuine file. */
   allowOfficerCert?: boolean;
   /** Test signers count only under the test root, and real ones only under a CCA India root. */
   evidence: Evidence;
+  /**
+   * One of the two organisations that sign for DigiLocker. The papers of DigiLocker are named after it
+   * only when the signed text mentions DigiLocker too (DV-77).
+   */
+  isDigiLocker?: true;
   /** Name of a document locker, as the issuing authority of its papers (DV-65). */
   authority?: string;
 }
@@ -57,6 +62,8 @@ export const PDF_SIGNERS: readonly PdfSigner[] = [
     id: 'digilocker',
     label: 'DigiLocker (Digital India Corporation)',
     organisations: ['DIGITAL INDIA CORPORATION'],
+    confirmed: true,
+    isDigiLocker: true,
     mayIssue: DOCUMENT_KINDS,
     evidence: 'OFFICIAL',
     authority: 'DigiLocker / Digital India Corporation',
@@ -65,29 +72,46 @@ export const PDF_SIGNERS: readonly PdfSigner[] = [
     // Read from a genuine marksheet of DigiLocker, signed on 3 September 2025. The division signed for
     // DigiLocker before Digital India Corporation did.
     id: 'digilocker-negd',
-    label: 'DigiLocker (National e-Governance Division, NeGD)',
+    label: 'DigiLocker (NeGD)',
     organisations: ['NATIONAL E-GOVERNANCE DIVISION'],
+    confirmed: true,
+    isDigiLocker: true,
     mayIssue: DOCUMENT_KINDS,
     evidence: 'OFFICIAL',
     authority: 'DigiLocker / National e-Governance Division',
   },
   ...(
     [
-      // The FAQ of DigiLocker names this ministry as the signer of driving licences.
-      ['morth', 'Ministry of Road Transport and Highways', ['OTHER']],
-      ['cbse', 'Central Board of Secondary Education', ['CLASS_10', 'CLASS_12']],
-      ['cisce', 'Council for the Indian School Certificate Examinations', ['CLASS_10', 'CLASS_12']],
+      // The FAQ of DigiLocker names this ministry as the signer of driving licences, and a licence of
+      // 2023 shows it. Nobody has seen its certificate, so these are the likely ways to write it.
       [
-        'msbshse',
-        'Maharashtra State Board of Secondary and Higher Secondary Education',
+        'morth',
+        [
+          'Ministry of Road Transport and Highways',
+          'Ministry of Road Transport & Highways',
+          'Ministry of Road Transport and Highways, Government of India',
+          'Ministry of Road Transport & Highways, Government of India',
+          'Ministry of Road Transport and Highways (MoRTH)',
+        ],
+        ['OTHER'],
+      ],
+      ['cbse', ['Central Board of Secondary Education'], ['CLASS_10', 'CLASS_12']],
+      [
+        'cisce',
+        ['Council for the Indian School Certificate Examinations'],
         ['CLASS_10', 'CLASS_12'],
       ],
-      ['mumbai', 'University of Mumbai', ['DEGREE']],
+      [
+        'msbshse',
+        ['Maharashtra State Board of Secondary and Higher Secondary Education'],
+        ['CLASS_10', 'CLASS_12'],
+      ],
+      ['mumbai', ['University of Mumbai'], ['DEGREE']],
     ] as const
-  ).map(([id, name, mayIssue]): PdfSigner => ({
+  ).map(([id, organisations, mayIssue]): PdfSigner => ({
     id,
-    label: name,
-    organisations: [name],
+    label: organisations[0],
+    organisations,
     mayIssue,
     evidence: 'OFFICIAL',
     confirmed: false,

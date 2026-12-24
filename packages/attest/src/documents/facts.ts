@@ -44,7 +44,7 @@ export function factsOf(
   if (claims) return { kind: raw.examLevel, document: { vct: VCT.MARKSHEET, claims } };
   const stateBoard = readStateBoard(rows);
   if (stateBoard !== undefined) return stateBoard;
-  const licence = readLicence(lines, at);
+  const licence = readLicence(lines, at, rows);
   if (licence) return { kind: 'OTHER', document: licence };
   const degree = readDegree(lines, at);
   if (degree) return { kind: 'DEGREE', document: degree };
@@ -61,11 +61,16 @@ const GROUPED = /(?<![\dX*-])(?:[X*]{4}|\d{4}) (?:[X*]{4}|\d{4}) \d{4}(?![\dX*-]
 const BIRTH = /\b(?:DOB|date of birth|year of birth|YOB)\b/i;
 const GENDER = /\b(?:male|female|transgender)\b/i;
 
+/** Papers with other numbers in the same groups, also of DigiLocker. */
+const OTHER_NUMBER = /\b(?:APAAR|academic bank of credits?|ABC ID|ABHA|e-?shram|UAN)\b/i;
+
 /** An Aadhaar PDF is only recognised, never read: its QR code has its own tab and consent text (DV-70). */
 export const isAadhaar = (lines: readonly string[]): boolean =>
   typeOf(lines) === 'Aadhaar' ||
   (lines.some((l) => AUTHORITY.test(l)) && lines.some((l) => NUMBER.test(l))) ||
-  [GROUPED, BIRTH, GENDER].every((sign) => lines.some((l) => sign.test(l)));
+  ([GROUPED, BIRTH, GENDER].every((sign) => lines.some((l) => sign.test(l))) &&
+    typeOf(lines) === 'Other document' &&
+    !lines.some((l) => OTHER_NUMBER.test(l)));
 
 /**
  * Does the certificate in the signature name UIDAI? A signature is never compressed, so the bytes of the

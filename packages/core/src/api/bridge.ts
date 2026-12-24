@@ -83,6 +83,30 @@ export const SignatureDates = z.object({
 });
 export type SignatureDates = z.infer<typeof SignatureDates>;
 
+/**
+ * Why a genuine paper is only a "Signed document" (DV-77): what could not be read, or why it is not
+ * more. Codes only, never text of the page.
+ */
+export const IncompleteSchema = z.enum([
+  'PAGE',
+  'NAME',
+  'BIRTH_DATE',
+  'EXPIRY_DATE',
+  'DATES',
+  'LICENCE_STATUS',
+  'LICENCE_NOT_VALID',
+  'BOARD',
+  'EXAM',
+  'YEAR',
+  'RESULT',
+  'MARKS',
+  'UNIVERSITY',
+  'DEGREE',
+  'AWARD',
+  'DETAILS',
+]);
+export type Incomplete = z.infer<typeof IncompleteSchema>;
+
 /** A rejected document is a 200 with `minted: false`, never an HTTP error. */
 export const AttestResponse = z.discriminatedUnion('minted', [
   z.object({
@@ -96,6 +120,7 @@ export const AttestResponse = z.discriminatedUnion('minted', [
     credential: z.string(),
     expiresAt: Iso,
     signature: SignatureDates.optional(),
+    incomplete: z.array(IncompleteSchema).max(8).optional(),
   }),
   z.object({
     minted: z.literal(false),

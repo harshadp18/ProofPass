@@ -10,6 +10,7 @@ import {
   AttestResponse,
   AttestSignedQrRequest,
   type AttestReason,
+  type Incomplete,
   type SignatureDates,
   type Verdict,
 } from "@proofpass/core/api/bridge";
@@ -69,6 +70,9 @@ export const OTHER_FIXTURES = [
   { file: "locker-degree.pdf", label: "Degree certificate" },
   { file: "locker-licence.pdf", label: "Driving licence" },
   { file: "locker-income.pdf", label: "Income certificate" },
+  { file: "locker-licence-locker.pdf", label: "Licence, DigiLocker layout" },
+  { file: "locker-licence-expired.pdf", label: "Expired licence" },
+  { file: "locker-degree-nad.pdf", label: "Degree, DigiLocker layout" },
 ] as const;
 export const AADHAAR_FIXTURES = [
   { file: "aadhaar-holder-one.png", label: "Demo Holder One" },
@@ -152,11 +156,45 @@ export function reasonText(
   return named ? `${text.slice(0, -1)}: ${detail.slice(0, MAX_DETAIL)}.` : text;
 }
 
-/** What "Signature verified" does not mean for a signed document (DV-69). */
-export function signedDocumentText(claims: Record<string, unknown>): string {
-  return claims.issuerRecognised === true
+const UNREAD: Partial<Record<Incomplete, string>> = {
+  NAME: "name",
+  BIRTH_DATE: "birth date",
+  EXPIRY_DATE: "expiry date",
+  LICENCE_STATUS: "status of the licence",
+  BOARD: "board",
+  EXAM: "exam",
+  YEAR: "year",
+  RESULT: "result",
+  MARKS: "percentage or CGPA",
+  UNIVERSITY: "university",
+  DEGREE: "degree",
+};
+const REST = "The credential holds only what is clear.";
+
+/** What "Signature verified" does not mean for a signed document, and what is missing (DV-69, DV-77). */
+export function signedDocumentText(
+  claims: Record<string, unknown>,
+  incomplete: readonly Incomplete[] = [],
+): string {
+  const signer = String(claims.signedBy).slice(0, MAX_DETAIL);
+  if (claims.issuerRecognised !== true)
+    return `Signed by ${signer}. ProofPass does not recognise this organisation as an issuer.`;
+  if (incomplete.includes("PAGE"))
+    return `Genuine ${claims.documentType === "DigiLocker document" ? "DigiLocker document" : `document signed by ${signer}`}. We could not read its details.`;
+  if (incomplete.includes("LICENCE_NOT_VALID"))
+    return "The signature is genuine, but this licence is not valid today. It can't be used to prove a valid licence.";
+  if (incomplete.includes("DATES"))
+    return `The signature is genuine, but the dates on this document do not fit together. ${REST}`;
+  if (incomplete.includes("AWARD"))
+    return `The signature is genuine, but the document does not clearly say that the degree was awarded. ${REST}`;
+  const missing = incomplete.flatMap((code) => UNREAD[code] ?? []);
+  if (missing.length > 0) {
+    const last = missing.pop()!;
+    return `The signature is genuine, but we could not read the ${missing.length > 0 ? `${missing.join(", ")} and ` : ""}${last}. ${REST}`;
+  }
+  return incomplete.length > 0
     ? "The signature is genuine, but we could not read every detail."
-    : `Signed by ${String(claims.signedBy).slice(0, MAX_DETAIL)}. ProofPass does not recognise this organisation as an issuer.`;
+    : "The signature is genuine. ProofPass does not read the details of this kind of document.";
 }
 
 /** A message for the holder. */

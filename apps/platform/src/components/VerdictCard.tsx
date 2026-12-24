@@ -38,7 +38,9 @@ export function VerdictCard({ checked }: { checked: CheckedDocument }) {
           {text}
         </h2>
         <p className="mt-1.5 text-[14px] leading-[20px] text-ink [overflow-wrap:anywhere]">
-          {signed ? signedDocumentText(signed) : reasonText(result, checked.sent)}
+          {signed
+            ? signedDocumentText(signed, checked.minted ? checked.result.incomplete : [])
+            : reasonText(result, checked.sent)}
         </p>
         {result.reason !== "OK" && (
           <p className="mt-1.5 font-mono text-[11px] text-muted">{result.reason}</p>
