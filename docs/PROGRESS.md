@@ -16,9 +16,9 @@ After a context reset: read `CLAUDE.md`, `docs/BUILD_PLAN.md` and this file, the
 | 8 Fixes and release `v1.0.0` | done, 23 December |
 | 8.1 `v1.0.1`: DigiLocker class 12 marksheet, two pinned intermediate certificates | done, 23 December |
 | 8.2 Brand link to the main page, "Sign out" in the wallet (DV-62) | done, 24 December |
-| 8.3 One login page, sign-up everywhere, live links only, DigiLocker documents, marksheet pictures, extension without a build (DV-63 to DV-67) | built; see "Next step" |
+| 8.3 One login page, sign-up everywhere, live links only, DigiLocker documents, marksheet pictures, extension without a build (DV-63 to DV-67) | done, 24 December |
 
-**Next step:** the project owner checks the genuine DigiLocker marksheet: `pnpm --filter @proofpass/attest inspect <file.pdf> --fields` prints no value, only which fields were found. The file itself stays private.
+**Next step:** the project owner checks genuine DigiLocker files of each kind (TA-13): `pnpm --filter @proofpass/attest inspect <file.pdf> --fields` prints no value, only which fields were found. The files themselves stay private.
 
 **Known problems:** none open. Fonts are self-hosted (`public/fonts`, `src/app/fonts.css`), so a build needs no download.
 
@@ -31,9 +31,11 @@ After a context reset: read `CLAUDE.md`, `docs/BUILD_PLAN.md` and this file, the
 | Document Bridge | https://proofpass-bridge.vercel.app | `bridge-admin@demo.proofpass` |
 | Demo Cinema | https://democinema-proofpass.vercel.app | — |
 
+- Access codes for sign-up: `ADMIN_SIGNUP_SECRET` in `platform.env`, `ISSUER_SIGNUP_SECRET` in `college.env` and `bridge.env`, in the same folder. An empty value closes the sign-up.
 - The passwords are the `SEED_*` variables in `%USERPROFILE%\.proofpass\prod\platform.env`, `college.env` and `bridge.env`. They differ from the local ones. Back up this folder: the signing keys in the database cannot be opened without it.
 - Registered on Base Sepolia: college `0xbb5a797f4b73f9b1cb396624d4e2324b2ddb1c63e2d9eeb5648d84b91c1223c4`, bridge `0xa5600da5613c38641e269be05a74c47f807b043c72209b4a54ed0fee65cd0a0a`.
 - Deploy the committed files: `pnpm exec tsx scripts/prod.ts deploy [platform|college|bridge|partner]`; changed variables: `env`, then `push`, before that.
+- A change of the credential types or policies in `packages/core` needs a deployment of **all four** apps: Demo Cinema checks the answers of the platform with the same schemas.
 - Commands against Neon need the resolver on this network: `node --import ./scripts/neon-dns.mjs --env-file=<file in .proofpass/prod> ...`
 - Smoke test: `$p = "$env:USERPROFILE/.proofpass/prod"; node --env-file=$p/college.env --env-file=$p/platform.env --import tsx scripts/smoke.ts --platform https://proofpass-platform.vercel.app --issuer https://proofpass-college-demo.vercel.app`
 - Wallets of the demo students: open `/wallet/setup`, enter the wallet email as "Username" and the value of `SEED_STUDENT_PASSWORD` (in `students.env`) as "Passphrase". Each student needs an own browser profile, or "Switch account or reset" on the unlock page in between (it deletes the wallet of the former student).

@@ -1,4 +1,4 @@
-/** TE-24 to TE-26 and TE-31: a checked document becomes a credential, a changed one does not. */
+/** TE-24 to TE-26, TE-28, TE-31 and TE-42: a checked document becomes a credential, a changed one does not. */
 import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { BRIDGE, PLATFORM } from "./env";
@@ -14,6 +14,8 @@ let holder: Page;
 let verifier: Page;
 const consoleErrors: string[] = [];
 const sent: { url: string; body: Buffer }[] = [];
+/** Times of the document checks in the last minute. */
+let checks: number[] = [];
 
 test.beforeAll(async ({ browser }) => {
   holder = await openPage(browser, consoleErrors);
@@ -21,7 +23,13 @@ test.beforeAll(async ({ browser }) => {
   holder.on("request", (r) => {
     const body = r.postDataBuffer();
     if (body) sent.push({ url: r.url(), body });
+    if (/\/attest\/(?!nonce)/.test(r.url())) checks.push(Date.now());
   });
+});
+test.beforeEach(async () => {
+  // The deployed bridge checks 10 documents a minute for one address; one test needs up to 6.
+  checks = checks.filter((time) => time > Date.now() - 61_000);
+  if (BRIDGE.startsWith("https:") && checks.length > 4) await holder.waitForTimeout(61_000);
 });
 test.afterAll(async () => {
   for (const page of [holder, verifier]) await page.context().close();
