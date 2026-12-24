@@ -111,6 +111,25 @@ export function stateBoardFields(
   };
 }
 
+/** From a picture (DV-79): what the label profile finds, also when the heading was not readable. */
+export function stateBoardPicture(
+  rows: readonly Row[],
+): Omit<RawMarksheet, 'examLevel'> | undefined {
+  const sure = stateBoardFields(rows);
+  if (sure !== null) return sure;
+  const parts = partRows(rows, LABELS);
+  const lines = linesOfRows(rows);
+  const boards = [...lines.join(' ').matchAll(BOARD)].map((m) => m[0].replace('&', 'and'));
+  return {
+    studentName: one(valuesAt(parts, 'name').flatMap((v) => wholeName(v, parts) ?? [])) ?? null,
+    institutionOrBoard: one(boards) ?? '',
+    examTitle: '',
+    passingYear: one(lines.flatMap((l) => HELD.exec(l)?.[1] ?? [])) ?? null,
+    result: outcomeIn(parts, rows),
+    percentageOrCgpa: percentageIn(parts),
+  };
+}
+
 /**
  * `undefined`: not a paper of such a board, so another reader may try. `null`: it is one, but a value
  * is missing, unclear or contradictory, and nobody may guess it.

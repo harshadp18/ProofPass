@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { DEGREE, INCOME, LICENCE, MARKSHEET_10 } from '../scripts/locker-pages';
 import { maskNumbers, pageOfWords, scannedPaper, type ScannedWord } from '../src/browser';
+import { repairHeadings } from '../src/documents/headings';
 
 const AT = new Date('2026-12-24T12:00:00Z');
 const HSC = [
@@ -116,5 +117,91 @@ describe('TA-36 identity numbers become dots', () => {
       'Goodwill Bells',
     ])
       expect(maskNumbers(text)).toBe(text);
+  });
+});
+
+describe('TA-44 what the recognition got wrong', () => {
+  it('is put right only in fixed headings and labels', () => {
+    for (const [read, printed] of [
+      [
+        'Maharashtra State Board 0f Secondary and Hlgher Secondary Educatlon, Pune',
+        'Maharashtra State Board of Secondary and Higher Secondary Education, Pune',
+      ],
+      ['HIGHER SEC0NDARY CERTIF1CATE EXAMINATION', 'Higher Secondary Certificate Examination'],
+      ['HIGHERSECONDARY CERTIFICATE EXAMINATION', 'Higher Secondary Certificate Examination'],
+      ['HlGHERSECONDARYCERTlFICATE EXAMlNATI0N', 'Higher Secondary Certificate Examination'],
+      ['STATEMENT 0F MARKS', 'Statement of Marks'],
+      ["CANDIDATE'S FULI NAME : Exampel Ho1der", "Candidate's Full Name : Exampel Ho1der"],
+      ['Percentaqe 81.5O', 'Percentage 81.5O'],
+    ] as const)
+      expect(repairHeadings(read)).toBe(printed);
+    // What is right stays as it is printed, and one examination never becomes another.
+    for (const text of [
+      'HIGHER SECONDARY CERTIFICATE EXAMINATION',
+      'SECONDARY SCHOOL CERTIFICATE EXAMINATION',
+      'HIGHER SECONDARY SCHOOL CERTIFICATE EXAMINATION',
+      'Rajasthan Board of Secondary Education',
+      'Kerala Board of Higher Secondary Education',
+      'Telangana State Board of Secondary and Higher Secondary Education',
+      'University of Madras',
+      'Example Holder',
+      'Result: PASS',
+      'FEBRUARY 2025',
+      '',
+    ])
+      expect(repairHeadings(text)).toBe(text);
+  });
+  it('does not stop the fields from being read', () => {
+    const read = HSC.map((l) =>
+      l
+        .replace('Board of', 'Board 0f')
+        .replace('CERTIFICATE', 'CERTIFlCATE')
+        .replace('FULL', 'FULI'),
+    );
+    expect(scan(read)).toEqual(scan(HSC));
+  });
+  it('and lost spaces come back in the name of a board, but never in a name', () => {
+    const read = scan([
+      '| Demo State Board ofHigherSecondary Education || |',
+      ...HSC.slice(1).map((l) => l.replace('Example Holder', 'Example McHolder')),
+    ]);
+    const values = Object.fromEntries(read.fields.map((f) => [f.label, f.value]));
+    expect(values.Board).toBe('Demo State Board of Higher Secondary Education');
+    expect(values.Name).toBe('Example McHolder');
+    expect(read.type).toBe('Class 12 marksheet');
+  });
+  it('and without a readable heading the labelled values stay', () => {
+    const read = scan(HSC.map((l) => l.replace('HIGHER SECONDARY CERTIFICATE EXAM', '~ ~')));
+    const values = Object.fromEntries(read.fields.map((f) => [f.label, f.value]));
+    expect(values).toMatchObject({
+      Name: 'Example Holder',
+      Exam: '',
+      Year: '2025',
+      Result: 'PASS',
+      'Percentage or CGPA': '81.50%',
+    });
+  });
+  it('a page without a known heading becomes a marksheet only when the holder says so', () => {
+    const page = ['Example Holder', 'some words of a page', 'Result: PASS'];
+    const asked = scannedPaper(pageOfWords(wordsOf(page)), AT, true);
+    expect(asked).toMatchObject({ kind: 'UNKNOWN', type: 'Marksheet' });
+    expect(asked.fields.map((f) => [f.label, f.value])).toEqual([
+      ['Name', ''],
+      ['Board', ''],
+      ['Exam', ''],
+      ['Year', ''],
+      ['Result', 'PASS'],
+      ['Percentage or CGPA', ''],
+    ]);
+    expect(scan(page)).toEqual({
+      kind: 'UNKNOWN',
+      type: 'Other document',
+      fields: [{ label: 'Name', value: '' }],
+    });
+    // The holder can't make another paper a marksheet, and an Aadhaar stays one.
+    expect(scannedPaper(pageOfWords(wordsOf(INCOME)), AT, true).type).toBe('Income certificate');
+    expect(scannedPaper(pageOfWords(wordsOf(['Mera Aadhaar, Meri Pehchaan'])), AT, true).kind).toBe(
+      'AADHAAR',
+    );
   });
 });

@@ -39,6 +39,8 @@ export type Chosen =
 /** A picture without a signature: its text was read here, and nothing of it is ever sent (DV-75). */
 export interface Scanned {
   scanned: ScannedPaper;
+  /** The picture has a QR code that nobody here can check. */
+  hasCode: boolean;
 }
 
 /** Off: every picture without a signed QR code is refused. */
@@ -207,7 +209,12 @@ export class DocumentError extends Error {
   readonly code?: string;
   /** The document belongs in the Aadhaar tab, which has its own consent text. */
   readonly aadhaar?: boolean;
-  constructor(message: string, more: { title?: string; code?: string; aadhaar?: boolean } = {}) {
+  /** One more line under the message. */
+  readonly note?: string;
+  constructor(
+    message: string,
+    more: { title?: string; code?: string; aadhaar?: boolean; note?: string } = {},
+  ) {
     super(message);
     Object.assign(this, more);
   }
@@ -259,13 +266,26 @@ function checkSize(file: Blob) {
     throw new DocumentError("This file is too large. Use a file under 30 MB.");
 }
 
+/** Turned as the camera says (EXIF). */
+async function openPicture(file: Blob): Promise<ImageBitmap> {
+  try {
+    return await createImageBitmap(file, { imageOrientation: "from-image" });
+  } catch {
+    const isHeic = (await kindOf(file)) === "image/heic";
+    throw new DocumentError(
+      isHeic
+        ? "This is a HEIC picture. Save it as JPEG and try again."
+        : "This picture can't be opened here. Use a JPEG, a PNG or the PDF.",
+      { code: isHeic ? "IMAGE_HEIC" : "IMAGE_UNREADABLE" },
+    );
+  }
+}
+
 /** Looks for a signed QR code of a wanted kind in a photo or a screenshot. */
 async function scan(file: Blob, wanted: readonly QrKind[], seen: Seen): Promise<string | null> {
   checkSize(file);
   return withQrReader(async (find) => {
-    const picture = await createImageBitmap(file).catch(() => {
-      throw new DocumentError("This picture can't be opened here. Use a JPEG, a PNG or the PDF.");
-    });
+    const picture = await openPicture(file);
     return find(picture, wanted, seen).finally(() => picture.close());
   });
 }
@@ -362,17 +382,22 @@ export const PICTURE_TITLE = "Picture scanned, not verified";
 export const UNSIGNED_IMAGE_TEXT =
   "Photos and scans can't be verified, because a printed page no longer carries the digital signature. In DigiLocker, open Issued Documents, download the original PDF, and upload that file without opening, editing or printing it first.";
 export const AADHAAR_PICTURE_TEXT = "This looks like an Aadhaar QR code";
+/** No public way to check such a code was found, so it is never opened and never counts as a proof. */
+export const LOCKER_CODE_TEXT =
+  "The picture has a QR code. This code can be checked in the DigiLocker app, if the paper is from DigiLocker. We did not open it, and it proves nothing here.";
+/** Fewer clear words are a caption or a sign, and not a page of a document. */
+const PAGE_WORDS = 12;
 
-/** What the picture says, or `null` when this device finds no kind of document in it. */
-async function scanText(file: Blob): Promise<ScannedPaper | null> {
+/** What the picture says, or `null` when this device finds no document in it. */
+async function scanText(file: Blob, tab: DocumentKind): Promise<ScannedPaper | null> {
   const [{ OcrTimeout, readWords }, { pageOfWords, scannedPaper }] = await Promise.all([
     import("./ocr"),
     import("@proofpass/attest/browser"),
   ]).catch(() => {
     throw new DocumentError(READER_TEXT);
   });
-  const picture = await createImageBitmap(file);
-  const words = await readWords(picture)
+  const picture = await openPicture(file);
+  const { words, clear } = await readWords(picture)
     .catch((e: unknown) => {
       if (e instanceof OcrTimeout)
         throw new DocumentError(
@@ -382,13 +407,14 @@ async function scanText(file: Blob): Promise<ScannedPaper | null> {
       throw new DocumentError(READER_TEXT, { code: "IMAGE_READER" });
     })
     .finally(() => picture.close());
-  const paper = scannedPaper(pageOfWords(words), new Date());
+  const paper = scannedPaper(pageOfWords(words), new Date(), tab === "MARKSHEET");
   if (paper.kind === "AADHAAR")
     throw new DocumentError(
       "This looks like an Aadhaar document, but its QR code can't be read. Take a clearer photo of the QR code and add it in the Aadhaar tab. Nothing was saved.",
       { title: "Aadhaar QR code needed", code: "AADHAAR_NO_QR", aadhaar: true },
     );
-  return paper.kind === "UNKNOWN" ? null : paper;
+  // Fields that could not be read stay empty for the holder, but an empty page makes no card.
+  return clear >= PAGE_WORDS || paper.fields.some((f) => f.value) ? paper : null;
 }
 
 /**
@@ -418,9 +444,27 @@ export async function readSignedDocument(
       aadhaar: true,
     });
   if (text !== null) return { send: "SIGNED_QR", payload: text };
-  const scanned = canScanImages ? await scanText(image) : null;
-  if (scanned) return { scanned };
-  throw new DocumentError(UNSIGNED_IMAGE_TEXT, { title: PICTURE_TITLE, code: "UNSIGNED_IMAGE" });
+  const hasCode = seen.other !== null;
+  const scanned = canScanImages ? await scanText(image, tab) : null;
+  if (scanned) return { scanned, hasCode };
+  throw new DocumentError(UNSIGNED_IMAGE_TEXT, {
+    title: PICTURE_TITLE,
+    code: "UNSIGNED_IMAGE",
+    ...(hasCode ? { note: LOCKER_CODE_TEXT } : {}),
+  });
+}
+
+/** "Verify with the original PDF" (DV-79): another picture would prove no more than the first. */
+export async function readOriginalPdf(
+  file: Blob,
+  tab: DocumentKind,
+  password?: string,
+): Promise<Chosen> {
+  if ((await kindOf(file)) !== "PDF")
+    throw new DocumentError("Use the signed PDF, exactly as you downloaded it.", {
+      code: "NOT_A_PDF",
+    });
+  return readAnyPdf(file, tab, password);
 }
 
 type Checked =

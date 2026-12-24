@@ -2,16 +2,19 @@
 
 import { maskNumbers, type ScannedField, type ScannedPaper } from "@proofpass/attest/browser";
 import { useState } from "react";
+import { LOCKER_CODE_TEXT } from "@/lib/wallet/documents";
 import { Banner, Button, Field, Pill } from "./ui";
 
 /** The holder checks what was read from a picture. The result is a card, never a credential (DV-75). */
 export function ScannedForm({
   paper,
+  hasCode,
   saving,
   onSave,
   onDiscard,
 }: {
   paper: ScannedPaper;
+  hasCode: boolean;
   saving: boolean;
   onSave: (fields: ScannedField[]) => void;
   onDiscard: () => void;
@@ -45,8 +48,12 @@ export function ScannedForm({
       ))}
       <Banner tone="info" animate={false}>
         This card is a note for you. It has no digital signature, so it can&apos;t answer a request and
-        no verifier sees it. The picture is not saved and nothing is sent.
+        no verifier sees it. The picture is not saved and nothing is sent. To get a verified credential,
+        save the card and choose &quot;Verify with the original PDF&quot; on it.
       </Banner>
+      {hasCode && (
+        <p className="text-[13px] leading-[19px] text-muted">{LOCKER_CODE_TEXT}</p>
+      )}
       <div className="flex flex-wrap gap-2">
         <Button
           variant="primary"

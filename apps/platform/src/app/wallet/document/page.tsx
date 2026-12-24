@@ -35,17 +35,20 @@ import {
   OTHER_FIXTURES,
   PasswordNeeded,
   readAadhaarFile,
+  readOriginalPdf,
   readSignedDocument,
   refuseLegacyQr,
   type CheckedDocument,
   type Chosen,
   type DocumentKind,
+  type Scanned,
 } from "@/lib/wallet/documents";
 import { InvalidCredentialError, resolveIssuer } from "@/lib/wallet/offers";
-import { differsFromWallet } from "@/lib/wallet/names";
+import { differsFromWallet, matchesCard } from "@/lib/wallet/names";
 import { useCredentials, useWalletStore } from "@/lib/wallet/store";
+import type { ScannedCard } from "@/lib/wallet/vault";
 import { claimLabel, hostOf } from "@/lib/wallet/view";
-import type { ScannedField, ScannedPaper } from "@proofpass/attest/browser";
+import type { ScannedField } from "@proofpass/attest/browser";
 import { VCT, VCT_DISPLAY_NAMES } from "@proofpass/core/vct";
 
 type Mode = "upload" | "fixture" | "camera";
@@ -79,10 +82,11 @@ interface Problem {
   title?: string;
   code?: string;
   aadhaar?: boolean;
+  note?: string;
 }
 const problemOf = (e: unknown): Problem =>
   e instanceof DocumentError
-    ? { text: e.message, title: e.title, code: e.code, aadhaar: e.aadhaar }
+    ? { text: e.message, title: e.title, code: e.code, aadhaar: e.aadhaar, note: e.note }
     : { text: e instanceof InvalidCredentialError ? e.message : messageOf(e) };
 
 const TAB_OF = {
@@ -141,7 +145,12 @@ export default function WalletDocumentPage() {
   const [password, setPassword] = useState("");
   const [chosen, setChosen] = useState<Chosen | null>(null);
   /** Read from a picture. Of this nothing is sent, so there is nothing to agree to. */
-  const [scanned, setScanned] = useState<ScannedPaper | null>(null);
+  const [scanned, setScanned] = useState<Scanned | null>(null);
+  /** The picture card for which the original PDF is checked, and whether the PDF belongs to it. */
+  const [card, setCard] = useState<ScannedCard | null>(null);
+  const [cardMatch, setCardMatch] = useState(false);
+  const original = useWalletStore((s) => s.original);
+  const setOriginal = useWalletStore((s) => s.setOriginal);
   const [agreed, setAgreed] = useState(false);
   const [question, setQuestion] = useState<Question | null>(null);
   const [checking, setChecking] = useState(false);
@@ -188,6 +197,8 @@ export default function WalletDocumentPage() {
     forgetLocked();
     setChosen(null);
     setScanned(null);
+    setCard(null);
+    setCardMatch(false);
     setQuestion(null);
     setChecked(null);
     setOtherName(false);
@@ -201,17 +212,19 @@ export default function WalletDocumentPage() {
     setMode(isPhone ? "camera" : "upload");
   }
 
-  async function read(source: () => Promise<Blob>, secret?: string) {
+  async function read(source: () => Promise<Blob>, secret?: string, of = card, tab = kind) {
     if (reading) return;
     setError(null);
     setReading(true);
     let file: Blob | undefined;
     try {
       file = await source();
-      const found = await (isAadhaar
-        ? readAadhaarFile(file, secret)
-        : readSignedDocument(file, kind, secret));
-      if ("scanned" in found) setScanned(found.scanned);
+      const found = await (of
+        ? readOriginalPdf(file, tab, secret)
+        : tab === "AADHAAR"
+          ? readAadhaarFile(file, secret)
+          : readSignedDocument(file, tab, secret));
+      if ("scanned" in found) setScanned(found);
       else setChosen(found);
       forgetLocked();
     } catch (e) {
@@ -226,6 +239,19 @@ export default function WalletDocumentPage() {
   }
   const readFile = (file: File | null | undefined) => file && void read(async () => file);
   const unlockPdf = () => locked && password && void read(async () => locked.file, password);
+
+  // "Verify with the original PDF" on a picture card in the wallet.
+  useEffect(() => {
+    if (!bridge || !original) return;
+    const tab = /marksheet/i.test(original.card.type) ? "MARKSHEET" : "OTHER";
+    setOriginal(null);
+    setCard(original.card);
+    setKind(tab);
+    setMode("upload");
+    void read(async () => original.file, undefined, original.card, tab);
+    // Once for each chosen file.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bridge, original]);
 
   // A copied screenshot or file can be pasted anywhere on the page.
   const pasting = useRef<(file: File) => void>(() => {});
@@ -283,14 +309,13 @@ export default function WalletDocumentPage() {
     try {
       const { nameInClaims } = await import("@proofpass/attest/browser");
       const found = await checkDocument(chosen, bridge);
-      setOtherName(
-        found.minted &&
-          differsFromWallet(
-            nameInClaims(found.credential.claims) ?? name,
-            credentials,
-            found.credential.evidence === "TEST",
-          ),
-      );
+      if (found.minted) {
+        const { claims, evidence } = found.credential;
+        const holder = nameInClaims(claims) ?? name;
+        setOtherName(differsFromWallet(holder, credentials, evidence === "TEST"));
+        const type = chosen.send === "PDF" ? chosen.paper.type : "";
+        setCardMatch(card !== null && matchesCard(card, { type, name: holder, claims }));
+      }
       setChecked(found);
       setChosen(null);
     } catch (e) {
@@ -306,8 +331,9 @@ export default function WalletDocumentPage() {
     try {
       await addCredential(
         otherName ? { ...checked.credential, nameMatch: "NOT_MATCHED" } : checked.credential,
+        cardMatch ? card?.id : undefined,
       );
-      showToast("Credential added");
+      showToast(cardMatch ? "Verified. The picture card was removed" : "Credential added");
       router.replace("/wallet");
     } catch (e) {
       setError(problemOf(e));
@@ -408,6 +434,7 @@ export default function WalletDocumentPage() {
             }
           >
             {error.text}
+            {error.note && <span className="mt-1.5 block">{error.note}</span>}
             {error.code && (
               <span className="mt-1.5 block font-mono text-[11px] text-muted">{error.code}</span>
             )}
@@ -416,11 +443,18 @@ export default function WalletDocumentPage() {
 
         {scanned && (
           <ScannedForm
-            paper={scanned}
+            paper={scanned.scanned}
+            hasCode={scanned.hasCode}
             saving={adding}
-            onSave={(fields) => void handleScan(scanned.type, fields)}
+            onSave={(fields) => void handleScan(scanned.scanned.type, fields)}
             onDiscard={startOver}
           />
+        )}
+
+        {card && !checked && (
+          <p className="mt-4 text-[14px] leading-[20px] text-muted">
+            Original PDF for your picture card: {card.type}. The credential is made from the PDF only.
+          </p>
         )}
 
         {bridge && !chosen && !scanned && !checked && (
@@ -659,6 +693,13 @@ export default function WalletDocumentPage() {
                     ))}
                   </dl>
                 </div>
+                {card && (
+                  <Banner tone={cardMatch ? "ok" : "warn"} animate={false}>
+                    {cardMatch
+                      ? "This PDF matches the picture. The picture card is removed when you add the credential."
+                      : "This PDF does not match the picture. If you add it, both stay in your wallet."}
+                  </Banner>
+                )}
                 {otherName && <OtherName />}
                 <div className="rounded-[10px] border border-line/10 bg-bg px-4 py-3">
                   <DocumentAssurance nameMatch={otherName ? "NOT_MATCHED" : undefined} />

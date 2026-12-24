@@ -1,13 +1,23 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { formatShortDate } from "@/lib/types";
 import type { ScannedCard as Scan } from "@/lib/wallet/vault";
-import { Button, ConfirmDialog, LinkButton, Pill } from "./ui";
+import { Button, ConfirmDialog, Pill } from "./ui";
 
 /** A card from a picture, in the style of the credential cards but without their colour (DV-75). */
-export function ScannedCard({ scan, onRemove }: { scan: Scan; onRemove: () => void }) {
+export function ScannedCard({
+  scan,
+  onOriginal,
+  onRemove,
+}: {
+  scan: Scan;
+  /** The signed PDF of this document. It is checked like any other PDF (DV-79). */
+  onOriginal: (file: File) => void;
+  onRemove: () => void;
+}) {
   const [open, setOpen] = useState(false);
+  const input = useRef<HTMLInputElement | null>(null);
   return (
     <div className="relative overflow-hidden rounded-[12px] border border-line/12 bg-card p-5 shadow-[0_2px_10px_rgb(26_26_26/0.04)]">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -29,25 +39,33 @@ export function ScannedCard({ scan, onRemove }: { scan: Scan; onRemove: () => vo
           </div>
         ))}
       </dl>
-      <Button variant="secondary" className="mt-4" onClick={() => setOpen(true)}>
-        Get the verified version
-      </Button>
+      <input
+        ref={input}
+        type="file"
+        aria-label={`Original PDF of ${scan.type}`}
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          e.target.value = "";
+          if (file) onOriginal(file);
+        }}
+        className="sr-only"
+      />
+      <div className="mt-4 flex flex-wrap gap-2">
+        <Button variant="primary" onClick={() => input.current?.click()}>
+          Verify with the original PDF
+        </Button>
+        <Button variant="secondary" onClick={() => setOpen(true)}>
+          Remove
+        </Button>
+      </div>
+      <p className="mt-2 text-[13px] leading-[19px] text-muted">
+        DigiLocker → Issued Documents → open the document → Download PDF
+      </p>
       <ConfirmDialog
         open={open}
         eyebrow="Not verified"
-        title="Get the verified version"
-        description={
-          <>
-            <ol className="list-decimal space-y-1 pl-5">
-              <li>Open DigiLocker and go to Issued Documents.</li>
-              <li>Download the original PDF of this document.</li>
-              <li>Add that file here without opening, editing or printing it first.</li>
-            </ol>
-            <LinkButton href="/wallet/document" variant="primary" className="mt-4">
-              Add the PDF
-            </LinkButton>
-          </>
-        }
+        title="Remove this card?"
+        description="The fields that were read from your picture are deleted from this device."
         confirmLabel="Remove this card"
         cancelLabel="Close"
         onConfirm={() => {

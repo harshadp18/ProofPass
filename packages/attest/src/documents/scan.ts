@@ -5,11 +5,12 @@
  */
 import { linesOfRows, pageCollector, type PageText } from '../marksheet/rows';
 import { degreeFields } from './degree';
+import { withHeadings } from './headings';
 import { mayBeAadhaar, paperOf, type Paper } from './facts';
 import { licenceFields } from './licence';
 import { certified, names, one, valuesOf } from './lines';
 import { marksheetFields } from './marksheet';
-import { stateBoardFields } from './state-board';
+import { stateBoardPicture } from './state-board';
 
 /** One recognised word, in pixels from the top left corner. */
 export interface ScannedWord {
@@ -21,19 +22,24 @@ export interface ScannedWord {
   size: number;
 }
 
+/** Edges, ruled lines and dirt become words such as "|" or "—". */
+const HAS_TEXT = /[\p{L}\p{N}:%&-]/u;
+
 export function pageOfWords(words: readonly ScannedWord[]): PageText {
   const pages = pageCollector();
   pages.add(
-    words.map((w) => ({
-      str: w.text,
-      hasEOL: false,
-      // The y axis of a PDF goes up.
-      transform: [w.size, 0, 0, w.size, w.left, -w.bottom],
-      width: w.right - w.left,
-      height: w.size,
-    })),
+    words
+      .filter((w) => HAS_TEXT.test(w.text))
+      .map((w) => ({
+        str: w.text,
+        hasEOL: false,
+        // The y axis of a PDF goes up.
+        transform: [w.size, 0, 0, w.size, w.left, -w.bottom],
+        width: w.right - w.left,
+        height: w.size,
+      })),
   );
-  return pages.text;
+  return { ...pages.text, rows: withHeadings(pages.text.rows) };
 }
 
 const DOT = '•';
@@ -63,10 +69,15 @@ export interface ScannedPaper extends Paper {
 
 const HOLDER = '(?:full )?name(?: of(?: the)? (?:holder|applicant|owner))?';
 
-/** `AADHAAR` comes without fields: of that nothing is kept. */
-export function scannedPaper(text: PageText, at: Date): ScannedPaper {
+/**
+ * `AADHAAR` comes without fields: of that nothing is kept. `isMarksheet`: the holder says so, which
+ * helps when the picture does not show it.
+ */
+export function scannedPaper(text: PageText, at: Date, isMarksheet = false): ScannedPaper {
   const lines = linesOfRows(text.rows);
-  const paper = paperOf(text, at);
+  const seen = paperOf(text, at);
+  const paper: Paper =
+    isMarksheet && seen.kind === 'UNKNOWN' ? { kind: 'UNKNOWN', type: 'Marksheet' } : seen;
   // A marksheet can mention an Aadhaar number; an Aadhaar card is never a marksheet.
   const isStudy = paper.kind === 'MARKSHEET' || paper.kind === 'DEGREE';
   if (paper.kind === 'AADHAAR' || (!isStudy && mayBeAadhaar(lines)))
@@ -78,8 +89,8 @@ export function scannedPaper(text: PageText, at: Date): ScannedPaper {
       value: maskNumbers(String(value ?? '')),
     })),
   });
-  if (paper.kind === 'MARKSHEET') {
-    const read = stateBoardFields(text.rows) ?? marksheetFields(lines);
+  if (paper.type === 'Marksheet' || paper.kind === 'MARKSHEET') {
+    const read = stateBoardPicture(text.rows) ?? marksheetFields(lines);
     return form({
       Name: read.studentName,
       Board: read.institutionOrBoard,

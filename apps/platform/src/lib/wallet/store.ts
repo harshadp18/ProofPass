@@ -47,11 +47,15 @@ interface WalletState {
   /** Forgets the key and everything decrypted, in every tab. The encrypted wallet stays on the device. */
   signOut: () => void;
   reset: () => Promise<void>;
-  addCredential: (credential: VaultCredential) => Promise<void>;
+  /** `insteadOf`: the picture card that this credential replaces. */
+  addCredential: (credential: VaultCredential, insteadOf?: string) => Promise<void>;
   removeCredential: (id: string) => Promise<void>;
   /** A card from a picture. It is kept apart from the credentials, so no request can find it. */
   addScan: (scan: Pick<ScannedCard, "type" | "fields">) => Promise<void>;
   removeScan: (id: string) => Promise<void>;
+  /** The PDF that was chosen on a picture card, for the document page. Only in memory. */
+  original: { card: ScannedCard; file: File } | null;
+  setOriginal: (original: { card: ScannedCard; file: File } | null) => void;
   addOpenRequest: (request: OpenRequest) => Promise<void>;
   /** The request was closed somewhere else, so it leaves the inbox without a receipt. */
   dropOpenRequest: (requestId: string) => Promise<void>;
@@ -69,7 +73,13 @@ export interface ProofInput {
   nonce: string;
 }
 
-const LOCKED = { status: "LOCKED", vault: null, key: null, hiddenSince: null } as const;
+const LOCKED = {
+  status: "LOCKED",
+  vault: null,
+  key: null,
+  hiddenSince: null,
+  original: null,
+} as const;
 
 let signOutChannel: BroadcastChannel | null = null;
 
@@ -119,6 +129,7 @@ export const useWalletStore = create<WalletState>((set, get) => {
     failedAttempts: 0,
     cooldownUntil: null,
     toastMessage: null,
+    original: null,
 
     init: async () => {
       if (get().status !== "LOADING") return;
@@ -185,8 +196,12 @@ export const useWalletStore = create<WalletState>((set, get) => {
       });
     },
 
-    addCredential: (credential) =>
-      update((v) => ({ ...v, credentials: [credential, ...v.credentials] })),
+    addCredential: (credential, insteadOf) =>
+      update((v) => ({
+        ...v,
+        credentials: [credential, ...v.credentials],
+        scans: v.scans.filter((s) => s.id !== insteadOf),
+      })),
     removeCredential: (id) =>
       update((v) => ({ ...v, credentials: v.credentials.filter((c) => c.id !== id) })),
     addScan: async ({ type, fields }) => {
@@ -202,6 +217,7 @@ export const useWalletStore = create<WalletState>((set, get) => {
       };
       await update((v) => ({ ...v, scans: [card, ...v.scans] }));
     },
+    setOriginal: (original) => set({ original }),
     removeScan: (id) => update((v) => ({ ...v, scans: v.scans.filter((s) => s.id !== id) })),
     addOpenRequest: async (request) => {
       if (get().vault?.openRequests.some((r) => r.requestId === request.requestId)) return;

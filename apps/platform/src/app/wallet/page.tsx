@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { CredentialCard } from "@/components/CredentialCard";
 import { DocumentAssurance } from "@/components/DocumentAssurance";
@@ -22,6 +23,8 @@ export default function WalletHomePage() {
   const credentials = useMemo(() => stored.map(credentialView), [stored]);
   const scans = useScans();
   const removeScan = useWalletStore((s) => s.removeScan);
+  const setOriginal = useWalletStore((s) => s.setOriginal);
+  const router = useRouter();
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<FilterKey>("all");
 
@@ -177,7 +180,15 @@ export default function WalletHomePage() {
         {scans.length > 0 && (
           <section aria-label="Scanned images" className="grid grid-cols-1 gap-4 md:grid-cols-2">
             {scans.map((scan) => (
-              <ScannedCard key={scan.id} scan={scan} onRemove={() => void removeScan(scan.id)} />
+              <ScannedCard
+                key={scan.id}
+                scan={scan}
+                onOriginal={(file) => {
+                  setOriginal({ card: scan, file });
+                  router.push("/wallet/document");
+                }}
+                onRemove={() => void removeScan(scan.id)}
+              />
             ))}
           </section>
         )}

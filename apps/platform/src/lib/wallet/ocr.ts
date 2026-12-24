@@ -3,38 +3,36 @@
  * its data and the picture stay on this origin, and nothing is sent.
  */
 import type { ScannedWord } from "@proofpass/attest/browser";
+import { drawPage, shapeOf } from "./page-picture";
 
-/** Smaller pictures are doubled up to this size: thin letters are read much better then. */
-const MAX_SIDE = 2000;
 const LIMIT_MS = 30_000;
 
 export class OcrTimeout extends Error {}
 
-function drawn(picture: ImageBitmap): HTMLCanvasElement {
-  const longest = Math.max(picture.width, picture.height);
-  const scale = Math.min(longest * 2, MAX_SIDE) / longest;
-  const canvas = document.createElement("canvas");
-  canvas.width = Math.max(1, Math.round(picture.width * scale));
-  canvas.height = Math.max(1, Math.round(picture.height * scale));
-  const context = canvas.getContext("2d");
-  if (!context) throw new Error("no canvas");
-  context.imageSmoothingQuality = "high";
-  context.fillStyle = "#fff";
-  context.fillRect(0, 0, canvas.width, canvas.height);
-  context.drawImage(picture, 0, 0, canvas.width, canvas.height);
-  return canvas;
+export interface Reading {
+  words: ScannedWord[];
+  /** Words that were read without much doubt. */
+  clear: number;
 }
+const SURE = 60;
+const isWord = (text: string) => (text.match(/\p{L}/gu)?.length ?? 0) >= 3;
+/** So many clear words, or such a part of all words, and the page is not upside down. */
+const ENOUGH = 25;
+const ENOUGH_SHARE = 0.5;
 
-/** The words of a picture with their places. Ends after 30 seconds, whatever the worker does. */
-export async function readWords(picture: ImageBitmap): Promise<ScannedWord[]> {
-  const canvas = drawn(picture);
+/**
+ * The words of a photo with their places, on a page that is drawn straight. Ends after 30 seconds,
+ * whatever the worker does.
+ */
+export async function readWords(picture: ImageBitmap): Promise<Reading> {
   let stop: (() => Promise<unknown>) | undefined;
   let over = false;
+  let best: Reading | undefined;
   let timer: number | undefined;
-  const limit = new Promise<never>((_, reject) => {
-    timer = window.setTimeout(() => reject(new OcrTimeout()), LIMIT_MS);
+  const limit = new Promise<Reading>((resolve, reject) => {
+    timer = window.setTimeout(() => (best ? resolve(best) : reject(new OcrTimeout())), LIMIT_MS);
   });
-  const work = async () => {
+  const work = async (): Promise<Reading> => {
     const { createWorker } = await import("tesseract.js");
     const at = (path: string) => `${window.location.origin}/ocr${path}`;
     const worker = await createWorker("eng", 1, {
@@ -47,21 +45,33 @@ export async function readWords(picture: ImageBitmap): Promise<ScannedWord[]> {
       errorHandler: () => {},
     });
     stop = () => worker.terminate();
-    if (over) return [];
-    const { data } = await worker.recognize(canvas, {}, { blocks: true, text: false });
-    return (data.blocks ?? []).flatMap((block) =>
-      block.paragraphs.flatMap((paragraph) =>
-        paragraph.lines.flatMap((line) =>
-          line.words.map((word) => ({
-            text: word.text,
-            left: word.bbox.x0,
-            right: word.bbox.x1,
-            bottom: line.bbox.y1,
-            size: line.bbox.y1 - line.bbox.y0,
-          })),
+    const shape = over ? null : shapeOf(picture);
+    // Its lines show how a page is turned, but not which end is up. The clearer reading is used.
+    for (const turns of shape?.sideways ? [1, 3] : [0, 2]) {
+      if (over || !shape) break;
+      const canvas = drawPage(picture, shape, turns);
+      const { data } = await worker.recognize(canvas, {}, { blocks: true, text: false });
+      canvas.width = 0;
+      const found = (data.blocks ?? []).flatMap((block) =>
+        block.paragraphs.flatMap((paragraph) =>
+          paragraph.lines.flatMap((line) =>
+            line.words.map((word) => ({
+              text: word.text,
+              left: word.bbox.x0,
+              right: word.bbox.x1,
+              bottom: line.bbox.y1,
+              size: line.bbox.y1 - line.bbox.y0,
+              isClear: word.confidence >= SURE && isWord(word.text),
+            })),
+          ),
         ),
-      ),
-    );
+      );
+      const clear = found.filter((word) => word.isClear).length;
+      if (!best || clear > best.clear) best = { clear, words: found };
+      const all = found.filter((word) => isWord(word.text)).length;
+      if (clear >= ENOUGH || (clear >= 5 && clear >= ENOUGH_SHARE * all)) break;
+    }
+    return best ?? { words: [], clear: 0 };
   };
   const working = work();
   try {
@@ -69,7 +79,6 @@ export async function readWords(picture: ImageBitmap): Promise<ScannedWord[]> {
   } finally {
     over = true;
     window.clearTimeout(timer);
-    canvas.width = 0;
     // A worker that is still starting stops as soon as it is there.
     if (stop) void stop();
     else void working.then(() => stop?.()).catch(() => {});

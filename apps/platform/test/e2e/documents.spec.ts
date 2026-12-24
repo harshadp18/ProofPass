@@ -647,7 +647,6 @@ test("TE-52 a document with another name is marked on this device", async () => 
 
   await add("Marksheet", "marksheet-good.pdf", "Signed PDF or picture");
   await expect(holder.getByRole("dialog")).toContainText("The name does not match");
-  if (process.env.SHOTS) await holder.screenshot({ path: `${process.env.SHOTS}/name.png` });
   await recordForms();
   await yes();
   await expect(warning).toBeVisible();
