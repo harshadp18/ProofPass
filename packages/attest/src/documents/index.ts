@@ -13,14 +13,14 @@ import { checkPdfSignature } from '../marksheet/pdf-signature';
 import { demoBoard } from '../marksheet/profiles/demo-board';
 import { digilockerHsc } from '../marksheet/profiles/digilocker-hsc';
 import type { Profile } from '../marksheet/profiles/profile';
-import { extractText } from '../marksheet/text';
+import { linesOfRows, readPages, type PageText } from '../marksheet/text';
 import { isAadhaar, isAadhaarSigner } from './aadhaar';
 import { readDegree } from './degree';
 import type { ReadDocument } from './document';
 import { lockerDocument } from './generic';
-import { linesOf } from './lines';
 import { examOf, readMarksheet } from './marksheet';
 import { signedDocument, type SignedBy } from './signed';
+import { readStateBoard } from './state-board';
 
 export type DocumentResult =
   | ({
@@ -46,10 +46,13 @@ interface Facts {
   kind: DocumentKind;
   document: ReadDocument;
 }
-/** From the exact layout, or else from the first reader that finds all its values. */
+/**
+ * From an exact layout in the order of the file, or else by the places on the page: first the papers of a
+ * State Board, then the reader that finds all its values.
+ */
 function factsOf(
   signer: PdfSigner,
-  text: string,
+  { raw: text, rows }: PageText,
   lines: readonly string[],
   at: Date,
 ): Facts | null {
@@ -57,6 +60,8 @@ function factsOf(
   const raw = profile?.extract(text);
   const claims = raw && toMarksheetClaims(raw);
   if (claims) return { kind: raw.examLevel, document: { vct: VCT.MARKSHEET, claims } };
+  const stateBoard = readStateBoard(rows);
+  if (stateBoard !== undefined) return stateBoard;
   const degree = readDegree(lines, at);
   if (degree) return { kind: 'DEGREE', document: degree };
   const marksheet = readMarksheet(lines, at);
@@ -64,14 +69,9 @@ function factsOf(
 }
 
 /** Everything that a recognised institution says; what cannot be read is left out, not guessed. */
-function readDocument(
-  signer: PdfSigner,
-  by: SignedBy,
-  text: string | null,
-  at: Date,
-): ReadDocument {
-  const lines = linesOf(text ?? '');
-  const facts = factsOf(signer, text ?? '', lines, at);
+function readDocument(signer: PdfSigner, by: SignedBy, text: PageText, at: Date): ReadDocument {
+  const lines = linesOfRows(text.rows);
+  const facts = factsOf(signer, text, lines, at);
   // Signed by an institution that does not issue such a paper: no fact is taken from it.
   if (facts && !signer.mayIssue.includes(facts.kind)) return signedDocument(by, true, null);
   return (
@@ -131,8 +131,8 @@ export async function verifyDocumentPdf(
   // The text of an organisation that we do not know is not even opened.
   let document: ReadDocument = signedDocument(by, false, null);
   if (who.level === 1) {
-    const text = await extractText(pdf);
-    if (text !== null && isAadhaar(linesOf(text))) return rejected('AADHAAR_PDF');
+    const text = (await readPages(pdf)) ?? { raw: '', rows: [] };
+    if (isAadhaar(linesOfRows(text.rows))) return rejected('AADHAAR_PDF');
     document = readDocument(who.signer, by, text, at);
   }
   return { verdict: 'CRYPTO_VERIFIED', reason: 'OK', evidence, signerLabel, ...document };

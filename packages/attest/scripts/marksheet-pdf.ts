@@ -132,6 +132,8 @@ export interface MarksheetText {
   extraLines?: string[];
   /** Replaces the whole text of the page: another layout. */
   lines?: string[];
+  /** Text at its place, drawn in this order: `[x, y from the top, text]`. Replaces the page too. */
+  cells?: readonly (readonly [number, number, string])[];
   pages?: number;
 }
 
@@ -158,14 +160,17 @@ export async function drawMarksheet(text: MarksheetText = {}): Promise<PDFDocume
     ...(text.extraLines ?? []),
     'PROOFPASS TEST DOCUMENT. NOT A REAL MARKSHEET. INVENTED PERSON.',
   ];
-  lines.forEach((line, i) =>
-    page.drawText(line, {
-      x: 56,
-      y: 770 - i * (text.lines ? 16 : 28),
-      size: i === 0 && !text.lines ? 20 : 12,
-      font,
-    }),
-  );
+  if (text.cells)
+    for (const [x, y, cell] of text.cells) page.drawText(cell, { x, y: 800 - y, size: 9, font });
+  else
+    lines.forEach((line, i) =>
+      page.drawText(line, {
+        x: 56,
+        y: 770 - i * (text.lines ? 16 : 28),
+        size: i === 0 && !text.lines ? 20 : 12,
+        font,
+      }),
+    );
   for (let n = 1; n < (text.pages ?? 1); n++) pdf.addPage([595, 842]);
   return pdf;
 }

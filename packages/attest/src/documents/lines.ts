@@ -101,6 +101,16 @@ const PASS =
 const FAIL = /^(?:fail(?:ed)?|unsuccessful|not qualified|pass certificate not awarded)$/i;
 
 export type Outcome = 'PASS' | 'FAIL' | 'OTHER';
+/** Results that are neither: allowed to keep terms, absent, withheld and so on. */
+const OPEN =
+  /^(?:A\.? ?T\.? ?K\.? ?T\.?|absent|withheld|compartment|reserved|pending|incomplete|not declared)$/i;
+/** `null`: this is no result at all. */
+export function outcomeWord(printed: string): Outcome | null {
+  const word = printed.replace(/[.*\s]+$/, '').trim();
+  if (PASS.test(word)) return 'PASS';
+  if (FAIL.test(word)) return 'FAIL';
+  return OPEN.test(printed.trim()) || OPEN.test(word) ? 'OTHER' : null;
+}
 /** The line "Result". Only fixed words count as a pass; anything else that is printed is `OTHER`. */
 export function outcomeOf(lines: readonly string[]): Outcome | null {
   const outcomes = lines.flatMap((line, i): Outcome[] => {
