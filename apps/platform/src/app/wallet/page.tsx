@@ -4,13 +4,14 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { CredentialCard } from "@/components/CredentialCard";
 import { DocumentAssurance } from "@/components/DocumentAssurance";
+import { ScannedCard } from "@/components/ScannedCard";
 import { WalletShell } from "@/components/WalletShell";
 import { Banner, EmptyState, LinkButton, Pill } from "@/components/ui";
 import { WalletIcon } from "@/components/ui/icons";
 import { cn } from "@/lib/cn";
 import { isTier2Enabled } from "@/lib/features";
 import { BRIDGE_ORIGIN } from "@/lib/wallet/documents";
-import { useCredentials } from "@/lib/wallet/store";
+import { useCredentials, useScans, useWalletStore } from "@/lib/wallet/store";
 import { credentialView } from "@/lib/wallet/view";
 import { isCredentialExpired } from "@/lib/types";
 
@@ -19,6 +20,8 @@ type FilterKey = "all" | "stored" | "expired";
 export default function WalletHomePage() {
   const stored = useCredentials();
   const credentials = useMemo(() => stored.map(credentialView), [stored]);
+  const scans = useScans();
+  const removeScan = useWalletStore((s) => s.removeScan);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<FilterKey>("all");
 
@@ -164,6 +167,15 @@ export default function WalletHomePage() {
               </p>
             </Link>
           </div>
+        )}
+
+        {/* Cards from pictures: apart from the credentials, because they prove nothing (DV-75) */}
+        {scans.length > 0 && (
+          <section aria-label="Scanned images" className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            {scans.map((scan) => (
+              <ScannedCard key={scan.id} scan={scan} onRemove={() => void removeScan(scan.id)} />
+            ))}
+          </section>
         )}
 
         {/* Browser storage reminder */}

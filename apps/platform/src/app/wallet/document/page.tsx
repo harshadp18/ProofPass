@@ -7,6 +7,7 @@ import { Backdrop } from "@/components/Backdrop";
 import { DocumentAssurance } from "@/components/DocumentAssurance";
 import { DocumentConsent } from "@/components/DocumentConsent";
 import { QrCamera } from "@/components/QrCamera";
+import { ScannedForm } from "@/components/ScannedForm";
 import { VerdictCard } from "@/components/VerdictCard";
 import { WalletShell } from "@/components/WalletShell";
 import { Banner, Button, Card, Field, LinkButton, Pill, SegmentedControl } from "@/components/ui";
@@ -16,6 +17,7 @@ import { formatDisclosedValue } from "@/lib/share-summary";
 import {
   AADHAAR_FIXTURES,
   BRIDGE_ORIGIN,
+  canScanImages,
   checkDocument,
   DocumentError,
   hasDemoFixtures,
@@ -32,6 +34,7 @@ import {
 import { InvalidCredentialError, resolveIssuer } from "@/lib/wallet/offers";
 import { useWalletStore } from "@/lib/wallet/store";
 import { claimLabel, hostOf } from "@/lib/wallet/view";
+import type { ScannedField, ScannedPaper } from "@proofpass/attest/browser";
 import { VCT, VCT_DISPLAY_NAMES } from "@proofpass/core/vct";
 
 type Mode = "upload" | "fixture" | "camera";
@@ -99,6 +102,7 @@ export default function WalletDocumentPage() {
   const status = useWalletStore((s) => s.status);
   const init = useWalletStore((s) => s.init);
   const addCredential = useWalletStore((s) => s.addCredential);
+  const addScan = useWalletStore((s) => s.addScan);
   const showToast = useWalletStore((s) => s.showToast);
 
   const [bridge, setBridge] = useState<IssuerResolveResponse | null>(null);
@@ -112,6 +116,8 @@ export default function WalletDocumentPage() {
   const [locked, setLocked] = useState<{ file: Blob; wrong: boolean } | null>(null);
   const [password, setPassword] = useState("");
   const [chosen, setChosen] = useState<Chosen | null>(null);
+  /** Read from a picture. Of this nothing is sent, so there is nothing to agree to. */
+  const [scanned, setScanned] = useState<ScannedPaper | null>(null);
   const [agreed, setAgreed] = useState(false);
   const [checking, setChecking] = useState(false);
   const [checked, setChecked] = useState<CheckedDocument | null>(null);
@@ -155,6 +161,7 @@ export default function WalletDocumentPage() {
   function startOver() {
     forgetLocked();
     setChosen(null);
+    setScanned(null);
     setChecked(null);
     setAgreed(false);
     setError(null);
@@ -173,9 +180,11 @@ export default function WalletDocumentPage() {
     let file: Blob | undefined;
     try {
       file = await source();
-      setChosen(
-        await (isAadhaar ? readAadhaarFile(file, secret) : readSignedDocument(file, kind, secret)),
-      );
+      const found = await (isAadhaar
+        ? readAadhaarFile(file, secret)
+        : readSignedDocument(file, kind, secret));
+      if ("scanned" in found) setScanned(found.scanned);
+      else setChosen(found);
       forgetLocked();
     } catch (e) {
       setPassword("");
@@ -194,7 +203,7 @@ export default function WalletDocumentPage() {
   const pasting = useRef<(file: File) => void>(() => {});
   useEffect(() => {
     pasting.current = (file) => {
-      if (bridge && !chosen && !checked && mode === "upload") readFile(file);
+      if (bridge && !chosen && !scanned && !checked && mode === "upload") readFile(file);
     };
   });
   useEffect(() => {
@@ -243,6 +252,20 @@ export default function WalletDocumentPage() {
     try {
       await addCredential(checked.credential);
       showToast("Credential added");
+      router.replace("/wallet");
+    } catch (e) {
+      setError(problemOf(e));
+      setAdding(false);
+    }
+  }
+
+  async function handleScan(type: string, fields: ScannedField[]) {
+    if (adding) return;
+    setError(null);
+    setAdding(true);
+    try {
+      await addScan({ type, fields });
+      showToast("Unverified card saved");
       router.replace("/wallet");
     } catch (e) {
       setError(problemOf(e));
@@ -335,7 +358,16 @@ export default function WalletDocumentPage() {
           </Banner>
         )}
 
-        {bridge && !chosen && !checked && (
+        {scanned && (
+          <ScannedForm
+            paper={scanned}
+            saving={adding}
+            onSave={(fields) => void handleScan(scanned.type, fields)}
+            onDiscard={startOver}
+          />
+        )}
+
+        {bridge && !chosen && !scanned && !checked && (
           <div className="mt-5 flex flex-col gap-4">
             <SegmentedControl
               ariaLabel="Type of document"
@@ -420,7 +452,8 @@ export default function WalletDocumentPage() {
                 <p className="text-[13.5px] text-muted">
                   {isAadhaar
                     ? "Drag and drop, paste or choose the whole document: the PDF, a photo or a screenshot. No cropping needed. It is read on this device first; you see what would be sent before you agree."
-                    : "Drag and drop, paste or choose the signed PDF from DigiLocker, exactly as you downloaded it. A photo or a scan can't be verified: a printed page has no digital signature."}
+                    : "Drag and drop, paste or choose the signed PDF from DigiLocker, exactly as you downloaded it. A photo or a scan can't be verified: a printed page has no digital signature." +
+                      (canScanImages ? " We can only read it into an unverified card for you." : "")}
                 </p>
                 <input
                   ref={fileInputRef}

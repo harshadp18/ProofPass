@@ -57,6 +57,8 @@ All published on or before 8 December 2026 (14-day rule, checked 2026-12-22).
 |---|---|---|---|
 | zxing-wasm | 3.1.8 | 2026-11-24 | platform (wallet, DV-51) |
 | pdfjs-dist | 6.5.438 | 2026-11-01 | platform (wallet, DV-51) |
+| tesseract.js, tesseract.js-core | 7.0.0 | 2025-12-15 | platform (wallet, DV-75), copied to `public/ocr` by the build |
+| @tesseract.js-data/eng | 1.0.0 (data `4.0.0_best_int`) | 2023-09-04 | platform (wallet, DV-75), copied to `public/ocr` by the build |
 | postcss (override) | 8.5.34 | 2026-11-27 | `next`, build only (DV-58) |
 
 ## Dependency audit

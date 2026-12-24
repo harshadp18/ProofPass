@@ -5,6 +5,7 @@
  */
 import { VCT } from '@proofpass/core';
 import { toMarksheetClaims } from '../marksheet/claims';
+import type { RawMarksheet } from '../marksheet/profiles/profile';
 import { linesOfRows, type Row } from '../marksheet/rows';
 import type { ReadDocument } from './document';
 import { partRows, valuesAt, type Labels, type PartRow, type Value } from './labels';
@@ -92,11 +93,10 @@ function yearIn(parts: readonly PartRow[], lines: readonly string[], title: RegE
   return one([...heading, ...labelled]) ?? null;
 }
 
-/**
- * `undefined`: not a paper of such a board, so another reader may try. `null`: it is one, but a value
- * is missing, unclear or contradictory, and nobody may guess it.
- */
-export function readStateBoard(rows: readonly Row[]): StateBoardResult | null | undefined {
+/** The fields as they are printed; `null` or empty when a value is missing, unclear or contradictory. */
+export function stateBoardFields(
+  rows: readonly Row[],
+): (RawMarksheet & { examLevel: StateBoardResult['kind'] }) | null | undefined {
   const text = linesOfRows(rows).join('\n').replace(/\s+/g, ' ');
   const boards = [...text.matchAll(BOARD)].map((m) => m[0].replace('&', 'and'));
   if (boards.length === 0 || !SHEET.test(text) || OTHER_PAPER.test(text)) return undefined;
@@ -109,7 +109,7 @@ export function readStateBoard(rows: readonly Row[]): StateBoardResult | null | 
   if (higher === lower) return null;
 
   const parts = partRows(rows, LABELS);
-  const claims = toMarksheetClaims({
+  return {
     studentName: one(valuesAt(parts, 'name').flatMap((v) => wholeName(v, parts) ?? [])) ?? null,
     institutionOrBoard: one(boards) ?? '',
     examTitle: higher
@@ -119,13 +119,18 @@ export function readStateBoard(rows: readonly Row[]): StateBoardResult | null | 
     passingYear: yearIn(parts, lines, higher ? HSC : SSC),
     result: outcomeIn(parts, rows),
     percentageOrCgpa: percentageIn(parts),
-  });
-  return (
-    claims && {
-      kind: higher ? 'CLASS_12' : 'CLASS_10',
-      document: { vct: VCT.MARKSHEET, claims },
-    }
-  );
+  };
+}
+
+/**
+ * `undefined`: not a paper of such a board, so another reader may try. `null`: it is one, but a value
+ * is missing, unclear or contradictory, and nobody may guess it.
+ */
+export function readStateBoard(rows: readonly Row[]): StateBoardResult | null | undefined {
+  const fields = stateBoardFields(rows);
+  const claims = fields && toMarksheetClaims(fields);
+  if (!claims) return fields === undefined ? undefined : null;
+  return { kind: fields.examLevel, document: { vct: VCT.MARKSHEET, claims } };
 }
 
 /** The lines without the name of the board, also when it goes over two of them. */

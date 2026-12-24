@@ -3,6 +3,7 @@
  * They use `next dev`, because `safeFetch` accepts http://localhost only outside production (DV-34).
  * Do not run them together with `test:int`: both use the same test database.
  */
+import { execFileSync } from "node:child_process";
 import { defineConfig, devices } from "@playwright/test";
 import { BRIDGE, bridgeEnv, ISSUER, issuerEnv, PARTNER, partnerEnv, PLATFORM, platformEnv } from "./test/e2e/env";
 
@@ -16,6 +17,9 @@ const server = (cwd: string, origin: string, env: Record<string, string>, ready 
   // The apps log one JSON line per event, without secrets.
   stdout: process.env.E2E_LOG ? ("pipe" as const) : ("ignore" as const),
 });
+
+// `next dev` is started without the script of `pnpm dev`.
+execFileSync(process.execPath, ["scripts/copy-ocr.mjs"]);
 
 export default defineConfig({
   testDir: "./test/e2e",

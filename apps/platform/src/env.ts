@@ -60,6 +60,8 @@ const Schema = z
     NEXT_PUBLIC_E2E_HOOKS: flag(),
     NEXT_PUBLIC_DEMO_FIXTURES: flag(),
     NEXT_PUBLIC_BRIDGE_ORIGIN: blank(origin.optional()),
+    /** Text recognition of pictures for unverified cards (DV-75). */
+    NEXT_PUBLIC_IMAGE_SCAN_ENABLED: flag(),
     /** The `/ext/*` routes stay closed without it. */
     EXTENSION_ID: blank(z.string().regex(/^[a-p]{32}$/).optional()),
     /** Access code for a new platform admin. Without it admin sign-up is closed. */

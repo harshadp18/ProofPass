@@ -19,6 +19,12 @@ export function contentSecurityPolicy(nonce: string, otherOrigins: string): stri
   ].join("; ");
 }
 
+/**
+ * A worker follows the policy of its own file. The text recognition (DV-75) compiles WebAssembly and
+ * loads its parts from this origin; it can reach nothing else. The policy of the pages stays the same.
+ */
+export const OCR_POLICY = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'";
+
 export function securityHeaders(production: boolean): Record<string, string> {
   return {
     "X-Content-Type-Options": "nosniff",

@@ -14,7 +14,7 @@ import {
   type Verdict,
 } from "@proofpass/core/api/bridge";
 import type { IssuerResolveResponse } from "@proofpass/core/api/platform";
-import type { Paper } from "@proofpass/attest/browser";
+import type { Paper, ScannedPaper } from "@proofpass/attest/browser";
 import { VCT, VCTS_BY_KIND } from "@proofpass/core/vct";
 import { apiFetch } from "@/lib/api-client";
 import { fileKind, HEAD_BYTES } from "./file-kind";
@@ -31,6 +31,14 @@ export type Chosen =
   | { send: "SIGNED_QR"; payload: string }
   /** `paper`: what its text looks like here. The bridge decides, after it has checked the signature. */
   | { send: "PDF"; pdf: Blob; paper: Paper };
+
+/** A picture without a signature: its text was read here, and nothing of it is ever sent (DV-75). */
+export interface Scanned {
+  scanned: ScannedPaper;
+}
+
+/** Off: every picture without a signed QR code is refused. */
+export const canScanImages = process.env.NEXT_PUBLIC_IMAGE_SCAN_ENABLED === "true";
 
 /** Not set: the document screens have no bridge and are not offered. */
 export const BRIDGE_ORIGIN = process.env.NEXT_PUBLIC_BRIDGE_ORIGIN || null;
@@ -299,15 +307,44 @@ export const UNSIGNED_IMAGE_TEXT =
   "Photos and scans can't be verified, because a printed page no longer carries the digital signature. In DigiLocker, open Issued Documents, download the original PDF, and upload that file without opening, editing or printing it first.";
 export const AADHAAR_PICTURE_TEXT = "This looks like an Aadhaar QR code";
 
+/** What the picture says, or `null` when this device finds no kind of document in it. */
+async function scanText(file: Blob): Promise<ScannedPaper | null> {
+  const [{ OcrTimeout, readWords }, { pageOfWords, scannedPaper }] = await Promise.all([
+    import("./ocr"),
+    import("@proofpass/attest/browser"),
+  ]).catch(() => {
+    throw new DocumentError(READER_TEXT);
+  });
+  const picture = await createImageBitmap(file);
+  const words = await readWords(picture)
+    .catch((e: unknown) => {
+      if (e instanceof OcrTimeout)
+        throw new DocumentError(
+          "Reading this picture took longer than 30 seconds, so we stopped. Use a smaller or sharper picture, or the original PDF.",
+          { code: "IMAGE_TOO_SLOW" },
+        );
+      throw new DocumentError(READER_TEXT, { code: "IMAGE_READER" });
+    })
+    .finally(() => picture.close());
+  const paper = scannedPaper(pageOfWords(words), new Date());
+  if (paper.kind === "AADHAAR")
+    throw new DocumentError(
+      "This looks like an Aadhaar document, but its QR code can't be read. Take a clearer photo of the QR code and add it in the Aadhaar tab. Nothing was saved.",
+      { title: "Aadhaar QR code needed", code: "AADHAAR_NO_QR", aadhaar: true },
+    );
+  return paper.kind === "UNKNOWN" ? null : paper;
+}
+
 /**
  * A marksheet or another document: the signed PDF, or a picture whose QR code has a signature. Any
- * other picture ends here, in this browser: it is not sent, and a link in its code is not opened.
+ * other picture stays in this browser: it can only fill an unverified card, and a link in its code is
+ * not opened.
  */
 export async function readSignedDocument(
   file: Blob,
   tab: DocumentKind,
   password?: string,
-): Promise<Chosen> {
+): Promise<Chosen | Scanned> {
   const kind = await kindOf(file);
   if (kind === "PDF") return readAnyPdf(file, tab, password);
   if (kind === null)
@@ -316,7 +353,8 @@ export async function readSignedDocument(
     });
   const seen: Seen = { legacy: false, other: null };
   // The type of the bytes, because the browser goes by it: the name can say `.pdf`.
-  const text = await scan(new Blob([file], { type: kind }), ["SIGNED", "SECURE"], seen);
+  const image = new Blob([file], { type: kind });
+  const text = await scan(image, ["SIGNED", "SECURE"], seen);
   if (seen.legacy || (text !== null && qrKind(text) === "SECURE"))
     throw new DocumentError("Aadhaar has its own tab, which says what is read from the code.", {
       title: AADHAAR_PICTURE_TEXT,
@@ -324,6 +362,8 @@ export async function readSignedDocument(
       aadhaar: true,
     });
   if (text !== null) return { send: "SIGNED_QR", payload: text };
+  const scanned = canScanImages ? await scanText(image) : null;
+  if (scanned) return { scanned };
   throw new DocumentError(UNSIGNED_IMAGE_TEXT, { title: PICTURE_TITLE, code: "UNSIGNED_IMAGE" });
 }
 

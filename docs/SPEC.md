@@ -64,7 +64,7 @@
 | D-08 | Fresh holder key per credential. | Reduces cross-credential linkability. |
 | D-09 | Holder activity and receipts are stored only in the wallet (IndexedDB). The server stores verifier-side events with no holder identifier. | Prevents the platform from linking holders to verifiers. |
 | D-09a | An **issuer** MAY store a pseudonymous mailbox hash linked to a member it has already issued a credential to (`issuer.wallet_links`, F-24). The **platform** never sees mailbox secrets or hashes. | The issuer already knows the member and the holder key it issued to; direct delivery adds no new linkage on the platform. |
-| D-10 | No AI or ML anywhere. Policy evaluation is deterministic code. Decoding a QR code from a picture (F-16, F-26) is deterministic image decoding by `qr-scanner`, and marksheet text is read from the PDF text layer (F-27); there is no OCR. | Predictable, auditable checks. |
+| D-10 | No AI or ML in any check. Policy evaluation is deterministic code. Decoding a QR code from a picture (F-16, F-26) is deterministic image decoding by `qr-scanner`, and marksheet text is read from the PDF text layer (F-27). OCR only helps the user fill an unverified card on the device. It never supports a verification result. (DV-75) | Predictable, auditable checks. |
 | D-11 | Authentication for issuer admins, verifiers and platform admins: email + password (scrypt), opaque session cookie. No third-party auth. | No external dependency. |
 | D-12 | Database: PostgreSQL 16. Database `proofpass` holds schemas `platform` and `issuer` (the College issuer). Every further issuer deployment (D-19, D-26) uses its own database (`proofpass_bridge`, `proofpass_corp`, `proofpass_club`) containing only schema `issuer`. Drizzle ORM. | Logical separation; each issuer's data stays in its own database. |
 | D-13 | Verification is synchronous inside the presentation POST. Requests have a lifecycle `state` separate from the verification `outcome` (§7.4). A request is acquired atomically (`PENDING → VERIFYING`) only after the holder proof for its nonce has verified, finalised (`COMPLETED`) only after every check has run, and returned to `PENDING` when a dependency is unavailable. Verifier UI polls every 1,500 ms. | Retry after outages, one success per request, no double verification. |
@@ -95,7 +95,7 @@
 
 | Item | Reason |
 |---|---|
-| Reading paper or scans (OCR, unsigned certificates) | A scan carries no signature; OCR would require ML (D-10). Only signed data is accepted: ProofPass certificates (F-16), Aadhaar Secure QR (F-26) and digitally signed PDFs (F-27). |
+| Verifying paper or scans (unsigned certificates) | A scan carries no signature. OCR only helps the user fill an unverified card on the device. It never supports a verification result. (DV-75) Only signed data is accepted: ProofPass certificates (F-16), Aadhaar Secure QR (F-26) and digitally signed PDFs (F-27). |
 | Proving that the uploader owns the document (face match, Aadhaar OTP) | Roadmap. The limitation is shown to users (D-28). |
 | Password-protected e-Aadhaar PDF, Aadhaar offline e-KYC XML, Aadhaar app credentials | Roadmap. The QR image covers the demo. |
 | DigiLocker or national academic depository **API** integration | Roadmap. The user uploads the PDF they downloaded. |
@@ -1288,7 +1288,7 @@ Not checked in this build, and listed in §11.5: certificate revocation (CRL/OCS
 ### 5.14.4 Marksheet text and claims (`text.ts`, `profiles/*`, `claims.ts`)
 
 Runs only after `CRYPTO_VERIFIED`. The signature covers the whole file, so the text is what the signer signed.
-1. Extract text with `pdfjs-dist/legacy/build/pdf.mjs` and `{ isEvalSupported: false, disableFontFace: true, stopAtErrors: true }`; at most 10 pages and 200,000 characters. No OCR (D-10); a scanned image without text → `LAYOUT_NOT_SUPPORTED`.
+1. Extract text with `pdfjs-dist/legacy/build/pdf.mjs` and `{ isEvalSupported: false, disableFontFace: true, stopAtErrors: true }`; at most 10 pages and 200,000 characters. No OCR in a check (D-10); a scanned image without text → `LAYOUT_NOT_SUPPORTED`.
 2. A **profile** is `{ id, signerIds: string[], matches(text): boolean, extract(text): RawMarksheet }` with anchored regular expressions for one document layout. Profiles: `demo-board` (M4) and `cbse-xii` (written from a real file by TA-13; until it passes, a real CBSE file correctly returns `CRYPTO_VERIFIED` with `LAYOUT_NOT_SUPPORTED`).
 3. `examLevel` comes from the profile (`CLASS_10`, `CLASS_12`, `DEGREE`, `OTHER`), never from free text.
 4. `passedClass12 = examLevel === "CLASS_12" && resultStatus === "PASS"`; `graduationVerified = examLevel === "DEGREE" && resultStatus === "PASS"`.
@@ -3126,7 +3126,7 @@ What remains observable despite these rules: the platform sees request timing an
 
 ## 11.5 Known limitations (copy to `docs/KNOWN-LIMITATIONS.md`)
 
-Not hardware-backed; not XSS-proof while unlocked; no wallet recovery; offline passphrase guessing possible with stolen storage; always-visible members make presentations linkable; no admin two-factor login; no password change or reset; platform admin key not recoverable. **Documents:** a checked document is proven authentic, not proven to belong to the uploader; one document can be used to mint several credentials; UIDAI's QR layout is not fully published and support for real cards is unconfirmed until TA-05; real marksheet signers and layouts are enabled only after TA-13; certificate revocation and timestamps are not checked; no DigiLocker API, OCR or e-Aadhaar PDF. **Extension:** works only on listed sites whose gate has not changed; the sites have not approved it and receive no proof; a user can always click Yes without it; legal drinking age differs by state and can be higher than 21. **General:** age facts are fixed at issuance (a person who turns 18 later needs a new credential); a photocopy of a paper certificate checks as issued and whoever claims it first gets the credential; verifiers cannot send requests to a person (by design); adding an issuer origin requires a platform redeploy (CSP `connect-src`); the request protocol is not OpenID4VP (§2.3.1); demo data only; T2 features listed in §1 may be absent; any entry in `docs/DEVIATIONS.md`.
+Not hardware-backed; not XSS-proof while unlocked; no wallet recovery; offline passphrase guessing possible with stolen storage; always-visible members make presentations linkable; no admin two-factor login; no password change or reset; platform admin key not recoverable. **Documents:** a checked document is proven authentic, not proven to belong to the uploader; one document can be used to mint several credentials; UIDAI's QR layout is not fully published and support for real cards is unconfirmed until TA-05; real marksheet signers and layouts are enabled only after TA-13; certificate revocation and timestamps are not checked; no DigiLocker API; OCR only fills an unverified card on the device and never supports a verification result. **Extension:** works only on listed sites whose gate has not changed; the sites have not approved it and receive no proof; a user can always click Yes without it; legal drinking age differs by state and can be higher than 21. **General:** age facts are fixed at issuance (a person who turns 18 later needs a new credential); a photocopy of a paper certificate checks as issued and whoever claims it first gets the credential; verifiers cannot send requests to a person (by design); adding an issuer origin requires a platform redeploy (CSP `connect-src`); the request protocol is not OpenID4VP (§2.3.1); demo data only; T2 features listed in §1 may be absent; any entry in `docs/DEVIATIONS.md`.
 
 ---
 
@@ -3612,6 +3612,7 @@ Validated at startup with Zod in each app's `src/env.ts`; missing or invalid →
 | `PARTNER_POLICY_ID` | partner | `age-over-18` | |
 | `NEXT_PUBLIC_BRIDGE_ORIGIN` (v5.0) | platform | `https://proofpass-bridge.vercel.app` | must be one of `ISSUER_ORIGINS`; used by `/wallet/document` |
 | `NEXT_PUBLIC_DEMO_FIXTURES` (v5.0) | platform | `true` / `false` | shows "Use a test document"; requires `DEMO_MODE=true` |
+| `NEXT_PUBLIC_IMAGE_SCAN_ENABLED` (DV-75) | platform | `true` / `false` | reads a picture without a signed QR code on the device, for an unverified card; `false` refuses it |
 | `NEXT_PUBLIC_TIER2_ENABLED` (v5.0) | platform, issuer | `false` | D-35 |
 | `EXTENSION_ID` (v5.0) | platform | 32 letters `a`–`p` | from the manifest `key`; the only `Origin` allowed on `/ext/*` |
 | `PLATFORM_RECEIPT_PRIVATE_JWK` (v5.0) | platform | P-256 private JWK (JSON) | signs receipts; its public part is pinned in the extension build |

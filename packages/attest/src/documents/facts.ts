@@ -78,6 +78,13 @@ export function namesUidai(pdf: Uint8Array): boolean {
   return /UIDAI/.test(text) || /<[0-9a-f\s]*5549444149[0-9a-f\s]*>/i.test(text);
 }
 
+/** A picture: OCR can lose a letter of a label, so fewer signs are enough to stop (DV-75). */
+export const mayBeAadhaar = (lines: readonly string[]): boolean =>
+  isAadhaar(lines) ||
+  lines.some((l) => AUTHORITY.test(l) || /\ba+dhaar\b|आधार/i.test(l)) ||
+  (lines.some((l) => GROUPED.test(l)) &&
+    lines.some((l) => BIRTH.test(l) || GENDER.test(l) || /\bgovernment of india\b/i.test(l)));
+
 export type PaperKind = 'AADHAAR' | 'MARKSHEET' | 'DEGREE' | 'LICENCE' | 'LISTED' | 'UNKNOWN';
 export interface Paper {
   kind: PaperKind;

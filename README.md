@@ -147,7 +147,7 @@ The integration and browser tests use their own databases and a local chain. Do 
 ## The most important limitations
 
 - A checked document is proven to be authentic, not to belong to the person who uploads it.
-- A photo of a marksheet proves nothing. It is verified only by a signed QR code, and school boards publish no key for theirs; today only the demo board works.
-- The signature formats and layouts of signed PDFs were tested with invented files only. A genuine file that cannot be read completely gives a credential without marks, name or age.
+- A photo of a marksheet proves nothing. It is verified only by a signed QR code, and school boards publish no key for theirs; today only the demo board works. OCR only helps the user fill an unverified card on the device. It never supports a verification result.
+- Two genuine class 12 marksheets from DigiLocker pass. Every other kind of signed PDF was tested with invented files only. A genuine file that cannot be read completely gives a credential without marks, name or age.
 - The wallet lives in one browser and has no recovery.
 - This is a demonstration on a test network, not a service for real personal data.

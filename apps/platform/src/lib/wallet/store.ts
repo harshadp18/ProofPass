@@ -11,7 +11,14 @@ import {
 } from "@/lib/store-constants";
 import { clearPendingOffer } from "./links";
 import * as disk from "./vault";
-import { VaultError, type OpenRequest, type Receipt, type VaultCredential, type VaultPlain } from "./vault";
+import {
+  VaultError,
+  type OpenRequest,
+  type Receipt,
+  type ScannedCard,
+  type VaultCredential,
+  type VaultPlain,
+} from "./vault";
 
 const MAX_OPEN_REQUESTS = 20;
 const WRONG_PASSPHRASE = "Wrong passphrase, or the wallet data has been changed.";
@@ -42,6 +49,9 @@ interface WalletState {
   reset: () => Promise<void>;
   addCredential: (credential: VaultCredential) => Promise<void>;
   removeCredential: (id: string) => Promise<void>;
+  /** A card from a picture. It is kept apart from the credentials, so no request can find it. */
+  addScan: (scan: Pick<ScannedCard, "type" | "fields">) => Promise<void>;
+  removeScan: (id: string) => Promise<void>;
   addOpenRequest: (request: OpenRequest) => Promise<void>;
   /** The request was closed somewhere else, so it leaves the inbox without a receipt. */
   dropOpenRequest: (requestId: string) => Promise<void>;
@@ -179,6 +189,20 @@ export const useWalletStore = create<WalletState>((set, get) => {
       update((v) => ({ ...v, credentials: [credential, ...v.credentials] })),
     removeCredential: (id) =>
       update((v) => ({ ...v, credentials: v.credentials.filter((c) => c.id !== id) })),
+    addScan: async ({ type, fields }) => {
+      const { maskNumbers } = await import("@proofpass/attest/browser");
+      const card: ScannedCard = {
+        id: crypto.randomUUID(),
+        kind: "SCANNED_IMAGE",
+        type,
+        fields: fields
+          .map(({ label, value }) => ({ label, value: maskNumbers(value.trim()).slice(0, 120) }))
+          .filter(({ value }) => value),
+        addedAt: new Date().toISOString(),
+      };
+      await update((v) => ({ ...v, scans: [card, ...v.scans] }));
+    },
+    removeScan: (id) => update((v) => ({ ...v, scans: v.scans.filter((s) => s.id !== id) })),
     addOpenRequest: async (request) => {
       if (get().vault?.openRequests.some((r) => r.requestId === request.requestId)) return;
       await update((v) => ({
@@ -231,8 +255,11 @@ export const useWalletStore = create<WalletState>((set, get) => {
 
 const NO_CREDENTIALS: VaultCredential[] = [];
 const NO_REQUESTS: OpenRequest[] = [];
+const NO_SCANS: ScannedCard[] = [];
 export const useCredentials = () => useWalletStore((s) => s.vault?.credentials ?? NO_CREDENTIALS);
 export const useOpenRequests = () => useWalletStore((s) => s.vault?.openRequests ?? NO_REQUESTS);
+
+export const useScans = () => useWalletStore((s) => s.vault?.scans ?? NO_SCANS);
 
 /** Signing out in one tab locks the wallet in the others. */
 function startSignOutChannel(): void {

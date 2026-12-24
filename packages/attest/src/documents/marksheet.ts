@@ -69,19 +69,24 @@ const titleOf = (heading: string): string =>
 const NAME =
   "(?:full )?name(?: of(?: the)? (?:candidate|student|examinee))?|(?:candidate|student)(?:['’]?s)?(?: full)? name";
 
-export const readMarksheet: DocumentReader = (lines) => {
-  if (!lines.some((l) => SHEET.test(l)) || lines.some((l) => OTHER_PAPER.test(l))) return null;
-  const board = boardOf(lines);
+/** Each field for itself; what is missing or unclear is `null` or empty. */
+export function marksheetFields(lines: readonly string[]) {
   const exam = examOf(lines);
-  if (!board || !exam) return null;
-  const claims = toMarksheetClaims({
+  return {
     studentName: one([...names(valuesOf(lines, NAME)), ...certified(lines)]) ?? null,
-    institutionOrBoard: board,
-    examTitle: titleOf(lines[exam.index[0]!]!),
-    examLevel: exam.level,
-    passingYear: String(passingYear(lines, exam.index) ?? ''),
+    institutionOrBoard: boardOf(lines) ?? '',
+    examTitle: exam ? titleOf(lines[exam.index[0]!]!) : '',
+    examLevel: exam?.level ?? null,
+    passingYear: String(passingYear(lines, exam?.index ?? []) ?? ''),
     result: outcomeOf(lines),
     percentageOrCgpa: marksOf(lines),
-  });
+  };
+}
+
+export const readMarksheet: DocumentReader = (lines) => {
+  if (!lines.some((l) => SHEET.test(l)) || lines.some((l) => OTHER_PAPER.test(l))) return null;
+  const { examLevel, ...fields } = marksheetFields(lines);
+  if (!fields.institutionOrBoard || !examLevel) return null;
+  const claims = toMarksheetClaims({ ...fields, examLevel });
   return claims && { vct: VCT.MARKSHEET, claims };
 };

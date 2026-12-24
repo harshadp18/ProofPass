@@ -10,7 +10,8 @@ From SPEC §11.2, as built. Nothing personal is written to the blockchain.
 | Link between an open request and a wallet account | `platform.verification_requests` | Platform (server only) | Removed when the request is answered, declined, cancelled or expired |
 | Verifier API key hashes | `platform.verifier_api_keys` | Platform (server only) | Until the verifier is deleted |
 | Aadhaar picture or PDF, and the password of the PDF | Memory of the holder's browser | Holder only | Never sent. Discarded when the page closes |
-| Picture of a marksheet | Memory of the holder's browser | Holder only | Never sent. Only a signed code in it goes to the bridge |
+| Picture of a marksheet | Memory of the holder's browser | Holder only | Never sent and never saved. Only a signed code in it goes to the bridge. Without one, its text is recognised in the browser with files from the platform itself (DV-75) |
+| Card from a picture: kind of document and the fields that the holder confirmed | Holder's encrypted vault | Holder only | Until removed. Never sent. Aadhaar and PAN numbers are replaced by dots before the text is shown or saved |
 | Name of an organisation that signed a file and is not in our list, and of an authority that is not in our store | Log of the bridge | Operators | As the other logs. No name of a person, no document content |
 | Technical detail of a refused PDF (signature format or name of a missing authority) | Answer to the holder's browser | Holder only | Not stored or logged |
 | Digits of the Aadhaar QR code, text of a signed marksheet QR code, signed PDF, and everything read from them | Memory of one bridge request | Nobody | Discarded when the response is sent; JavaScript strings are freed by the garbage collector, not actively erased |

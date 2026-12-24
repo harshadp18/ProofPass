@@ -22,6 +22,17 @@ const STATUS: Record<string, (typeof LICENCE_STATUS)[number]> = {
   REVOKED: 'CANCELLED',
 };
 
+const NAME = "name(?: of(?: the)? (?:licen[cs]e )?holder)?|holder(?:['’]?s)? name";
+/** The end of the licence for private vehicles, and the name. */
+export const licenceFields = (lines: readonly string[]) => ({
+  validUntil: one(
+    [...lines.join('\n').matchAll(VALID)]
+      .filter((m) => !/^t/i.test(m[1] ?? ''))
+      .map((m) => isoDate(m[3] ?? m[2]!) ?? ''),
+  ),
+  name: one(names(valuesOf(lines, NAME))),
+});
+
 export const readLicence: DocumentReader = (lines, at) => {
   const heading = lines.some((l) => l.length <= 80 && HEADING.test(l) && !/\blearner/i.test(l));
   if (!heading || !lines.some((l) => NUMBER.test(l))) return null;
@@ -29,14 +40,7 @@ export const readLicence: DocumentReader = (lines, at) => {
   const today = indiaDate(at);
 
   const birth = one([...text.matchAll(BIRTH)].map((m) => isoDate(m[1]!) ?? ''));
-  const validUntil = one(
-    [...text.matchAll(VALID)]
-      .filter((m) => !/^t/i.test(m[1] ?? ''))
-      .map((m) => isoDate(m[3] ?? m[2]!) ?? ''),
-  );
-  const name = one(
-    names(valuesOf(lines, "name(?: of(?: the)? (?:licen[cs]e )?holder)?|holder(?:['’]?s)? name")),
-  );
+  const { validUntil, name } = licenceFields(lines);
   if (!birth || birth >= today || !validUntil || !name) return null;
 
   // A status that we do not know is not read as "active".

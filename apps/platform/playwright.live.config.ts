@@ -28,7 +28,7 @@ vars.E2E_STUDENT_PASSWORD ??= vars.SEED_STUDENT_PASSWORD;
 
 export default defineConfig({
   testDir: "./test/e2e",
-  testMatch: ["delivery", "m1", "csp", "extension", "documents", "partner", "navigation", "portals"].map((f) => `${f}.spec.ts`),
+  testMatch: ["delivery", "m1", "csp", "extension", "documents", "scan", "partner", "navigation", "portals"].map((f) => `${f}.spec.ts`),
   // The test page of TE-16 does not exist outside E2E runs; TE-20 reads the test database.
   grepInvert: /TE-16|TE-20/,
   workers: 1,

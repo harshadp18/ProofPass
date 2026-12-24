@@ -28,6 +28,18 @@ const VaultCredential = z.object({
   evidence: EvidenceSchema.optional(),
 });
 export type VaultCredential = z.infer<typeof VaultCredential>;
+/**
+ * What the holder confirmed from a picture (DV-75). Not a credential: it has no signature and no key,
+ * and no request can use it.
+ */
+const ScannedCard = z.object({
+  id: z.uuid(),
+  kind: z.literal("SCANNED_IMAGE"),
+  type: z.string().max(80),
+  fields: z.array(z.object({ label: z.string().max(40), value: z.string().max(120) })).max(10),
+  addedAt: Iso,
+});
+export type ScannedCard = z.infer<typeof ScannedCard>;
 const OpenRequest = z.object({
   requestId: z.string(),
   verifierName: z.string(),
@@ -48,6 +60,8 @@ const VaultPlain = z.preprocess(
     mailboxes: z.record(z.string(), z.string()),
     openRequests: z.array(OpenRequest),
     credentials: z.array(VaultCredential),
+    /** A vault from before this list has none. */
+    scans: z.array(ScannedCard).default([]),
   }),
 );
 export type VaultPlain = z.infer<typeof VaultPlain>;
@@ -209,7 +223,7 @@ export function createVault(
     if (await vaultExists()) throw new Error("a wallet exists already");
     const kdf = newKdf();
     const key = await deriveKey(passphrase, kdf);
-    const vault: VaultPlain = { v: 2, mailboxes, openRequests: [], credentials: [] };
+    const vault: VaultPlain = { v: 2, mailboxes, openRequests: [], credentials: [], scans: [] };
     await writeVault(vault, key, { kdf, createdAt: new Date().toISOString() });
     return { vault, key };
   });

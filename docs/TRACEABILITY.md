@@ -62,7 +62,7 @@ Status: `not started`, `in progress`, `done`, `deferred`. A feature is `done` on
 | F-27 | §9.27, §5.14.3 | `attest/src/marksheet/*`, `attest/src/documents/*`, `attest/src/trust/*`, `issuer/src/server/attest.ts` | §8.1.9 | TA-09 to TA-16, TA-20, TA-22 to TA-29, TA-31 to TA-35, TI-26, TI-30, TI-32, TI-33, TE-26, TE-28, TE-44, TE-45 | in progress | All listed tests pass with invented documents (DV-65, DV-68 to DV-72). Open: TA-13, a genuine file of each kind, by hand |
 | F-28 | §9.28, §5.15 | `core/src/receipt.ts`, `platform/src/server/receipts.ts`, `apps/partner/src/lib/proofpass.ts` | §8.2.4, §8.2.5, §8.2.7 | TC-31, TP-42, TP-44, TE-20 | done | TC-31, TP-42, TP-44, TE-20 pass |
 | F-29 | §9.29 | `apps/extension/*`, `platform/src/server/extension.ts`, `core/src/ext/sites.ts` | §8.2.6 | TX-01 to TX-12, TP-40 to TP-43, TP-45, TE-22, TE-23 | done | TX-01 to TX-13, TP-40 to TP-43, TP-45, TE-22, TE-23, TE-35; V-15 by hand |
-| F-30 | §9.27.1, §9.29.6 | `attest/src/signed-qr.ts`, `platform/src/lib/wallet/qr-plan.ts` | §8.1.9 | TA-18, TE-42 | in progress | Signed QR codes work with the key of the demo board (DV-66). The second website (`sula`, TE-27) is not built |
+| F-30 | §9.27.1, §9.29.6 | `attest/src/signed-qr.ts`, `platform/src/lib/wallet/qr-plan.ts`, `platform/src/lib/wallet/ocr.ts`, `attest/src/documents/scan.ts` | §8.1.9 | TA-18, TA-36, TE-42, TE-46 to TE-49 | in progress | Signed QR codes work with the key of the demo board (DV-66). The second website (`sula`, TE-27) is not built |
 
 ## Security requirements (§11.1)
 
@@ -128,6 +128,8 @@ Status: `not started`, `in progress`, `done`, `deferred`. A feature is `done` on
 | TA-18; TA-22 to TA-26 (documents of a locker) | `packages/attest/test/signed-qr.test.ts`, `documents.test.ts` |
 | TA-27 (signature formats), TA-28 (chains), TA-29 (signers) | `packages/attest/test/formats.test.ts` |
 | TA-33 (NeGD, expired certificates), TA-34 (licence), TA-35 (kind of a file in the wallet) | `packages/attest/test/signers.test.ts` |
+| TA-36 (fields of a picture, identity numbers as dots) | `packages/attest/test/scan.test.ts` |
+| TE-46 (picture becomes an unverified card, nothing sent), TE-47 (it answers no request), TE-48 (identity numbers), TE-49 (policy of `/ocr`) | `apps/platform/test/e2e/scan.spec.ts` |
 | TA-31, TA-32 (layouts of a State Board) | `packages/attest/test/layouts.test.ts` |
 | TX-01 to TX-14 | `apps/extension/test/flow.test.ts`, `page.test.ts` |
 | TI | `apps/issuer/test/integration`; TI-30 (other documents) and TI-32, TI-33 (signed documents, expired certificates) in `attest.test.ts`, TI-31 (sign-up) in `auth.test.ts`; TI-05, 09, 15, 23 in `security.test.ts`, wallet inbox in `inbox.test.ts` |

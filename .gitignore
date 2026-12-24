@@ -40,3 +40,6 @@ dist-e2e/
 
 # Real documents for local checks. Never commit, upload or quote them.
 private-samples/
+
+# Text recognition, copied from node_modules (apps/platform/scripts/copy-ocr.mjs)
+apps/platform/public/ocr/

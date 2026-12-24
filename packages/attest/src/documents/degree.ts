@@ -104,9 +104,26 @@ function universityOf(lines: readonly string[]): string | null {
   return line ? UNIVERSITY.exec(line)![1]! : null;
 }
 
+/** Each field for itself; what is missing or unclear is `null` or not set. */
+export const degreeFields = (lines: readonly string[]) => ({
+  studentName: one([
+    ...names(
+      valuesOf(
+        lines,
+        "(?:full )?name(?: of(?: the)? (?:candidate|student|graduate|learner))?|(?:candidate|student|learner)(?:['’]?s)? name",
+      ),
+    ),
+    ...certified(lines),
+  ]),
+  institutionName: universityOf(lines),
+  degreeName: degreeName(lines),
+  graduationYear: graduationYear(lines),
+  percentageOrCgpa: marksOf(lines),
+});
+
 export const readDegree: DocumentReader = (lines) => {
-  const institutionName = universityOf(lines);
-  const degree = degreeName(lines);
+  const { percentageOrCgpa, ...fields } = degreeFields(lines);
+  const { institutionName, degreeName: degree } = fields;
   if (!institutionName || !degree) return null;
 
   const text = lines.join(' ');
@@ -119,22 +136,10 @@ export const readDegree: DocumentReader = (lines) => {
   } else if (CONFERRED.test(text) && !NOT_YET.test(text)) completionStatus = 'CONFERRED';
   else return null;
 
-  const percentageOrCgpa = marksOf(lines);
   const parsed = CLAIM_SCHEMAS[VCT.DEGREE_CERTIFICATE].safeParse({
     degreeAwarded: completionStatus === 'CONFERRED',
     completionStatus,
-    studentName: one([
-      ...names(
-        valuesOf(
-          lines,
-          "(?:full )?name(?: of(?: the)? (?:candidate|student|graduate|learner))?|(?:candidate|student|learner)(?:['’]?s)? name",
-        ),
-      ),
-      ...certified(lines),
-    ]),
-    institutionName,
-    degreeName: degree,
-    graduationYear: graduationYear(lines),
+    ...fields,
     ...(percentageOrCgpa === undefined ? {} : { percentageOrCgpa }),
   });
   return parsed.success ? { vct: VCT.DEGREE_CERTIFICATE, claims: parsed.data } : null;

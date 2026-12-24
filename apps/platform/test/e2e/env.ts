@@ -62,6 +62,7 @@ export const platformEnv = (): Record<string, string> => ({
   ISSUER_ORIGINS: `${ISSUER} ${BRIDGE}`,
   NEXT_PUBLIC_BRIDGE_ORIGIN: BRIDGE,
   NEXT_PUBLIC_DEMO_FIXTURES: "true",
+  NEXT_PUBLIC_IMAGE_SCAN_ENABLED: "true",
   ADMIN_SIGNUP_SECRET: accessCode(),
   PARTNER_ORIGIN: PARTNER,
   PLATFORM_RECEIPT_PRIVATE_JWK: receiptJwk(),

@@ -138,6 +138,7 @@ async function createEnv() {
     ISSUER_ORIGINS: `${originOf('college')} ${originOf('bridge')}`,
     NEXT_PUBLIC_BRIDGE_ORIGIN: originOf('bridge'),
     NEXT_PUBLIC_DEMO_FIXTURES: 'true',
+    NEXT_PUBLIC_IMAGE_SCAN_ENABLED: 'true',
     NEXT_PUBLIC_E2E_HOOKS: 'false',
     ALLOW_INSECURE_LOCALHOST: 'false',
     CHAIN_CACHE_SECONDS: '30',

@@ -67,6 +67,31 @@ jobs.push(
     await page.locator('input[type="file"]').first().setInputFiles("public/demo/aadhaar-letter.pdf");
     await page.getByRole("button", { name: /Check document|Check and add|Agree|Continue/ }).first().waitFor({ timeout: 60_000 });
     console.log("  Aadhaar PDF read in the browser");
+    // Switched on or off, a picture with text must not cause a blocked script or a request elsewhere.
+    await page.getByRole("button", { name: "Cancel" }).click();
+    await page.getByRole("tab", { name: "Marksheet" }).click();
+    const hosts = new Set<string>();
+    page.context().on("request", (r) => /^https?:/.test(r.url()) && hosts.add(new URL(r.url()).origin));
+    const scan = await page.evaluate(() => {
+      const canvas = document.createElement("canvas");
+      canvas.width = 1240;
+      canvas.height = 800;
+      const context = canvas.getContext("2d")!;
+      context.fillStyle = "#fff";
+      context.fillRect(0, 0, 1240, 800);
+      context.fillStyle = "#111";
+      context.font = "32px Arial";
+      ["Demo State Board of Higher Secondary Education", "HIGHER SECONDARY CERTIFICATE EXAMINATION", "MARCH 2025", "STATEMENT OF MARKS", "Candidate's Full Name: Example Holder", "Result: PASS"].forEach((line, i) =>
+        context.fillText(line, 90, 130 + i * 90),
+      );
+      return canvas.toDataURL().split(",")[1]!;
+    });
+    await page.locator('input[type="file"]').first().setInputFiles({ name: "scan.png", mimeType: "image/png", buffer: Buffer.from(scan, "base64") });
+    const card = page.getByRole("button", { name: "Save unverified card" });
+    const refused = page.getByText("UNSIGNED_IMAGE", { exact: true });
+    await card.or(refused).first().waitFor({ timeout: 60_000 });
+    for (const host of hosts) if (host !== platform) problems.push(`picture: a request to ${host}`);
+    console.log(`  picture: ${(await card.count()) ? "text recognised" : "refused, the switch is off"}`);
     await visit(page, platform, ["/wallet/unlock", "/wallet/scan", "/wallet/settings", "/wallet/ext-done", "/wallet/offer", "/wallet/paper"]);
   })(),
 );
