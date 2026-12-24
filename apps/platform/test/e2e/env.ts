@@ -29,6 +29,9 @@ const b64 = () => randomBytes(32).toString("base64");
 
 export const issuerPassword = () => shared("E2E_ISSUER_PASSWORD", hex);
 export const verifierPassword = () => shared("E2E_VERIFIER_PASSWORD", hex);
+/** The throw-away apps share passwords; the deployed ones do not. */
+export const adminPassword = () => process.env.E2E_ADMIN_PASSWORD ?? verifierPassword();
+export const bridgePassword = () => process.env.E2E_BRIDGE_PASSWORD ?? issuerPassword();
 /** Of the wallet accounts of the demo students. */
 export const studentPassword = () => shared("E2E_STUDENT_PASSWORD", hex);
 export const partnerKey = () => shared("E2E_PARTNER_KEY", () => `pp_sk_${b64url()}`);

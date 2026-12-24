@@ -313,6 +313,26 @@ export function LockIcon({ className, size = 18 }: IconProps) {
   );
 }
 
+export function SignOutIcon({ className, size = 18 }: IconProps) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.75}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      className={cn("shrink-0", className)}
+    >
+      <path d="M10 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4" />
+      <path d="m15 16 4-4-4-4M19 12H9" />
+    </svg>
+  );
+}
+
 export function ShieldCheckIcon({ className, size = 20 }: IconProps) {
   return (
     <svg

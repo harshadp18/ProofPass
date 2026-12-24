@@ -37,6 +37,8 @@ interface WalletState {
   create: (passphrase: string, username: string, mailboxes?: Record<string, string>) => Promise<void>;
   unlock: (passphrase: string, username: string) => Promise<{ ok: true } | { ok: false; error: string }>;
   lock: () => void;
+  /** Forgets the key and everything decrypted, in every tab. The encrypted wallet stays on the device. */
+  signOut: () => void;
   reset: () => Promise<void>;
   addCredential: (credential: VaultCredential) => Promise<void>;
   removeCredential: (id: string) => Promise<void>;
@@ -58,6 +60,8 @@ export interface ProofInput {
 }
 
 const LOCKED = { status: "LOCKED", vault: null, key: null, hiddenSince: null } as const;
+
+let signOutChannel: BroadcastChannel | null = null;
 
 export const useWalletStore = create<WalletState>((set, get) => {
   /** Changes the stored vault; the wallet locks when its data can no longer be opened. */
@@ -150,6 +154,14 @@ export const useWalletStore = create<WalletState>((set, get) => {
       if (get().status === "UNLOCKED") set(LOCKED);
     },
 
+    signOut: () => {
+      clearPendingOffer();
+      // Not LOCKED: that sends the open page to the unlock screen. The next wallet page reads the
+      // device again and finds the locked wallet.
+      set({ ...LOCKED, status: "LOADING", receipts: [], toastMessage: null });
+      signOutChannel?.postMessage("signed-out");
+    },
+
     reset: async () => {
       await disk.deleteWallet();
       clearPendingOffer();
@@ -222,6 +234,12 @@ const NO_REQUESTS: OpenRequest[] = [];
 export const useCredentials = () => useWalletStore((s) => s.vault?.credentials ?? NO_CREDENTIALS);
 export const useOpenRequests = () => useWalletStore((s) => s.vault?.openRequests ?? NO_REQUESTS);
 
+/** Signing out in one tab locks the wallet in the others. */
+function startSignOutChannel(): void {
+  signOutChannel = new BroadcastChannel("proofpass-wallet");
+  signOutChannel.onmessage = () => useWalletStore.getState().lock();
+}
+
 /** Locks after 5 idle minutes or 60 seconds in a hidden tab, on whichever page the user is. */
 function startAutoLock(): void {
   const check = () => {
@@ -243,4 +261,7 @@ function startAutoLock(): void {
     useWalletStore.setState({ hiddenSince: document.hidden ? Date.now() : null });
   });
 }
-if (typeof window !== "undefined") startAutoLock();
+if (typeof window !== "undefined") {
+  startAutoLock();
+  startSignOutChannel();
+}

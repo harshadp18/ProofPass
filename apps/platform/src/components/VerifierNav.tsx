@@ -10,7 +10,7 @@ import { useSession } from "@/lib/session";
 
 export function VerifierNav({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-  const { user, signedOut, error, signOut } = useSession("VERIFIER");
+  const { user, error, signOut } = useSession("VERIFIER");
 
   const links = [
     { href: "/verify", label: "New request", active: pathname === "/verify" || pathname.startsWith("/verify/requests") },
@@ -26,7 +26,6 @@ export function VerifierNav({ children }: { children: ReactNode }) {
   return (
     <PortalShell
       wordmark="ProofPass Verify"
-      wordmarkHref={signedOut ? "/" : "/verify"}
       links={links}
       userEmail={user?.email}
       onSignOut={() => void signOut()}

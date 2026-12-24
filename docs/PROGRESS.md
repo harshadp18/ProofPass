@@ -15,6 +15,7 @@ After a context reset: read `CLAUDE.md`, `docs/BUILD_PLAN.md` and this file, the
 | 7 Marksheet PDF | done with the demo board; the class 12 layout of DigiLocker is supported (TA-13: to be confirmed with the genuine file) |
 | 8 Fixes and release `v1.0.0` | done, 23 December |
 | 8.1 `v1.0.1`: DigiLocker class 12 marksheet, two pinned intermediate certificates | done, 23 December |
+| 8.2 Brand link to the main page, "Sign out" in the wallet (DV-62) | done, 24 December |
 
 **Next step:** the project owner checks the genuine DigiLocker marksheet: `pnpm --filter @proofpass/attest inspect <file.pdf> --fields` prints no value, only which fields were found. The file itself stays private.
 
@@ -34,7 +35,7 @@ After a context reset: read `CLAUDE.md`, `docs/BUILD_PLAN.md` and this file, the
 - Deploy the committed files: `pnpm exec tsx scripts/prod.ts deploy [platform|college|bridge|partner]`; changed variables: `env`, then `push`, before that.
 - Commands against Neon need the resolver on this network: `node --import ./scripts/neon-dns.mjs --env-file=<file in .proofpass/prod> ...`
 - Smoke test: `$p = "$env:USERPROFILE/.proofpass/prod"; node --env-file=$p/college.env --env-file=$p/platform.env --import tsx scripts/smoke.ts --platform https://proofpass-platform.vercel.app --issuer https://proofpass-college-demo.vercel.app`
-- Wallets of the demo students: open `/wallet/setup`, enter the wallet email as "Username" and the value of `SEED_STUDENT_PASSWORD` (in `students.env`) as "Passphrase". Each student needs an own browser profile, or "Reset wallet" in between.
+- Wallets of the demo students: open `/wallet/setup`, enter the wallet email as "Username" and the value of `SEED_STUDENT_PASSWORD` (in `students.env`) as "Passphrase". Each student needs an own browser profile, or "Switch account or reset" on the unlock page in between (it deletes the wallet of the former student).
 - Live tests in real browsers (they issue demo credentials; reset the demo afterwards): `cd apps/platform; node --env-file=$p/college.env --env-file=$p/platform.env ./node_modules/@playwright/test/cli.js test -c playwright.live.config.ts`
 - Every route of the live apps without policy violations: `cd apps/platform; node --env-file=$p/college.env --env-file=$p/platform.env --import tsx scripts/check-csp.mts https://proofpass-platform.vercel.app https://proofpass-college-demo.vercel.app https://proofpass-bridge.vercel.app https://democinema-proofpass.vercel.app`
 - Extension for the live platform: `cd apps/extension; node --env-file=$p/extension.env build.mjs dist-live`, then load `apps/extension/dist-live`.

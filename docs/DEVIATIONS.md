@@ -61,6 +61,7 @@ DV-01 to DV-10 were recorded under v4.2 (`git show ab35bf4:docs/DEVIATIONS.md`) 
 | DV-59 | 2026-12-23 | §9.20 | The demo reset of the issuer keeps the wallet links. | The seed links the five demo students to their wallet emails (DV-52). Without the links a reset would end direct delivery until the next seed. |
 | DV-60 | 2026-12-23 | §5.14.5 | Two intermediate certificates are pinned in `packages/attest/certs/intermediates` (`ProDigiSign Sub CA DSC 2022` and its parent `ProDigiSign CA 2022`), so the certificate of DigiLocker chains to CCA India 2022. | DigiLocker leaves them out of its files. They are never downloaded at run time and are not trusted by themselves. The pin of DV-50 stays, so only that one certificate is accepted. |
 | DV-61 | 2026-12-23 | §5.14.4 | The layout of the State Board also reads stream, seat number and total marks. They are not put into the credential. | The claims of a marksheet are fixed in the specification; a seat number would also identify the person. |
+| DV-62 | 2026-12-24 | §9.4, §10.3, UI | The ProofPass brand in every portal opens the main page of the platform, also when signed in. The account menu of the wallet has "Sign out" beside "Lock wallet"; it locks the wallet in every tab and opens the main page. The unlock page says "Switch account or reset". | Asked for by the project owner. Signing out never deletes the encrypted wallet; a browser still holds one wallet, so another account needs the confirmed reset. |
 
 ## Closed
 

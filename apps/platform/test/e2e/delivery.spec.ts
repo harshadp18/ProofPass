@@ -1,4 +1,4 @@
-/** TE-32 to TE-34: offers and requests arrive in the wallet of a demo student without a link. */
+/** TE-32 and TE-33: offers and requests arrive in the wallet of a demo student without a link. */
 import { expect, test, type Page } from "@playwright/test";
 import { ISSUER, PLATFORM, studentPassword } from "./env";
 import { createInvite, openPage, signInIssuer, signInVerifier } from "./helpers";
@@ -97,22 +97,4 @@ test("TE-33 a request arrives in Activity, survives leaving, and is answered the
   await holder.getByRole("button", { name: "Done" }).click();
   await expect(holder.getByRole("heading", { name: "My credentials" })).toBeVisible();
   expect(consoleErrors).toEqual([]);
-});
-
-test("TE-34 the brand opens the home of the portal, and the platform when signed out", async () => {
-  await holder.goto("/wallet/unlock");
-  await holder.getByRole("link", { name: "ProofPass", exact: true }).click();
-  await expect(holder).toHaveURL(`${PLATFORM}/`);
-
-  await verifier.goto("/verify/api-keys");
-  await verifier.getByRole("link", { name: "ProofPass Verify" }).click();
-  await expect(verifier).toHaveURL(`${PLATFORM}/verify`);
-
-  await issuer.goto(`${ISSUER}/issue`);
-  await issuer.getByRole("link", { name: /ProofPass Issuer/ }).click();
-  await expect(issuer).toHaveURL(`${ISSUER}/`);
-  await issuer.getByRole("button", { name: "Sign out" }).click();
-  await expect(issuer).toHaveURL(/\/login/);
-  await issuer.getByRole("link", { name: "ProofPass Issuer" }).click();
-  await expect(issuer).toHaveURL(`${PLATFORM}/`);
 });

@@ -166,7 +166,7 @@ function WalletUnlockInner() {
               onClick={() => setResetOpen(true)}
               className="inline-flex min-h-[44px] cursor-pointer items-center font-semibold text-accent hover:underline"
             >
-              Reset wallet
+              Switch account or reset
             </button>
           </div>
         </Card>
@@ -174,8 +174,8 @@ function WalletUnlockInner() {
 
       <ConfirmDialog
         open={resetOpen}
-        title="Reset wallet"
-        description="This deletes your wallet and every credential on this device. This cannot be undone."
+        title="Switch account or reset"
+        description="This browser holds one wallet. To use another account, this wallet and every credential in it are deleted from this device. This cannot be undone."
         confirmWord="DELETE"
         confirmLabel="Reset wallet"
         onCancel={() => setResetOpen(false)}

@@ -16,6 +16,7 @@ import {
   LockIcon,
   ScanIcon,
   SettingsIcon,
+  SignOutIcon,
   UserIcon,
   WalletIcon,
 } from "./ui/icons";
@@ -32,9 +33,11 @@ export interface WalletShellProps {
 function AccountMenu({
   username,
   onLock,
+  onSignOut,
 }: {
   username: string | null;
   onLock: () => void;
+  onSignOut: () => void;
 }) {
   return (
     <details className="relative">
@@ -75,6 +78,16 @@ function AccountMenu({
             <span>Lock wallet</span>
           </button>
         </div>
+        <div className="mt-1 border-t border-line/10 pt-1">
+          <button
+            type="button"
+            onClick={onSignOut}
+            className="flex min-h-[44px] w-full cursor-pointer items-center gap-2 rounded-[8px] px-3 text-left text-[13.5px] font-medium text-bad hover:bg-bad/8"
+          >
+            <SignOutIcon size={15} />
+            <span>Sign out</span>
+          </button>
+        </div>
       </div>
     </details>
   );
@@ -105,6 +118,7 @@ export function WalletShell({
   const toastMessage = useWalletStore((s) => s.toastMessage);
   const init = useWalletStore((s) => s.init);
   const lock = useWalletStore((s) => s.lock);
+  const signOut = useWalletStore((s) => s.signOut);
   const showToast = useWalletStore((s) => s.showToast);
 
   useEffect(() => {
@@ -125,6 +139,10 @@ export function WalletShell({
     lock();
     router.replace("/wallet/unlock");
   }
+  function handleSignOut() {
+    signOut();
+    router.replace("/");
+  }
 
   if (status === "UNAVAILABLE") return <StorageBlocked />;
 
@@ -138,7 +156,7 @@ export function WalletShell({
           <header className="sticky top-0 z-30 hidden h-16 border-b border-white/70 glass-nav md:block">
             <div className="mx-auto flex h-full max-w-5xl items-center justify-between gap-3 px-4 lg:px-6">
               <Link
-                href="/wallet"
+                href="/"
                 className="inline-flex min-h-[44px] shrink-0 items-center gap-2 font-display text-[15px] lg:text-[16px] font-bold tracking-[-0.01em] text-ink whitespace-nowrap"
               >
                 <BrandMark size={19} />
@@ -188,7 +206,7 @@ export function WalletShell({
                   <ScanIcon size={16} />
                   <span>Scan or paste</span>
                 </Link>
-                <AccountMenu username={username} onLock={handleLock} />
+                <AccountMenu username={username} onLock={handleLock} onSignOut={handleSignOut} />
               </div>
             </div>
           </header>
@@ -196,14 +214,14 @@ export function WalletShell({
           {/* Phone sticky frosted top bar (< md) */}
           <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-white/70 glass-nav px-4 md:hidden">
             <Link
-              href="/wallet"
+              href="/"
               className="inline-flex min-h-[44px] items-center gap-2 text-[13px] font-bold uppercase tracking-[0.1em] text-ink"
             >
               <BrandMark size={18} />
               <span>ProofPass</span>
             </Link>
             <div className="flex items-center gap-1.5">
-              <AccountMenu username={username} onLock={handleLock} />
+              <AccountMenu username={username} onLock={handleLock} onSignOut={handleSignOut} />
             </div>
           </header>
         </>
@@ -237,7 +255,7 @@ export function WalletShell({
               </span>
             )}
 
-            <AccountMenu username={username} onLock={handleLock} />
+            <AccountMenu username={username} onLock={handleLock} onSignOut={handleSignOut} />
           </div>
         </header>
       )}

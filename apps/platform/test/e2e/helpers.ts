@@ -15,7 +15,7 @@ export async function openPage(browser: Browser, consoleErrors: string[] = []): 
   return page;
 }
 
-async function signIn(page: Page, url: string, email: string, password: string): Promise<void> {
+export async function signIn(page: Page, url: string, email: string, password: string): Promise<void> {
   await page.goto(url);
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password").fill(password);

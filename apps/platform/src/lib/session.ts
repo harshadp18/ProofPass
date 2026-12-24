@@ -35,7 +35,7 @@ export function useSession(role: Role) {
     client.clear();
     router.replace(LOGIN[role]);
   };
-  return { user, signedOut, error: me.error, signOut };
+  return { user, error: me.error, signOut };
 }
 
 /** Signs in and forgets everything that a former user loaded. */

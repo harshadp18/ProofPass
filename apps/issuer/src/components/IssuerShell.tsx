@@ -15,7 +15,7 @@ import { BrandMark, UserIcon } from "./IssuerPrimitives";
  */
 export function IssuerShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-  const { displayName, kind } = useIssuer();
+  const { displayName, kind, platformOrigin } = useIssuer();
   const { user, error, signOut } = useSession();
   const links = [
     { href: "/", label: "Credentials", active: pathname === "/" || pathname.startsWith("/credentials") },
@@ -29,15 +29,16 @@ export function IssuerShell({ children }: { children: ReactNode }) {
     <div className="min-h-dvh bg-bg text-ink">
       <header className="sticky top-0 z-30 h-16 border-b border-line/15 bg-card">
         <div className="mx-auto flex h-full max-w-5xl items-center justify-between gap-4 px-4 md:px-6">
-          <Link
-            href="/"
+          {/* The brand opens the main platform; "Credentials" is the home of this portal. */}
+          <a
+            href={platformOrigin}
             className="inline-flex min-h-[44px] min-w-0 items-center gap-2 font-display text-[15px] font-bold tracking-[-0.01em] text-ink"
           >
             <BrandMark size={19} />
             <span className="truncate">
               ProofPass Issuer · {displayName}
             </span>
-          </Link>
+          </a>
 
           <nav aria-label="Primary" className="hidden h-full items-center gap-1 md:flex">
             {links.map((item) => (

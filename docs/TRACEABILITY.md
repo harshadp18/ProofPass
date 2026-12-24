@@ -135,5 +135,6 @@ Status: `not started`, `in progress`, `done`, `deferred`. A feature is `done` on
 | TE-20 | `partner.spec.ts` |
 | TE-22, 23, 35 (strict mode) | `extension.spec.ts` |
 | TE-24 to 26, 31 (photo, PDF, paste) | `documents.spec.ts` |
-| TE-32 to TE-34 (delivery, leaving, brand links) | `delivery.spec.ts` |
+| TE-32, TE-33 (delivery, leaving) | `delivery.spec.ts` |
+| TE-34, TE-36 (brand links, signing out, switching account) | `navigation.spec.ts` |
 | Frontend links, inbox, vault | `tests/*.test.ts` |
