@@ -11,9 +11,10 @@ From SPEC §11.2, as built. Nothing personal is written to the blockchain.
 | Verifier API key hashes | `platform.verifier_api_keys` | Platform (server only) | Until the verifier is deleted |
 | Aadhaar picture or PDF, and the password of the PDF | Memory of the holder's browser | Holder only | Never sent. Discarded when the page closes |
 | Picture of a marksheet | Memory of the holder's browser | Holder only | Never sent. Only a signed code in it goes to the bridge |
+| Technical detail of a refused PDF (signature format or name of a missing authority) | Answer to the holder's browser | Holder only | Not stored or logged |
 | Digits of the Aadhaar QR code, text of a signed marksheet QR code, signed PDF, and everything read from them | Memory of one bridge request | Nobody | Discarded when the response is sent; JavaScript strings are freed by the garbage collector, not actively erased |
 | Bridge credential status row (id, type, status index, state, tx, times) | `issuer.attested_credentials` | Bridge admins | Demo duration; contains no personal data |
-| Name, gender, state, age facts, marksheet claims | Holder's encrypted vault; disclosed values as below | Holder; a verifier only for claims the holder approves | Until removed |
+| Name, gender, state, age facts, marksheet claims, signer and kind of a signed document | Holder's encrypted vault; disclosed values as below | Holder; a verifier only for claims the holder approves | Until removed |
 | Extension request: site origin and time | `platform.verification_requests` | Platform (server only) | Site origin nulled after 24 h (at the next daily run, so at most 48 h); row deleted after 30 days |
 | Extension flow data (`state`, `nonce`, tab id) | `chrome.storage.session` | The extension | Deleted when the flow ends or Chrome closes |
 | Issued credential snapshot and status index | `issuer.credentials` | Issuer admins | While the issuer keeps the record; this build has no deletion UI (demo database is discarded after the event) |

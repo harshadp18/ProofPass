@@ -4,7 +4,7 @@ SPEC tests that belong to built features but are missing. None of these counts a
 
 | ID | Feature | Note |
 |---|---|---|
-| TA-13 | Genuine documents of DigiLocker | Every layout is tested with invented pages (`digilocker-hsc.test.ts`, `documents.test.ts` in `packages/attest/test`). Open: the project owner confirms them with genuine files, with `pnpm --filter @proofpass/attest inspect <file.pdf> --fields` or on the live website |
+| TA-13 | Genuine documents of DigiLocker | Every layout is tested with invented pages (`digilocker-hsc.test.ts`, `documents.test.ts`, `formats.test.ts`, `layouts.test.ts` in `packages/attest/test`). Open: the project owner confirms them with genuine files, in `private-samples/` with `pnpm --filter @proofpass/attest inspect`, or on the live website |
 
 **Done by hand, not by a test:** V-15 (live website) and TA-05 (real Aadhaar card), both by the project owner; TA-17 (the fixtures are generated twice and compared with git), because the private test keys are not in the repository (DV-41).
 

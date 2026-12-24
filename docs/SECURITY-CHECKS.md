@@ -30,7 +30,7 @@ Requirements of SPEC §11.1 and the tests that prove them (§12.3). `(T2)` marks
 | S-24 | QR images (paper, request and Aadhaar) are decoded in the browser only; images are never uploaded or stored. | TE-19 (T2), TE-24; TE-31 (photo, PDF, paste) |
 | S-25 | Bridge stores and logs no claim value, document content or document hash; `attested_credentials` has exactly the columns of §7.1. | TI-24, TI-25, TA-19 |
 | S-26 | Document signature is verified before any field is parsed; nothing is minted unless the verdict is `CRYPTO_VERIFIED`. | TA-02, TA-03, TA-10, TE-25 |
-| S-27 | PDF trust = pinned root **and** allow-listed signer; the signature covers the whole file. | TA-10, TA-12, TA-16; signer pin tests in `packages/attest/test` |
+| S-27 | PDF trust = pinned root **and** allow-listed signer; the signature covers the whole file. | TA-10, TA-12, TA-16, TA-27 to TA-29 (DV-68) |
 | S-28 | Test anchors load only with `DEMO_MODE=true`; `TEST` evidence is signed into the credential, shown everywhere, and rejected outside demo mode. | TA-08, TP-39, TE-24 |
 | S-29 | An issuer can only use the credential types of its kind (step 11b). | TP-38 |
 | S-30 | Attestation requires explicit consent, a fresh authenticated nonce and holder proof-of-possession. | TI-26 |

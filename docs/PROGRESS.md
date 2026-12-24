@@ -17,8 +17,9 @@ After a context reset: read `CLAUDE.md`, `docs/BUILD_PLAN.md` and this file, the
 | 8.1 `v1.0.1`: DigiLocker class 12 marksheet, two pinned intermediate certificates | done, 23 December |
 | 8.2 Brand link to the main page, "Sign out" in the wallet (DV-62) | done, 24 December |
 | 8.3 One login page, sign-up everywhere, live links only, DigiLocker documents, marksheet pictures, extension without a build (DV-63 to DV-67) | done, 24 December |
+| 8.4 Signed PDFs: four signature formats, offline store of authorities, signers by organisation, "Signed document", layouts by position, clear message for pictures (DV-68 to DV-72) | built and tested with invented files; deployment follows |
 
-**Next step:** the project owner checks genuine DigiLocker files of each kind (TA-13): `pnpm --filter @proofpass/attest inspect <file.pdf> --fields` prints no value, only which fields were found. The files themselves stay private.
+**Next step:** the project owner checks genuine DigiLocker files of each kind (TA-13): put them in `private-samples/` (ignored by git) and run `pnpm --filter @proofpass/attest inspect`. It prints the format, signer, chain and result of each file and no value of a document. The files themselves stay private.
 
 **Known problems:** none open. Fonts are self-hosted (`public/fonts`, `src/app/fonts.css`), so a build needs no download.
 
@@ -55,6 +56,7 @@ After a context reset: read `CLAUDE.md`, `docs/BUILD_PLAN.md` and this file, the
 - Demo Cinema on http://localhost:3002: `pnpm --filter @proofpass/partner dev` (part of `pnpm dev`)
 - Document Bridge on http://localhost:3005 (needed for http://localhost:3000/wallet/document): `pnpm --filter @proofpass/issuer dev:bridge`. It is registered on Base Sepolia (tx `0xe1f5e9178cdb6e37ba939b2bd728a2639013c4c8ae1f19c4b13aa33695271ce5`); a repeat sends nothing.
 - Test documents: `apps/platform/public/demo/` (Aadhaar codes and marksheets). Create them again with `pnpm --filter @proofpass/attest fixtures` (needs the private test keys in `%USERPROFILE%\.proofpass`, DV-41).
+- Authorities for signed PDFs: `pnpm --filter @proofpass/attest cca-store [folder]` builds the offline store again; `packages/attest/certs/intermediates/README.md` lists what is found and what is missing.
 - UIDAI certificates: `packages/attest/certs/uidai`, pinned in `src/trust/uidai.ts`; its README says how to add one. Never create one.
 - Smoke test, with `pnpm dev` running: `pnpm exec tsx scripts/smoke.ts --local`. It starts only on an empty demo and empties it again.
 - Empty the local demo (guarded routes; keys, members and accounts stay; 3 times an hour): `pnpm exec tsx scripts/demo-reset.ts` ; for the bridge add `--bridge-only`
