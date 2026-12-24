@@ -19,7 +19,7 @@ After a context reset: read `CLAUDE.md`, `docs/BUILD_PLAN.md` and this file, the
 | 8.3 One login page, sign-up everywhere, live links only, DigiLocker documents, marksheet pictures, extension without a build (DV-63 to DV-67) | done, 24 December |
 | 8.4 Signed PDFs: four signature formats, offline store of authorities, signers by organisation, "Signed document", layouts by position, clear message for pictures (DV-68 to DV-72) | done with invented files, live since 24 December (bridge and platform); no genuine file was checked |
 | 8.5 Round 2: NeGD as signer, SafeScrypt authorities, dates of the signature, licences, kind of a PDF recognised in the wallet (DV-73, DV-74) | done, live since 24 December, 21:01 IST (bridge and platform); two genuine class 12 files pass locally |
-| 8.6 Pictures: text recognised on the device for an unverified card, never a credential (DV-75) | built and tested; deployment follows |
+| 8.6 Pictures: text recognised on the device for an unverified card, never a credential (DV-75) | done, live since 24 December, 22:12 IST (bridge and platform); measured with two genuine class 12 files drawn as clean pictures, no phone photo tried |
 
 **Next step:** the project owner checks genuine DigiLocker files of each kind (TA-13): put them in `private-samples/` (ignored by git) and run `pnpm --filter @proofpass/attest inspect`. It prints the format, signer, chain and result of each file and no value of a document. The files themselves stay private.
 
@@ -40,6 +40,7 @@ After a context reset: read `CLAUDE.md`, `docs/BUILD_PLAN.md` and this file, the
 - Deploy the committed files: `pnpm exec tsx scripts/prod.ts deploy [platform|college|bridge|partner]`; changed variables: `env`, then `push`, before that.
 - A change of the credential types or policies in `packages/core` needs a deployment of **all four** apps: Demo Cinema checks the answers of the platform with the same schemas.
 - To go back before 8.5: `vercel rollback dpl_8qHMaKmQw8XrCkGsKB1CTMBsHHZc` (platform), then `vercel rollback dpl_7ZT6ZcmKdPnzVuhFAyTPmeRfoGHH` (bridge), each with `--scope team_uNXwZVrW7G7Z9GyuhWvu6a49`.
+- To go back before 8.6 (keeps 8.5): `vercel rollback dpl_Cxsm8ooYJ2T5Z83g3masxmFqmstv` (platform), then `vercel rollback dpl_5ssMFeY2r5jDbXxaqnBp8zDqtNDy` (bridge), with the same `--scope`.
 - To switch off only the text recognition: `NEXT_PUBLIC_IMAGE_SCAN_ENABLED` to `false` in the platform project, then deploy the platform again.
 - To go back before 8.4: `vercel rollback dpl_A3Rr9iiWcBvJvGVBGReAZZvT8hsW` (bridge) and `vercel rollback dpl_3N2uRJBFjaqrXUkzskirXwAbiXXu` (platform), each with `--scope team_uNXwZVrW7G7Z9GyuhWvu6a49`; the platform first. Migration `0002` can stay: it only allows one more type.
 - Commands against Neon need the resolver on this network: `node --import ./scripts/neon-dns.mjs --env-file=<file in .proofpass/prod> ...`
