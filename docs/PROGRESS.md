@@ -20,6 +20,7 @@ After a context reset: read `CLAUDE.md`, `docs/BUILD_PLAN.md` and this file, the
 | 8.4 Signed PDFs: four signature formats, offline store of authorities, signers by organisation, "Signed document", layouts by position, clear message for pictures (DV-68 to DV-72) | done with invented files, live since 24 December (bridge and platform); no genuine file was checked |
 | 8.5 Round 2: NeGD as signer, SafeScrypt authorities, dates of the signature, licences, kind of a PDF recognised in the wallet (DV-73, DV-74) | done, live since 24 December, 21:01 IST (bridge and platform); two genuine class 12 files pass locally |
 | 8.6 Pictures: text recognised on the device for an unverified card, never a credential (DV-75) | done, live since 24 December, 22:12 IST (bridge and platform); measured with two genuine class 12 files drawn as clean pictures, no phone photo tried |
+| 8.7 Round 3, part A: 13 more authorities in the offline store (DV-76) | done, 24 December; not deployed yet |
 
 **Next step:** the project owner checks genuine DigiLocker files of each kind (TA-13): put them in `private-samples/` (ignored by git) and run `pnpm --filter @proofpass/attest inspect`. It prints the format, signer, chain and result of each file and no value of a document. The files themselves stay private.
 

@@ -31,6 +31,8 @@ export type DocumentResult =
       signerLabel: string | null;
       /** The authority that is missing or the signature format; never the name of a signer. */
       detail?: string;
+      /** Where the file of the missing authority should be, for our own list. */
+      issuerAddress?: string;
     };
 
 /** Everything that a recognised institution says; what cannot be read is left out, not guessed. */
@@ -71,7 +73,11 @@ export async function verifyDocumentPdf(
   // A time in the future proves nothing: then today decides.
   const signedAt = signingTime && signingTime <= at ? signingTime : null;
   const chain = buildChain(signer, embedded, roots, signedAt ?? at);
-  if (!chain.root) return rejected('CHAIN_NOT_TRUSTED', chain.missing);
+  if (!chain.root)
+    return {
+      ...rejected('CHAIN_NOT_TRUSTED', chain.missing),
+      ...(chain.address ? { issuerAddress: chain.address } : {}),
+    };
   if (!maySignDocuments(signer)) return rejected('CHAIN_NOT_TRUSTED');
 
   const who = levelOf(signer, chain.root.evidence, signers);

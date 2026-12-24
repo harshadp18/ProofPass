@@ -16,6 +16,7 @@ import {
 } from 'asn1js';
 import { PDFDocument, PDFHexString, PDFName, PDFNumber, PDFString, StandardFonts } from 'pdf-lib';
 import {
+  AccessDescription,
   AlgorithmIdentifier,
   Attribute,
   AttributeTypeAndValue,
@@ -25,6 +26,8 @@ import {
   ContentInfo,
   EncapsulatedContentInfo,
   Extension,
+  GeneralName,
+  InfoAccess,
   IssuerAndSerialNumber,
   PolicyInformation,
   SignedAndUnsignedAttributes,
@@ -64,6 +67,8 @@ export async function makeCertificate(input: {
   /** Subject `serialNumber`. */
   orgSerial?: string;
   hash?: 'SHA-1' | 'SHA-256';
+  /** "CA Issuers": where the file of the issuer should be. */
+  issuerAddress?: string;
   from?: string;
   to?: string;
 }): Promise<Identity> {
@@ -103,6 +108,23 @@ export async function makeCertificate(input: {
         critical: false,
         extnValue: new CertificatePolicies({
           certificatePolicies: [new PolicyInformation({ policyIdentifier: '2.16.356.100.10.1' })],
+        })
+          .toSchema()
+          .toBER(false),
+      }),
+    );
+  if (input.issuerAddress)
+    c.extensions.push(
+      new Extension({
+        extnID: '1.3.6.1.5.5.7.1.1',
+        critical: false,
+        extnValue: new InfoAccess({
+          accessDescriptions: [
+            new AccessDescription({
+              accessMethod: '1.3.6.1.5.5.7.48.2',
+              accessLocation: new GeneralName({ type: 6, value: input.issuerAddress }),
+            }),
+          ],
         })
           .toSchema()
           .toBER(false),

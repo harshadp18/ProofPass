@@ -4,7 +4,7 @@ A signed PDF often holds only the certificate of its signer. The authorities abo
 
 ## The store: `src/trust/cca-store.generated.ts`
 
-83 authorities, written by `pnpm --filter @proofpass/attest cca-store` on 24 December 2026. The script keeps a file only when it is the certificate of an authority (`CA:TRUE`, `keyCertSign`) and its signature leads, link by link, to a pinned root. The address of a download proves nothing. The store is code and not a folder, so a deployment cannot leave it out.
+96 authorities, written by `pnpm --filter @proofpass/attest cca-store` on 24 December 2026. The script keeps a file only when it is the certificate of an authority (`CA:TRUE`, `keyCertSign`) and its signature leads, link by link, to a pinned root. It reads the CAs' own servers, the files in `../authorities`, and the store itself; with `--offline` only the last two. The address of a download proves nothing. The store is code and not a folder, so a deployment cannot leave it out.
 
 | Authority | Below CCA India | For organisations and document signers |
 |---|---|---|
@@ -17,15 +17,21 @@ A signed PDF often holds only the certificate of its signer. The authorities abo
 | Verasys / VSign | 2014, 2022 | Sub CA 2022, CA 2022-1, eSign 2022 |
 | XtraTrust | 2014, 2022 | Sub CA 2014, 2022, CA 2022-1 |
 | SafeScrypt (Sify) | 2014, 2022 | Document Signer (signs for DigiLocker / NeGD), Organisation, Individual, Authorized Signatory, RA, DGFT, IncomeTax 2022; 2014 |
-| C-DAC | 2014, 2022 | eKYC 2022 only |
-| CDSL Ventures, CSC, e-Mudhra, IDRBT, IGCAR, JPSL, PantaSign, Protean (NSDL), RajComp, Speed Sign, NIC and TCS (2014 only) | yes | none found |
+| e-Mudhra | 2014, 2022 | Class 2 and Class 3 Document Signer, Class 3 Organisation 2022 |
+| RajComp | 2022 | Document Signer, Class 3 Organization 2022 |
+| CSC | 2022 | Class 2 and Class 3 Document Signer, Class 3 Organisation and Individual, eSign 2022 |
+| Speed Sign | 2022 | DSC Sub CA 2022 |
+| C-DAC, Protean (NSDL) | 2014, 2022 | eKYC 2022, eGov Sub CA 2026; both sign only for persons (eSign) |
+| CDSL Ventures | 2022 | none needed: its repository lists eSign and time stamps only |
+| PantaSign | 2022 | **missing**, see below |
+| IDRBT, IGCAR, JPSL, NIC and TCS (2014 only) | yes | none found |
 
 ### Not found
 
 | Missing | Why it matters | Tried |
 |---|---|---|
-| e-Mudhra sub-CAs 2014 and 2022 | a very common authority | its repository answers with a web page instead of the files |
-| Sub-CAs 2022 of PantaSign, RajComp, CSC, CDSL Ventures, Protean, Speed Sign, C-DAC (document signer) | | no public file found |
+| PantaSign Sub CA for DSC 2022 | a known gap, accepted on 24 December | its repository refuses downloads |
+| e-Mudhra sub-CAs 2014 | old signatures only | no public file found |
 
 A file that holds these certificates itself still passes. Otherwise the answer is `CHAIN_NOT_TRUSTED` with the name of the missing authority. To add one, put a sample file into `private-samples/` (its embedded authorities and its "CA Issuers" address are read) or give the script a folder with certificates, and run it again.
 

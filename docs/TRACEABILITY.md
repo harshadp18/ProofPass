@@ -59,7 +59,7 @@ Status: `not started`, `in progress`, `done`, `deferred`. A feature is `done` on
 | F-24 | §9.24 | `issuer/src/server/inbox.ts`, `offers.ts`, `platform/src/lib/wallet/inbox.ts`, `app/wallet/activity`, issuer `app/issue` | §8.1.4, §8.1.8 | TI-19 to TI-22, TE-18 | deferred | T2. Demo students have a mailbox from the seed instead (DV-52): `inbox.test.ts`, TE-32 |
 | F-25 | §9.25 | `platform/src/server/api-keys.ts`, `app/verify/api-keys`, `apps/partner/*` | §8.2.4 | TP-34, TE-20 | done | TP-34, TE-20 pass |
 | F-26 | §9.26, §5.14.2 | `attest/src/aadhaar/*`, `issuer/src/server/attest.ts`, `app/wallet/document` | §8.1.9 | TA-01 to TA-08, TA-17, TA-19, TI-24 to TI-27, TI-29, TP-39, TE-24, TE-25 | done | All listed tests pass; TE-31 for the photo, the PDF and paste. A real card passed (TA-05, by hand) |
-| F-27 | §9.27, §5.14.3 | `attest/src/marksheet/*`, `attest/src/documents/*`, `attest/src/trust/*`, `issuer/src/server/attest.ts` | §8.1.9 | TA-09 to TA-16, TA-20, TA-22 to TA-29, TA-31 to TA-35, TI-26, TI-30, TI-32, TI-33, TE-26, TE-28, TE-44, TE-45 | in progress | All listed tests pass with invented documents (DV-65, DV-68 to DV-72). Open: TA-13, a genuine file of each kind, by hand |
+| F-27 | §9.27, §5.14.3 | `attest/src/marksheet/*`, `attest/src/documents/*`, `attest/src/trust/*`, `issuer/src/server/attest.ts` | §8.1.9 | TA-09 to TA-16, TA-20, TA-22 to TA-29, TA-31 to TA-35, TA-37, TI-26, TI-30, TI-32, TI-33, TE-26, TE-28, TE-44, TE-45 | in progress | All listed tests pass with invented documents (DV-65, DV-68 to DV-72). Open: TA-13, a genuine file of each kind, by hand |
 | F-28 | §9.28, §5.15 | `core/src/receipt.ts`, `platform/src/server/receipts.ts`, `apps/partner/src/lib/proofpass.ts` | §8.2.4, §8.2.5, §8.2.7 | TC-31, TP-42, TP-44, TE-20 | done | TC-31, TP-42, TP-44, TE-20 pass |
 | F-29 | §9.29 | `apps/extension/*`, `platform/src/server/extension.ts`, `core/src/ext/sites.ts` | §8.2.6 | TX-01 to TX-12, TP-40 to TP-43, TP-45, TE-22, TE-23 | done | TX-01 to TX-13, TP-40 to TP-43, TP-45, TE-22, TE-23, TE-35; V-15 by hand |
 | F-30 | §9.27.1, §9.29.6 | `attest/src/signed-qr.ts`, `platform/src/lib/wallet/qr-plan.ts`, `platform/src/lib/wallet/ocr.ts`, `attest/src/documents/scan.ts` | §8.1.9 | TA-18, TA-36, TE-42, TE-46 to TE-49 | in progress | Signed QR codes work with the key of the demo board (DV-66). The second website (`sula`, TE-27) is not built |
@@ -129,6 +129,7 @@ Status: `not started`, `in progress`, `done`, `deferred`. A feature is `done` on
 | TA-27 (signature formats), TA-28 (chains), TA-29 (signers) | `packages/attest/test/formats.test.ts` |
 | TA-33 (NeGD, expired certificates), TA-34 (licence), TA-35 (kind of a file in the wallet) | `packages/attest/test/signers.test.ts` |
 | TA-36 (fields of a picture, identity numbers as dots) | `packages/attest/test/scan.test.ts` |
+| TA-37 (authorities of the store, lookalike authority, certificate of a person, missing authority) | `packages/attest/test/authorities.test.ts` |
 | TE-46 (picture becomes an unverified card, nothing sent), TE-47 (it answers no request), TE-48 (identity numbers), TE-49 (policy of `/ocr`) | `apps/platform/test/e2e/scan.spec.ts` |
 | TA-31, TA-32 (layouts of a State Board) | `packages/attest/test/layouts.test.ts` |
 | TX-01 to TX-14 | `apps/extension/test/flow.test.ts`, `page.test.ts` |

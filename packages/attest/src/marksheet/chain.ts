@@ -97,8 +97,21 @@ export function isIssuedBy(c: Certificate, issuer: Certificate): boolean {
 
 export type Chain =
   | { root: PdfRoot }
-  /** `missing`: name of the last authority that we do not have, when that is the problem. */
-  | { root: null; missing: string | null };
+  /**
+   * `missing`: name of the last authority that we do not have, when that is the problem. `address`: where
+   * the certificate below it says that the file of this authority is. Nothing is downloaded from there.
+   */
+  | { root: null; missing: string | null; address: string | null };
+
+/** "CA Issuers" of a certificate. Only a plain web address, because the text comes from an untrusted file. */
+function issuerAddressOf(c: Certificate): string | null {
+  try {
+    const found = /CA Issuers - URI:(\S+)/.exec(nativeOf(c).infoAccess ?? '')?.[1];
+    return found && /^https?:\/\/[\w.-]+(?::\d+)?\/[\w./%~-]{1,200}$/.test(found) ? found : null;
+  } catch {
+    return null;
+  }
+}
 
 /** From the signer over any number of authorities, up to the limit, to a pinned root. */
 export function buildChain(
@@ -112,7 +125,7 @@ export function buildChain(
     ...embedded,
     ...roots.flatMap((r) => r.intermediates ?? []).map(parseOnce),
   ].filter((c) => isAuthority(c));
-  let missing: { depth: number; name: string | null } | undefined;
+  let missing: { depth: number; name: string | null; address: string | null } | undefined;
 
   /** `below`: authorities under this step. */
   const climb = (c: Certificate, below: number, seen: readonly string[]): PdfRoot | null => {
@@ -127,7 +140,9 @@ export function buildChain(
     const issuers = authorities.filter((a) => !seen.includes(fingerprint(a)) && isIssuedBy(c, a));
     // A self-signed certificate can have the name of a person, so it is not reported.
     if (issuers.length === 0 && (missing?.depth ?? -1) < below)
-      missing = { depth: below, name: c.issuer.isEqual(c.subject) ? null : issuerNameOf(c) };
+      missing = c.issuer.isEqual(c.subject)
+        ? { depth: below, name: null, address: null }
+        : { depth: below, name: issuerNameOf(c), address: issuerAddressOf(c) };
     if (below + 1 >= MAX_DEPTH) return null;
     for (const issuer of issuers) {
       if (pathLengthOf(issuer) < below) continue;
@@ -137,7 +152,9 @@ export function buildChain(
     return null;
   };
   const root = climb(signer, 0, [fingerprint(signer)]);
-  return root ? { root } : { root: null, missing: missing?.name ?? null };
+  return root
+    ? { root }
+    : { root: null, missing: missing?.name ?? null, address: missing?.address ?? null };
 }
 
 /** The pinned root at the end of a valid chain, or `null`. */

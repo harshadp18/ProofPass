@@ -153,7 +153,10 @@ function logUnknown(result: DocumentResult, facts: SignerFacts | null) {
         issuer: facts?.issuer ?? null,
       });
   } else if (result.reason === "CHAIN_NOT_TRUSTED" && result.detail)
-    log.info("authority_not_in_store", { issuer: result.detail });
+    log.info("authority_not_in_store", {
+      issuer: result.detail,
+      address: result.issuerAddress ?? null,
+    });
 }
 
 /** Credential for `OK`; a rejected document is a normal answer. */
