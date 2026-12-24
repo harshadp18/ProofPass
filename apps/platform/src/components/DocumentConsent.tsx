@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import type { Chosen, DocumentKind } from "@/lib/wallet/documents";
-import { Details } from "./ui";
+import type { Chosen } from "@/lib/wallet/documents";
+import { Banner, Details } from "./ui";
 
 const PDF_SENT = "The PDF is sent to the Document Bridge, because the signature covers the whole file.";
 const ONLY_APPROVED = "A verifier sees only what you approve.";
@@ -27,34 +27,70 @@ const TEXT = {
     sent: "The picture stays on this device. Only the text of the QR code is sent.",
     stored: `Your name, board, exam, year, result and percentage are stored only in your encrypted wallet. ${ONLY_APPROVED}`,
   },
+  DEGREE_PDF: {
+    consent:
+      "ProofPass will check the PDF's digital signature and read who signed it, your name, university, degree, year and result. The file and its numbers are not kept. Only use your own document.",
+    sent: PDF_SENT,
+    stored: `Your name, university, degree, year and result are stored only in your encrypted wallet. ${ONLY_APPROVED}`,
+  },
+  LICENCE_PDF: {
+    consent:
+      'ProofPass will check the PDF\'s digital signature and read who signed it, your name, birth date, and the status and end date of the licence. The birth date is turned into "over 18" and "over 21" and dropped. The licence number, address, blood group and file are not kept. Only use your own document.',
+    sent: PDF_SENT,
+    stored: `Your name, age facts, and the status and end date of the licence are stored only in your encrypted wallet. ${ONLY_APPROVED}`,
+  },
+  LISTED_PDF: {
+    consent:
+      "ProofPass will check the PDF's digital signature and find out who signed it and which kind of document it is. The credential holds the kind, the signer and, for some signers, the date and your name. Nothing else that the document says is kept, and the file is not kept. Only use your own document.",
+    sent: PDF_SENT,
+    stored: `The kind of the document and its signer are stored only in your encrypted wallet. ${ONLY_APPROVED}`,
+  },
+  /** The text could not be recognised here, so this names all that the bridge may read. */
   OTHER_PDF: {
     consent:
-      "ProofPass will check the PDF's digital signature and find out who signed it and which document it is. From a degree it reads your name, university, degree, year and result. From any other document it keeps only the signer, the date and the type, and your name if a line is unclear. The file, numbers, address and birth date are not kept. Only use your own document.",
+      "ProofPass will check the PDF's digital signature and find out who signed it and which document it is. From a marksheet or degree it reads your name, board or university, exam, year and result; from a driving licence your name, birth date (kept only as \"over 18\" and \"over 21\"), status and end date. From any other document it keeps the signer, the date, the kind, and your name if it is clear. The file, numbers and address are not kept. Only use your own document.",
     sent: PDF_SENT,
     stored: `The facts named above are stored only in your encrypted wallet. ${ONLY_APPROVED}`,
   },
 } as const;
 
-const textOf = (kind: DocumentKind, send: Chosen["send"]) =>
-  TEXT[send === "PDF" ? (kind === "MARKSHEET" ? "MARKSHEET_PDF" : "OTHER_PDF") : send];
+const PDF_TEXT = {
+  AADHAAR: "OTHER_PDF",
+  MARKSHEET: "MARKSHEET_PDF",
+  DEGREE: "DEGREE_PDF",
+  LICENCE: "LICENCE_PDF",
+  LISTED: "LISTED_PDF",
+  UNKNOWN: "OTHER_PDF",
+} as const;
+const textOf = (chosen: Chosen) =>
+  TEXT[chosen.send === "PDF" ? PDF_TEXT[chosen.paper.kind] : chosen.send];
+
+/** Papers whose kind alone says something private about a person. */
+const SENSITIVE =
+  /^(?:Caste|Income|Disability|Vaccination|Death|Birth|Marriage) certificate$|^Ration card$/;
 
 /** What is read, kept and discarded; nothing is sent before the box is checked. */
 export function DocumentConsent({
-  kind,
-  send,
+  chosen,
   agreed,
   disabled,
   onChange,
 }: {
-  kind: DocumentKind;
-  send: Chosen["send"];
+  chosen: Chosen;
   agreed: boolean;
   disabled: boolean;
   onChange: (agreed: boolean) => void;
 }) {
-  const text = textOf(kind, send);
+  const text = textOf(chosen);
+  const sensitive = chosen.send === "PDF" && SENSITIVE.test(chosen.paper.type) && chosen.paper.type;
   return (
     <div className="flex flex-col gap-3">
+      {sensitive && (
+        <Banner tone="warn" title="This is a sensitive document">
+          {sensitive}: the credential would show that you hold one, but not what it says. Add it only
+          if you need it.
+        </Banner>
+      )}
       <label className="flex cursor-pointer items-start gap-3 rounded-[10px] border border-line/14 bg-card p-4">
         <input
           type="checkbox"

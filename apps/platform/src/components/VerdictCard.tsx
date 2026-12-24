@@ -1,6 +1,7 @@
 import { cn } from "@/lib/cn";
 import {
   reasonText,
+  signatureText,
   signedDocumentText,
   VERDICT_VIEW,
   type CheckedDocument,
@@ -56,6 +57,11 @@ export function VerdictCard({ checked }: { checked: CheckedDocument }) {
               </Pill>
             )}
           </p>
+          {checked.minted && result.signature && (
+            <p className="w-full text-[13px] leading-[19px] text-muted">
+              {signatureText(result.signature)}
+            </p>
+          )}
         </div>
       )}
     </div>

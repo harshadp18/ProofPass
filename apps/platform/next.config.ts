@@ -13,7 +13,7 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   reactStrictMode: true,
   devIndicators: false,
-  transpilePackages: ["@proofpass/core", "@proofpass/chain"],
+  transpilePackages: ["@proofpass/core", "@proofpass/chain", "@proofpass/attest"],
   images: {
     unoptimized: true,
   },

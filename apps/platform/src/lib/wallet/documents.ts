@@ -10,9 +10,11 @@ import {
   AttestResponse,
   AttestSignedQrRequest,
   type AttestReason,
+  type SignatureDates,
   type Verdict,
 } from "@proofpass/core/api/bridge";
 import type { IssuerResolveResponse } from "@proofpass/core/api/platform";
+import type { Paper } from "@proofpass/attest/browser";
 import { VCT, VCTS_BY_KIND } from "@proofpass/core/vct";
 import { apiFetch } from "@/lib/api-client";
 import { fileKind, HEAD_BYTES } from "./file-kind";
@@ -27,7 +29,8 @@ export type DocumentKind = "AADHAAR" | "MARKSHEET" | "OTHER";
 export type Chosen =
   | { send: "AADHAAR_QR"; qr: string }
   | { send: "SIGNED_QR"; payload: string }
-  | { send: "PDF"; pdf: Blob };
+  /** `paper`: what its text looks like here. The bridge decides, after it has checked the signature. */
+  | { send: "PDF"; pdf: Blob; paper: Paper };
 
 /** Not set: the document screens have no bridge and are not offered. */
 export const BRIDGE_ORIGIN = process.env.NEXT_PUBLIC_BRIDGE_ORIGIN || null;
@@ -109,11 +112,33 @@ const QR_REASON_TEXT: Partial<Record<AttestReason, string>> = {
 };
 const MAX_DETAIL = 160;
 
+const longDate = (day: string) =>
+  new Date(`${day}T00:00:00Z`).toLocaleDateString("en-IN", {
+    timeZone: "UTC",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
+
+/** The day of the signature, and whether the certificate of the signer ended after it (DV-73). */
+export function signatureText({ signedOn, validTo, state }: SignatureDates): string {
+  const day = signedOn ? `Signed on ${longDate(signedOn)}.` : "The file does not say when it was signed.";
+  return state === "EXPIRED_SINCE"
+    ? `${day} The signer's certificate was valid then and has since expired, on ${longDate(validTo)}. That does not affect this signature.`
+    : day;
+}
+
 /** `detail` is text from an untrusted file. It is shown as plain text only. */
 export function reasonText(
-  { reason, detail }: { reason: AttestReason; detail?: string },
+  {
+    reason,
+    detail,
+    signature,
+  }: { reason: AttestReason; detail?: string; signature?: SignatureDates },
   sent: Chosen["send"] = "PDF",
 ): string {
+  if (reason !== "OK" && signature?.state === "NOT_VALID_WHEN_SIGNED")
+    return `The signer's certificate was not valid ${signature.signedOn ? `on the day of the signature, ${longDate(signature.signedOn)}` : "today, and the file has no usable signing time"}. It was valid from ${longDate(signature.validFrom)} to ${longDate(signature.validTo)}.`;
   const text = (sent !== "PDF" && QR_REASON_TEXT[reason]) || REASON_TEXT[reason];
   const named = detail && (reason === "CHAIN_NOT_TRUSTED" || reason === "UNSUPPORTED_SIGNATURE");
   return named ? `${text.slice(0, -1)}: ${detail.slice(0, MAX_DETAIL)}.` : text;
@@ -144,7 +169,7 @@ export const LEGACY_XML_TEXT =
 
 /** An old XML code has no signature that could be checked, so it is refused at once. */
 export function refuseLegacyQr(text: string): string {
-  if (qrKind(text.trim()) === "LEGACY_XML") throw new DocumentError(LEGACY_XML_TEXT);
+  if (qrKind(text.trim()) === "LEGACY_XML") throw new DocumentError(LEGACY_XML_TEXT, { code: "AADHAAR_OLD_QR" });
   return text.trim();
 }
 
@@ -167,37 +192,87 @@ async function kindOf(file: Blob) {
   }
 }
 
-/** Looks for a signed QR code of a wanted kind in a photo, a screenshot or a PDF. */
-async function scan(
-  file: Blob,
-  wanted: readonly QrKind[],
-  seen: Seen,
-  password?: string,
-): Promise<string | null> {
-  if (file.size > MAX_LOCAL_BYTES)
-    throw new DocumentError("This file is too large. Use a file under 30 MB.");
+async function withQrReader<T>(
+  run: (find: (page: HTMLCanvasElement | ImageBitmap, wanted: readonly QrKind[], seen: Seen) => Promise<string | null>) => Promise<T>,
+): Promise<T> {
   const { findSignedQr, openQrReader } = await import("./qr-scan");
   const reader = await openQrReader().catch(() => {
     throw new DocumentError(READER_TEXT);
   });
   try {
-    if (file.type === "application/pdf") {
-      const { visitPages, PdfPasswordError } = await import("./pdf-pages");
-      const data = await file.arrayBuffer();
-      return await visitPages(data, password, (page) =>
-        findSignedQr(page, reader, wanted, seen),
-      ).catch((e: unknown) => {
-        if (e instanceof PdfPasswordError) throw new PasswordNeeded(e.wrong);
-        throw new DocumentError("We couldn't open this PDF. Download it again, or use a picture.");
-      });
-    }
-    const picture = await createImageBitmap(file).catch(() => {
-      throw new DocumentError("This picture can't be opened here. Use a JPEG, a PNG or the PDF.");
-    });
-    return await findSignedQr(picture, reader, wanted, seen).finally(() => picture.close());
+    return await run((page, wanted, seen) => findSignedQr(page, reader, wanted, seen));
   } finally {
     reader.close();
   }
+}
+function checkSize(file: Blob) {
+  if (file.size > MAX_LOCAL_BYTES)
+    throw new DocumentError("This file is too large. Use a file under 30 MB.");
+}
+
+/** Looks for a signed QR code of a wanted kind in a photo or a screenshot. */
+async function scan(file: Blob, wanted: readonly QrKind[], seen: Seen): Promise<string | null> {
+  checkSize(file);
+  return withQrReader(async (find) => {
+    const picture = await createImageBitmap(file).catch(() => {
+      throw new DocumentError("This picture can't be opened here. Use a JPEG, a PNG or the PDF.");
+    });
+    return find(picture, wanted, seen).finally(() => picture.close());
+  });
+}
+
+const UNKNOWN_PAPER: Paper = { kind: "UNKNOWN", type: "Other document" };
+const NO_SECURE_QR =
+  "This Aadhaar PDF has no signed QR code we can check. Download e-Aadhaar from the UIDAI website and try again.";
+
+/**
+ * A PDF from any tab. It is opened here first, so that an Aadhaar PDF is never sent: of that only the
+ * digits of its QR code are used. The password is used here and nowhere else.
+ */
+async function readAnyPdf(file: Blob, tab: DocumentKind, password?: string): Promise<Chosen> {
+  checkSize(file);
+  const { withPdf, PdfPasswordError, PdfReaderError } = await import("./pdf-pages");
+  const { namesUidai, paperOf } = await import("@proofpass/attest/browser");
+  const data = await file.arrayBuffer().catch(() => {
+    throw new DocumentError("We couldn't read this file. Choose it again.");
+  });
+  // Before pdf.js takes over the buffer.
+  const signedByUidai = namesUidai(new Uint8Array(data));
+  const chosen = await withPdf(data, password, async (pdf): Promise<Chosen | null> => {
+    const text = await pdf.text().catch(() => null);
+    const paper: Paper = signedByUidai
+      ? { kind: "AADHAAR", type: "Aadhaar" }
+      : text
+        ? paperOf(text, new Date())
+        : UNKNOWN_PAPER;
+    const isAadhaar = paper.kind === "AADHAAR";
+    // A page without text can be a scan of an Aadhaar.
+    const mayBeAadhaar =
+      paper.kind === "UNKNOWN" && (tab === "AADHAAR" || !text || text.rows.length === 0);
+    if (isAadhaar || mayBeAadhaar) {
+      const seen: Seen = { legacy: false, other: null };
+      const qr = await withQrReader((find) =>
+        pdf.visitPages((page) => find(page, ["SECURE"], seen)),
+      );
+      if (qr !== null) return { send: "AADHAAR_QR", qr };
+      if (seen.legacy) throw new DocumentError(LEGACY_XML_TEXT, { code: "AADHAAR_OLD_QR" });
+      if (isAadhaar || tab === "AADHAAR")
+        throw new DocumentError(NO_SECURE_QR, { code: "AADHAAR_NO_QR" });
+    }
+    if (password !== undefined)
+      throw new DocumentError(REASON_TEXT.PDF_ENCRYPTED, { code: "PDF_ENCRYPTED" });
+    return { send: "PDF", pdf: file, paper };
+  }).catch((e: unknown) => {
+    if (e instanceof DocumentError) throw e;
+    if (e instanceof PdfPasswordError) throw new PasswordNeeded(e.wrong);
+    if (e instanceof PdfReaderError) throw new DocumentError(READER_TEXT);
+    if (tab === "AADHAAR")
+      throw new DocumentError("We couldn't open this PDF. Download it again, or use a picture.");
+    // The bridge says what is wrong with it.
+    return null;
+  });
+  if (chosen && chosen.send !== "PDF") return chosen;
+  return { send: "PDF", pdf: await readPdf(file), paper: chosen?.paper ?? UNKNOWN_PAPER };
 }
 
 /**
@@ -205,12 +280,13 @@ async function scan(
  * password stay in this browser.
  */
 export async function readAadhaarFile(file: Blob, password?: string): Promise<Chosen> {
-  if (file.type !== "application/pdf" && !file.type.startsWith("image/"))
+  if ((await kindOf(file)) === "PDF") return readAnyPdf(file, "AADHAAR", password);
+  if (!file.type.startsWith("image/"))
     throw new DocumentError("Use a picture or a PDF of the document.");
   const seen: Seen = { legacy: false, other: null };
-  const qr = await scan(file, ["SECURE"], seen, password);
+  const qr = await scan(file, ["SECURE"], seen);
   if (qr !== null) return { send: "AADHAAR_QR", qr };
-  if (seen.legacy) throw new DocumentError(LEGACY_XML_TEXT);
+  if (seen.legacy) throw new DocumentError(LEGACY_XML_TEXT, { code: "AADHAAR_OLD_QR" });
   // Another kind of code: the check on this device explains why it is refused.
   if (seen.other !== null) return { send: "AADHAAR_QR", qr: seen.other };
   throw new DocumentError(
@@ -227,9 +303,13 @@ export const AADHAAR_PICTURE_TEXT = "This looks like an Aadhaar QR code";
  * A marksheet or another document: the signed PDF, or a picture whose QR code has a signature. Any
  * other picture ends here, in this browser: it is not sent, and a link in its code is not opened.
  */
-export async function readSignedDocument(file: Blob): Promise<Chosen> {
+export async function readSignedDocument(
+  file: Blob,
+  tab: DocumentKind,
+  password?: string,
+): Promise<Chosen> {
   const kind = await kindOf(file);
-  if (kind === "PDF") return { send: "PDF", pdf: await readPdf(file) };
+  if (kind === "PDF") return readAnyPdf(file, tab, password);
   if (kind === null)
     throw new DocumentError("Use the signed PDF, exactly as you downloaded it.", {
       code: "NOT_A_PDF",

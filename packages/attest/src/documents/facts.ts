@@ -56,10 +56,27 @@ const AUTHORITY = /\bunique identification authority of india\b|\bUIDAI\b/i;
 /** Masked or not. It only shows what the document is. */
 const NUMBER = /(?<![\dX*])(?:[X*]{4}|\d{4})[ -]?(?:[X*]{4}|\d{4})[ -]?\d{4}(?![\dX*])/i;
 
+/** The file of DigiLocker has its headings as pictures, so only the labels of the person are text. */
+const GROUPED = /(?<![\dX*-])(?:[X*]{4}|\d{4}) (?:[X*]{4}|\d{4}) \d{4}(?![\dX*-])/i;
+const BIRTH = /\b(?:DOB|date of birth|year of birth|YOB)\b/i;
+const GENDER = /\b(?:male|female|transgender)\b/i;
+
 /** An Aadhaar PDF is only recognised, never read: its QR code has its own tab and consent text (DV-70). */
 export const isAadhaar = (lines: readonly string[]): boolean =>
   typeOf(lines) === 'Aadhaar' ||
-  (lines.some((l) => AUTHORITY.test(l)) && lines.some((l) => NUMBER.test(l)));
+  (lines.some((l) => AUTHORITY.test(l)) && lines.some((l) => NUMBER.test(l))) ||
+  [GROUPED, BIRTH, GENDER].every((sign) => lines.some((l) => sign.test(l)));
+
+/**
+ * Does the certificate in the signature name UIDAI? A signature is never compressed, so the bytes of the
+ * file show it, as text or as hexadecimal digits. This only keeps a file on the device; it proves nothing.
+ */
+export function namesUidai(pdf: Uint8Array): boolean {
+  let text = '';
+  for (let i = 0; i < pdf.length; i += 32_768)
+    text += String.fromCharCode(...pdf.subarray(i, i + 32_768));
+  return /UIDAI/.test(text) || /<[0-9a-f\s]*5549444149[0-9a-f\s]*>/i.test(text);
+}
 
 export type PaperKind = 'AADHAAR' | 'MARKSHEET' | 'DEGREE' | 'LICENCE' | 'LISTED' | 'UNKNOWN';
 export interface Paper {

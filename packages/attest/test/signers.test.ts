@@ -17,7 +17,7 @@ import {
   signPdf,
   type Identity,
 } from '../scripts/marksheet-pdf';
-import { paperOf } from '../src/browser';
+import { namesUidai, paperOf } from '../src/browser';
 import {
   loadPdfRoots,
   PDF_SIGNERS,
@@ -266,5 +266,26 @@ describe('TA-35 what the wallet recognises before a file is sent', () => {
     const pdf = await signed(['Unique Identification Authority of India', 'XXXX XXXX 0000'], negd);
     expect(paperOf((await readPages(pdf))!, AT).kind).toBe('AADHAAR');
     expect((await verify(pdf)).reason).toBe('AADHAAR_PDF');
+    expect(namesUidai(pdf)).toBe(false);
+  });
+  it('an Aadhaar PDF whose headings are pictures: by its labels, or by its signer', async () => {
+    const labels = ['Example Holder', 'DOB: 01/01/2000', 'MALE', '0000 0000 0000'];
+    const change = (at: number, line: string) => labels.map((l, i) => (i === at ? line : l));
+    const read = async (lines: string[]) =>
+      paperOf((await readPages(await signed(lines, negd)))!, AT).kind;
+    expect(await read(labels)).toBe('AADHAAR');
+    expect(await read(change(3, 'XXXX XXXX 0000'))).toBe('AADHAAR');
+    // One sign alone is not enough, and another grouping is another number.
+    for (const other of [
+      change(1, 'Issued: 01/01/2000'),
+      change(2, 'Class 12'),
+      change(3, '00-0000-0000-0000'),
+    ])
+      expect([other, await read(other)]).toEqual([other, 'UNKNOWN']);
+    const uidai = await make({ organisation: 'UIDAI', commonName: 'DS UIDAI 1', issuer: subCa });
+    for (const options of [{}, { subFilter: 'adbe.x509.rsa_sha1' }])
+      expect(
+        namesUidai(await signPdf(await drawMarksheet({ lines: ['A page'] }), uidai, options)),
+      ).toBe(true);
   });
 });

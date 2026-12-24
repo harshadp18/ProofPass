@@ -4,7 +4,7 @@ A signed PDF often holds only the certificate of its signer. The authorities abo
 
 ## The store: `src/trust/cca-store.generated.ts`
 
-76 authorities, written by `pnpm --filter @proofpass/attest cca-store` on 24 December 2026. The script keeps a file only when it is the certificate of an authority (`CA:TRUE`, `keyCertSign`) and its signature leads, link by link, to a pinned root. The address of a download proves nothing. The store is code and not a folder, so a deployment cannot leave it out.
+83 authorities, written by `pnpm --filter @proofpass/attest cca-store` on 24 December 2026. The script keeps a file only when it is the certificate of an authority (`CA:TRUE`, `keyCertSign`) and its signature leads, link by link, to a pinned root. The address of a download proves nothing. The store is code and not a folder, so a deployment cannot leave it out.
 
 | Authority | Below CCA India | For organisations and document signers |
 |---|---|---|
@@ -16,7 +16,7 @@ A signed PDF often holds only the certificate of its signer. The authorities abo
 | SignX | 2022 | Document Signer, Class 3 Organization, Individual, Authorized Signatory 2022 |
 | Verasys / VSign | 2014, 2022 | Sub CA 2022, CA 2022-1, eSign 2022 |
 | XtraTrust | 2014, 2022 | Sub CA 2014, 2022, CA 2022-1 |
-| SafeScrypt (Sify) | 2014, 2022 | 2014 only |
+| SafeScrypt (Sify) | 2014, 2022 | Document Signer (signs for DigiLocker / NeGD), Organisation, Individual, Authorized Signatory, RA, DGFT, IncomeTax 2022; 2014 |
 | C-DAC | 2014, 2022 | eKYC 2022 only |
 | CDSL Ventures, CSC, e-Mudhra, IDRBT, IGCAR, JPSL, PantaSign, Protean (NSDL), RajComp, Speed Sign, NIC and TCS (2014 only) | yes | none found |
 
@@ -24,8 +24,6 @@ A signed PDF often holds only the certificate of its signer. The authorities abo
 
 | Missing | Why it matters | Tried |
 |---|---|---|
-| **SafeScrypt sub-CA for Document Signer 2022** | reported to sign for the Maharashtra State Board | the link of its own repository (`SafeScryptCA2022.zip`) gives 404; not in the web archive |
-| Other SafeScrypt sub-CAs 2022 | | same |
 | e-Mudhra sub-CAs 2014 and 2022 | a very common authority | its repository answers with a web page instead of the files |
 | Sub-CAs 2022 of PantaSign, RajComp, CSC, CDSL Ventures, Protean, Speed Sign, C-DAC (document signer) | | no public file found |
 

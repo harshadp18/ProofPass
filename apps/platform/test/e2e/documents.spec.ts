@@ -1,5 +1,7 @@
-/** TE-24 to TE-26, TE-28, TE-31 and TE-42: a checked document becomes a credential, a changed one does not. */
+/** TE-24 to TE-26, TE-28, TE-31, TE-42, TE-44 and TE-45: a checked document becomes a credential, a changed one does not. */
 import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { resolve } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { BRIDGE, PLATFORM } from "./env";
 import QRCode from "qrcode";
@@ -332,7 +334,7 @@ test("TE-42 a picture of a marksheet is verified only by a signed QR code", asyn
 test("TE-28 other documents of a locker become the right credential", async () => {
   for (const [file, title, value] of [
     ["locker-degree", "Degree Certificate", "Bachelor of Engineering in Computer Engineering"],
-    ["locker-licence", "DigiLocker Document", "Driving licence"],
+    ["locker-licence", "Driving licence", "2041-08-14"],
     ["locker-income", "DigiLocker Document", "Income certificate"],
   ] as const) {
     await holder.goto("/wallet/document");
@@ -378,5 +380,90 @@ test("TE-44 an older format is read, and another company's file gives no facts",
   await holder.getByRole("button", { name: "Add to my wallet" }).click();
   await expect(holder).toHaveURL(`${PLATFORM}/wallet`);
   await expect(holder.getByRole("heading", { name: "Signed document" })).toBeVisible();
+  expect(consoleErrors).toEqual([]);
+});
+
+test("TE-45 the kind of a PDF decides, not the tab, and an Aadhaar PDF is never sent", async () => {
+  const input = holder.getByLabel("Signed PDF or picture");
+  const open = async (tab: string) => {
+    await holder.goto("/wallet/document");
+    await unlock(holder);
+    await holder.getByRole("tab", { name: tab }).click();
+  };
+  const consent = (text: RegExp) => expect(holder.getByRole("checkbox", { name: text })).toBeVisible();
+  const agree = async () => {
+    await holder.getByRole("checkbox").check();
+    await holder.getByRole("button", { name: "Check document" }).click();
+    await expect(holder.getByRole("heading", { name: "Signature verified" })).toBeVisible();
+  };
+  const { PDFDocument } = createRequire(resolve("../../packages/attest/package.json"))(
+    "pdf-lib",
+  ) as { PDFDocument: { load(b: Buffer): Promise<Pdf>; create(): Promise<Pdf> } };
+  interface Pdf {
+    addPage(): Page_;
+    getPage(n: number): Page_;
+    save(): Promise<Uint8Array>;
+  }
+  interface Page_ {
+    drawText(text: string, at: { x: number; y: number; size: number }): void;
+  }
+  /** Invented: the words by which such a file is recognised, and a masked number of zeros. */
+  const aadhaarPdf = async (pdf: Pdf, page: Page_) => {
+    page.drawText("Unique Identification Authority of India", { x: 56, y: 700, size: 11 });
+    page.drawText("XXXX XXXX 0000", { x: 56, y: 680, size: 11 });
+    return { name: "a.pdf", mimeType: "application/pdf", buffer: Buffer.from(await pdf.save()) };
+  };
+
+  // On the wrong tab: the QR code is read here, and only its digits are sent.
+  sent.length = 0;
+  await open("Marksheet");
+  const letter = await PDFDocument.load(readFileSync("public/demo/aadhaar-letter.pdf"));
+  await input.setInputFiles(await aadhaarPdf(letter, letter.getPage(0)));
+  await expect(holder.getByText("This looks like another kind of document: Aadhaar.")).toBeVisible();
+  await consent(/The address, photo, reference number and QR code are not kept/);
+  expect(sent).toEqual([]);
+  await agree();
+  expect(sent.map((r) => r.url)).toEqual([
+    `${BRIDGE}/api/v1/attest/nonce`,
+    `${BRIDGE}/api/v1/attest/aadhaar-qr`,
+  ]);
+  for (const { body } of sent) expect(body.includes("%PDF")).toBe(false);
+
+  // Without a code nothing leaves the browser.
+  sent.length = 0;
+  await open("Other document");
+  const empty = await PDFDocument.create();
+  await input.setInputFiles(await aadhaarPdf(empty, empty.addPage()));
+  await expect(
+    holder.getByText(
+      "This Aadhaar PDF has no signed QR code we can check. Download e-Aadhaar from the UIDAI website and try again.",
+    ),
+  ).toBeVisible();
+  await expect(holder.getByText("AADHAAR_NO_QR", { exact: true })).toBeVisible();
+  expect(sent).toEqual([]);
+
+  await input.setInputFiles("public/demo/marksheet-good.pdf");
+  await expect(holder.getByText("This looks like another kind of document: Marksheet.")).toBeVisible();
+  await consent(/your name, board, exam, year, result and percentage/);
+  await agree();
+  await expect(holder.getByText(/^Signed on \d+ \w+ 20\d\d\.$/)).toBeVisible();
+
+  await open("Marksheet");
+  await input.setInputFiles("public/demo/locker-income.pdf");
+  await expect(holder.getByText("This is a sensitive document")).toBeVisible();
+  await holder.getByRole("button", { name: "Cancel" }).click();
+
+  // A licence has its own consent text, and its credential answers the policy again.
+  await input.setInputFiles("public/demo/locker-licence.pdf");
+  await consent(/The licence number, address, blood group and file are not kept/);
+  await agree();
+  await holder.getByRole("button", { name: "Add to my wallet" }).click();
+  await expect(holder).toHaveURL(`${PLATFORM}/wallet`);
+  await answerRequest(/driving licence/i);
+  await holder.getByRole("button", { name: "Approve and share" }).click();
+  await expect(holder.getByRole("heading", { name: "Shared" })).toBeVisible();
+  await expect(verifier.getByText("VERIFIED", { exact: true }).first()).toBeVisible();
+  for (const secret of ["Demo Holder One", "2001"])
+    await expect(verifier.getByText(secret)).toHaveCount(0);
   expect(consoleErrors).toEqual([]);
 });

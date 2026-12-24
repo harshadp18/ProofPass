@@ -170,6 +170,9 @@ importers:
 
   apps/platform:
     dependencies:
+      '@proofpass/attest':
+        specifier: workspace:*
+        version: link:../../packages/attest
       '@proofpass/chain':
         specifier: workspace:*
         version: link:../../packages/chain

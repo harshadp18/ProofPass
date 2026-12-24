@@ -17,6 +17,7 @@
     "register:issuer": "node --env-file=../../.env --import tsx scripts/register-demo-issuer.ts"
   },
   "dependencies": {
+    "@proofpass/attest": "workspace:*",
     "@proofpass/chain": "workspace:*",
     "@proofpass/core": "workspace:*",
     "@tanstack/react-query": "^5.76.0",

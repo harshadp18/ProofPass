@@ -74,6 +74,24 @@ const problemOf = (e: unknown): Problem =>
     ? { text: e.message, title: e.title, code: e.code, aadhaar: e.aadhaar }
     : { text: e instanceof InvalidCredentialError ? e.message : messageOf(e) };
 
+const TAB_OF = {
+  AADHAAR: "AADHAAR",
+  MARKSHEET: "MARKSHEET",
+  DEGREE: "OTHER",
+  LICENCE: "OTHER",
+  LISTED: "OTHER",
+  UNKNOWN: null,
+} as const;
+/** One line when the document belongs in another tab; the check goes on with the right kind. */
+function otherTab(chosen: Chosen, tab: DocumentKind): string | null {
+  if (chosen.send === "SIGNED_QR") return null;
+  const paper = chosen.send === "PDF" ? chosen.paper : { kind: "AADHAAR" as const, type: "Aadhaar" };
+  const right = TAB_OF[paper.kind];
+  return right && right !== tab
+    ? `This looks like another kind of document: ${paper.type}. We continue with that.`
+    : null;
+}
+
 const eyebrow = "font-mono text-[10.5px] font-semibold uppercase tracking-[0.08em] text-muted";
 
 export default function WalletDocumentPage() {
@@ -156,7 +174,7 @@ export default function WalletDocumentPage() {
     try {
       file = await source();
       setChosen(
-        await (isAadhaar ? readAadhaarFile(file, secret) : readSignedDocument(file)),
+        await (isAadhaar ? readAadhaarFile(file, secret) : readSignedDocument(file, kind, secret)),
       );
       forgetLocked();
     } catch (e) {
@@ -474,9 +492,11 @@ export default function WalletDocumentPage() {
             <h2 className="font-display text-[22px] font-semibold leading-[28px] text-ink">
               {chosen.send === "PDF" ? "File ready. Check it?" : "QR code read. Check it?"}
             </h2>
+            {otherTab(chosen, kind) && (
+              <p className="text-[14px] leading-[20px] text-muted">{otherTab(chosen, kind)}</p>
+            )}
             <DocumentConsent
-              kind={kind}
-              send={chosen.send}
+              chosen={chosen}
               agreed={agreed}
               disabled={checking}
               onChange={setAgreed}

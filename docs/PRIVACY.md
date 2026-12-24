@@ -11,6 +11,7 @@ From SPEC §11.2, as built. Nothing personal is written to the blockchain.
 | Verifier API key hashes | `platform.verifier_api_keys` | Platform (server only) | Until the verifier is deleted |
 | Aadhaar picture or PDF, and the password of the PDF | Memory of the holder's browser | Holder only | Never sent. Discarded when the page closes |
 | Picture of a marksheet | Memory of the holder's browser | Holder only | Never sent. Only a signed code in it goes to the bridge |
+| Name of an organisation that signed a file and is not in our list, and of an authority that is not in our store | Log of the bridge | Operators | As the other logs. No name of a person, no document content |
 | Technical detail of a refused PDF (signature format or name of a missing authority) | Answer to the holder's browser | Holder only | Not stored or logged |
 | Digits of the Aadhaar QR code, text of a signed marksheet QR code, signed PDF, and everything read from them | Memory of one bridge request | Nobody | Discarded when the response is sent; JavaScript strings are freed by the garbage collector, not actively erased |
 | Bridge credential status row (id, type, status index, state, tx, times) | `issuer.attested_credentials` | Bridge admins | Demo duration; contains no personal data |
