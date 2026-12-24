@@ -6,7 +6,7 @@ import type { ReactNode } from "react";
 import { cn } from "@/lib/cn";
 import { useIssuer } from "@/lib/issuer-context";
 import { useSession } from "@/lib/session";
-import { PortalState } from "./PortalState";
+import { ErrorNotice, PortalState } from "./PortalState";
 import { BrandMark, UserIcon } from "./IssuerPrimitives";
 
 /**
@@ -16,7 +16,7 @@ import { BrandMark, UserIcon } from "./IssuerPrimitives";
 export function IssuerShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const { displayName, kind, platformOrigin } = useIssuer();
-  const { user, error, signOut } = useSession();
+  const { user, error, signOut, signOutError } = useSession();
   const links = [
     { href: "/", label: "Credentials", active: pathname === "/" || pathname.startsWith("/credentials") },
     // The bridge has no members and no offers (D-26).
@@ -103,6 +103,11 @@ export function IssuerShell({ children }: { children: ReactNode }) {
       </header>
 
       <main className="mx-auto max-w-5xl px-4 py-8 md:px-6 md:py-10">
+        {signOutError !== null && (
+          <div className="mb-6">
+            <ErrorNotice error={signOutError} />
+          </div>
+        )}
         {user ? children : <PortalState error={error} />}
       </main>
     </div>

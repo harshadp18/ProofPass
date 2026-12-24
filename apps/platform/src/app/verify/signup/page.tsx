@@ -4,25 +4,34 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Backdrop } from "@/components/Backdrop";
-import { Button, Card, Field } from "@/components/ui";
+import { AuthTabs } from "@/components/AuthTabs";
+import { Banner, Button, Card, Field } from "@/components/ui";
 import { BrandMark } from "@/components/ui/icons";
-import { usePortalStore } from "@/lib/portal-store";
+import { messageOf } from "@/lib/api-client";
+import { useVerifierSignUp } from "@/lib/session";
 
 export default function VerifierSignupPage() {
   const router = useRouter();
-  const signInVerifier = usePortalStore((s) => s.signInVerifier);
+  const signUp = useVerifierSignUp();
 
-  const [email, setEmail] = useState("ops@acme-careers.example");
-  const [orgName, setOrgName] = useState("Acme Internships");
-  const [domain, setDomain] = useState("acme-careers.example");
+  const [email, setEmail] = useState("");
+  const [orgName, setOrgName] = useState("");
+  const [domain, setDomain] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  function handleSubmit(e: React.FormEvent) {
+  async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setLoading(true);
-    signInVerifier(email, orgName, domain);
-    router.push("/verify/domain");
+    setError(null);
+    try {
+      await signUp({ email, orgName, domain, password });
+      router.push("/verify/domain");
+    } catch (e) {
+      setError(messageOf(e));
+      setLoading(false);
+    }
   }
 
   return (
@@ -55,22 +64,30 @@ export default function VerifierSignupPage() {
             Create an organisation account
           </h1>
 
+          <AuthTabs active="signup" login="/verify/login" signup="/verify/signup" />
+
           <form onSubmit={handleSubmit} className="mt-5 flex flex-col gap-4">
             <Field
               label="Email"
               type="email"
+              autoComplete="username"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
             />
             <Field
               label="Organisation name"
+              autoComplete="organization"
+              placeholder="Acme Internships"
+              minLength={2}
+              maxLength={120}
               value={orgName}
               onChange={(e) => setOrgName(e.target.value)}
               required
             />
             <Field
               label="Domain"
+              placeholder="acme-careers.com"
               value={domain}
               onChange={(e) => setDomain(e.target.value)}
               helper="The domain only, without https://. You will prove you control it next."
@@ -80,21 +97,19 @@ export default function VerifierSignupPage() {
             <Field
               label="Password"
               type="password"
+              autoComplete="new-password"
+              minLength={12}
+              maxLength={128}
+              helper="At least 12 characters."
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               required
             />
+            {error && <Banner tone="bad">{error}</Banner>}
             <Button type="submit" variant="obsidian" size="lg" fullWidth loading={loading}>
               Sign up
             </Button>
           </form>
-
-          <div className="mt-5 flex items-center justify-between border-t border-ink/10 pt-4 text-[13px]">
-            <span className="text-muted">Already registered?</span>
-            <Link href="/verify/login" className="inline-flex min-h-[44px] items-center font-semibold text-accent underline underline-offset-2">
-              Login
-            </Link>
-          </div>
         </Card>
       </main>
     </div>

@@ -16,29 +16,61 @@ import { formatDisclosedValue } from "@/lib/share-summary";
 import {
   AADHAAR_FIXTURES,
   BRIDGE_ORIGIN,
-  checkAadhaarQr,
-  checkMarksheet,
+  checkDocument,
   DocumentError,
   hasDemoFixtures,
   MARKSHEET_FIXTURES,
+  OTHER_FIXTURES,
   PasswordNeeded,
   readAadhaarFile,
-  readPdf,
+  readSignedDocument,
   refuseLegacyQr,
   type CheckedDocument,
+  type Chosen,
   type DocumentKind,
 } from "@/lib/wallet/documents";
 import { InvalidCredentialError, resolveIssuer } from "@/lib/wallet/offers";
 import { useWalletStore } from "@/lib/wallet/store";
 import { claimLabel, hostOf } from "@/lib/wallet/view";
+import { VCT, VCT_DISPLAY_NAMES } from "@proofpass/core/vct";
 
 type Mode = "upload" | "fixture" | "camera";
 
-/** What the holder chose; only in memory, and sent only after the consent. */
-type Chosen = { kind: "AADHAAR"; qr: string } | { kind: "MARKSHEET"; pdf: Blob };
+/** Words and test files of a type. For a PDF the bridge finds out itself what the document is. */
+const KINDS = {
+  AADHAAR: {
+    title: "Aadhaar",
+    input: "Aadhaar document",
+    accept: "image/*,application/pdf",
+    fixtures: AADHAAR_FIXTURES,
+    fixtureNote: "Invented people, signed with a ProofPass test key. None of these is an Aadhaar.",
+  },
+  MARKSHEET: {
+    title: "Marksheet",
+    input: "Signed PDF or picture",
+    accept: "application/pdf,image/jpeg,image/png",
+    fixtures: MARKSHEET_FIXTURES,
+    fixtureNote:
+      "Invented marksheets, signed with a ProofPass test certificate. None of these is from a real board.",
+  },
+  OTHER: {
+    title: "Degree, driving licence or other DigiLocker document",
+    input: "Signed PDF or picture",
+    accept: "application/pdf,image/jpeg,image/png",
+    fixtures: OTHER_FIXTURES,
+    fixtureNote:
+      "Invented documents, signed by a ProofPass test locker. None of these is from DigiLocker.",
+  },
+} as const;
 
-const errorText = (e: unknown) =>
-  e instanceof DocumentError || e instanceof InvalidCredentialError ? e.message : messageOf(e);
+interface Problem {
+  text: string;
+  title?: string;
+}
+const problemOf = (e: unknown): Problem =>
+  e instanceof DocumentError
+    ? { text: e.message, title: e.title }
+    : { text: e instanceof InvalidCredentialError ? e.message : messageOf(e) };
 
 const eyebrow = "font-mono text-[10.5px] font-semibold uppercase tracking-[0.08em] text-muted";
 
@@ -64,7 +96,7 @@ export default function WalletDocumentPage() {
   const [checking, setChecking] = useState(false);
   const [checked, setChecked] = useState<CheckedDocument | null>(null);
   const [adding, setAdding] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<Problem | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
@@ -92,7 +124,8 @@ export default function WalletDocumentPage() {
     else if (status === "UNLOCKED") void loadBridge();
   }, [status, loadBridge, router]);
 
-  const isMarksheet = kind === "MARKSHEET";
+  const isAadhaar = kind === "AADHAAR";
+  const words = KINDS[kind];
 
   function forgetLocked() {
     setLocked(null);
@@ -115,9 +148,7 @@ export default function WalletDocumentPage() {
     try {
       file = await source();
       setChosen(
-        isMarksheet
-          ? { kind: "MARKSHEET", pdf: await readPdf(file) }
-          : { kind: "AADHAAR", qr: await readAadhaarFile(file, secret) },
+        await (isAadhaar ? readAadhaarFile(file, secret) : readSignedDocument(file)),
       );
       forgetLocked();
     } catch (e) {
@@ -125,7 +156,7 @@ export default function WalletDocumentPage() {
       if (e instanceof PasswordNeeded && file) setLocked({ file, wrong: e.wrong });
       else {
         forgetLocked();
-        setError(errorText(e));
+        setError(problemOf(e));
       }
     }
     setReading(false);
@@ -153,10 +184,10 @@ export default function WalletDocumentPage() {
 
   function readCamera(text: string) {
     try {
-      setChosen({ kind: "AADHAAR", qr: refuseLegacyQr(text) });
+      setChosen({ send: "AADHAAR_QR", qr: refuseLegacyQr(text) });
     } catch (e) {
       setMode("upload");
-      setError(errorText(e));
+      setError(problemOf(e));
     }
   }
   const readFixture = (name: string) =>
@@ -171,14 +202,10 @@ export default function WalletDocumentPage() {
     setError(null);
     setChecking(true);
     try {
-      setChecked(
-        chosen.kind === "MARKSHEET"
-          ? await checkMarksheet(chosen.pdf, bridge)
-          : await checkAadhaarQr(chosen.qr, bridge),
-      );
+      setChecked(await checkDocument(chosen, bridge));
       setChosen(null);
     } catch (e) {
-      setError(errorText(e));
+      setError(problemOf(e));
     }
     setChecking(false);
   }
@@ -192,7 +219,7 @@ export default function WalletDocumentPage() {
       showToast("Credential added");
       router.replace("/wallet");
     } catch (e) {
-      setError(errorText(e));
+      setError(problemOf(e));
       setAdding(false);
     }
   }
@@ -216,20 +243,20 @@ export default function WalletDocumentPage() {
             value: "fixture" as const,
             label: (
               <>
-                <span className="sm:hidden">{isMarksheet ? "Test file" : "Test QR"}</span>
+                <span className="sm:hidden">{isAadhaar ? "Test QR" : "Test file"}</span>
                 <span className="hidden sm:inline">Use a test document</span>
               </>
             ),
           },
         ]
       : []),
-    ...(isMarksheet ? [] : [{ value: "camera" as const, label: "Camera" }]),
+    ...(isAadhaar ? [{ value: "camera" as const, label: "Camera" }] : []),
   ];
 
   return (
     <WalletShell focused backHref="/wallet" titlePill="Add a document" maxWidth="lg">
       <Card surface="solid" padded="xl" className="shadow-[0_12px_36px_rgb(26_26_26/0.08)]">
-        <p className={eyebrow}>{isMarksheet ? "Marksheet" : "Aadhaar QR"}</p>
+        <p className={eyebrow}>{words.title}</p>
         <h1 className="mt-1 font-display text-[28px] font-bold leading-[32px] tracking-[-0.02em] text-ink">
           Add a document
         </h1>
@@ -263,8 +290,8 @@ export default function WalletDocumentPage() {
           </Banner>
         )}
         {error && (
-          <Banner tone="warn" className="mt-4">
-            {error}
+          <Banner tone="warn" title={error.title} className="mt-4">
+            {error.text}
           </Banner>
         )}
 
@@ -280,8 +307,16 @@ export default function WalletDocumentPage() {
                 setError(null);
               }}
               options={[
-                { value: "AADHAAR", label: "Aadhaar QR" },
+                { value: "AADHAAR", label: "Aadhaar" },
                 { value: "MARKSHEET", label: "Marksheet" },
+                {
+                  value: "OTHER",
+                  label: (
+                    <>
+                      Other<span className="hidden sm:inline"> document</span>
+                    </>
+                  ),
+                },
               ]}
             />
             <SegmentedControl
@@ -293,7 +328,7 @@ export default function WalletDocumentPage() {
                 setError(null);
               }}
               options={
-                isPhone && !isMarksheet ? [...options.slice(-1), ...options.slice(0, -1)] : options
+                isPhone && isAadhaar ? [...options.slice(-1), ...options.slice(0, -1)] : options
               }
             />
 
@@ -343,15 +378,15 @@ export default function WalletDocumentPage() {
                 )}
               >
                 <p className="text-[13.5px] text-muted">
-                  {isMarksheet
-                    ? "Drag and drop the signed PDF here, or choose a file. Use the original file exactly as you downloaded it."
-                    : "Drag and drop, paste or choose the whole document: the PDF, a photo or a screenshot. No cropping needed. It is read on this device and never uploaded."}
+                  {isAadhaar
+                    ? "Drag and drop, paste or choose the whole document: the PDF, a photo or a screenshot. No cropping needed. It is read on this device first; you see what would be sent before you agree."
+                    : "Drag and drop, paste or choose the signed PDF from DigiLocker, exactly as you downloaded it. A JPEG or PNG works only if its QR code has a digital signature."}
                 </p>
                 <input
                   ref={fileInputRef}
                   type="file"
-                  aria-label={isMarksheet ? "Signed PDF" : "Aadhaar document"}
-                  accept={isMarksheet ? "application/pdf" : "image/*,application/pdf"}
+                  aria-label={words.input}
+                  accept={words.accept}
                   onChange={(e) => {
                     readFile(e.target.files?.[0]);
                     // The same file can be chosen again.
@@ -364,18 +399,11 @@ export default function WalletDocumentPage() {
                   loading={reading}
                   onClick={() => fileInputRef.current?.click()}
                 >
-                  {isMarksheet
-                    ? reading
-                      ? "Reading the file…"
-                      : "Choose PDF"
-                    : reading
-                      ? "Reading the document…"
-                      : "Upload document"}
+                  {reading ? "Reading the document…" : "Upload document"}
                 </Button>
-                {isMarksheet && (
+                {!isAadhaar && (
                   <p className="text-[13px] leading-[19px] text-muted">
-                    Upload the original digitally signed PDF (max 4.4 MB live). Camera photos cannot be
-                    used because they strip the board&apos;s cryptographic signature.
+                    PDF up to 4.4 MB. Pictures are scanned on this device and are never uploaded.
                   </p>
                 )}
               </div>
@@ -384,12 +412,10 @@ export default function WalletDocumentPage() {
             {mode === "fixture" && (
               <div>
                 <p className="text-[13.5px] leading-[19px] text-muted">
-                  {isMarksheet
-                    ? "Invented marksheets, signed with a ProofPass test certificate. None of these is from a real board."
-                    : "Invented people, signed with a ProofPass test key. None of these is an Aadhaar."}
+                  {words.fixtureNote}
                 </p>
                 <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
-                  {(isMarksheet ? MARKSHEET_FIXTURES : AADHAAR_FIXTURES).map(({ file, label }) => (
+                  {words.fixtures.map(({ file, label }) => (
                     <Button
                       key={file}
                       variant="secondary"
@@ -410,7 +436,7 @@ export default function WalletDocumentPage() {
                   onRead={readCamera}
                   onBlocked={() => {
                     setMode("upload");
-                    setError("Camera blocked. Upload the document instead.");
+                    setError({ text: "Camera blocked. Upload the document instead." });
                   }}
                 />
                 <p className="text-[13px] text-muted">
@@ -424,9 +450,15 @@ export default function WalletDocumentPage() {
         {bridge && chosen && (
           <div className="mt-5 flex flex-col gap-4">
             <h2 className="font-display text-[22px] font-semibold leading-[28px] text-ink">
-              {isMarksheet ? "File ready. Check it?" : "QR code read. Check it?"}
+              {chosen.send === "PDF" ? "File ready. Check it?" : "QR code read. Check it?"}
             </h2>
-            <DocumentConsent kind={kind} agreed={agreed} disabled={checking} onChange={setAgreed} />
+            <DocumentConsent
+              kind={kind}
+              send={chosen.send}
+              agreed={agreed}
+              disabled={checking}
+              onChange={setAgreed}
+            />
             <div className="flex flex-wrap gap-2">
               <Button
                 variant="primary"
@@ -449,7 +481,16 @@ export default function WalletDocumentPage() {
             {checked.minted ? (
               <>
                 <div>
-                  <p className={eyebrow}>It can prove:</p>
+                  <p className="font-display text-[17px] font-semibold text-ink">
+                    {VCT_DISPLAY_NAMES[checked.credential.vct]}
+                  </p>
+                  {checked.credential.vct === VCT.DIGILOCKER_DOCUMENT && (
+                    <p className="mt-1 text-[13.5px] leading-[19px] text-muted">
+                      The signature is genuine, but we don&apos;t read the content of this layout. The
+                      credential proves only what the document is.
+                    </p>
+                  )}
+                  <p className={cn(eyebrow, "mt-3")}>It can prove:</p>
                   <dl className="mt-2 divide-y divide-line/10">
                     {Object.entries(checked.credential.claims).map(([key, value]) => (
                       <div key={key} className="flex items-center justify-between gap-3 py-2.5">

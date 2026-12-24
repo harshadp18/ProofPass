@@ -2,7 +2,7 @@
 import { z } from 'zod';
 import { B64u43, EvidenceSchema, Iso, TxHash, Uuid, page } from './common';
 import { CredentialStatusRequest, CredentialStatusResponse } from './issuer';
-import { VCT } from '../vct';
+import { VCTS_BY_KIND } from '../vct';
 
 export { EvidenceSchema };
 
@@ -48,7 +48,7 @@ export const AttestAadhaarRequest = z
   .strict();
 export type AttestAadhaarRequest = z.infer<typeof AttestAadhaarRequest>;
 
-/** Multipart text parts; the PDF is part `file`. */
+/** Multipart text parts; the PDF is part `file`. The bridge finds out which document it is. */
 export const AttestMarksheetFields = z
   .object({
     proof: z.string().max(4096),
@@ -57,7 +57,7 @@ export const AttestMarksheetFields = z
   .strict();
 export type AttestMarksheetFields = z.infer<typeof AttestMarksheetFields>;
 
-/** F-30 (M5). */
+/** F-30: the QR code of a marksheet, when its text is a compact JWS. */
 export const AttestSignedQrRequest = z
   .object({
     payload: z.string().max(8192),
@@ -97,7 +97,7 @@ export const AttestationsQuery = z.object({ cursor: Iso.optional() });
 export const AttestationItem = z
   .object({
     credentialId: Uuid,
-    vct: z.enum([VCT.AADHAAR_QR, VCT.MARKSHEET]),
+    vct: z.enum(VCTS_BY_KIND.BRIDGE),
     statusIndex: z.number().int().min(0).max(16383),
     state: AttestationState,
     anchorTx: TxHash.nullable(),

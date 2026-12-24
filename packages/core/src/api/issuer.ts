@@ -8,6 +8,7 @@ import {
   Iso,
   IsoDate,
   NamedOrigin,
+  OperatorSignupRequest,
   Password,
   TxHash,
   Uuid,
@@ -17,6 +18,7 @@ import { IssuerKindSchema, VCT, VctIdSchema } from '../vct';
 /* ---------- 8.1.1 Auth ---------- */
 export const LoginRequest = z.object({ email: Email, password: Password });
 export type LoginRequest = z.infer<typeof LoginRequest>;
+export { OperatorSignupRequest };
 export const MeResponse = z.object({ email: Email });
 export type MeResponse = z.infer<typeof MeResponse>;
 

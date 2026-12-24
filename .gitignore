@@ -34,7 +34,6 @@ test-results/
 
 .next-*/
 
-# Extension builds for tests
+# Extension builds for tests. `apps/extension/dist-live` is committed: it is loaded without a build.
 dist-test/
 dist-e2e/
-dist-live/

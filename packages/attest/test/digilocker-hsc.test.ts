@@ -1,5 +1,6 @@
 /** TA-13: the class 12 statement of marks that DigiLocker generates. All data here is invented. */
 import { generateKeyPairSync } from 'node:crypto';
+import { VCT } from '@proofpass/core';
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
   drawMarksheet,
@@ -9,7 +10,7 @@ import {
   type Identity,
 } from '../scripts/marksheet-pdf';
 import { maskText } from '../scripts/mask-text';
-import { PDF_SIGNERS, verifyMarksheetPdf, type PdfRoot, type PdfSigner } from '../src/index';
+import { PDF_SIGNERS, verifyDocumentPdf, type PdfRoot, type PdfSigner } from '../src/index';
 import { fingerprintOf } from '../src/marksheet/chain';
 import { digilockerHsc } from '../src/marksheet/profiles/digilocker-hsc';
 
@@ -144,7 +145,7 @@ describe('TA-13 the signed file', () => {
     signers = [{ ...digilocker, sha256: undefined, rootId: 'cca' }];
   });
   const verify = async (lines = LINES, known = roots, list = signers) =>
-    verifyMarksheetPdf(await signPdf(await drawMarksheet({ lines }), signer), known, AT, list);
+    verifyDocumentPdf(await signPdf(await drawMarksheet({ lines }), signer), known, AT, list);
 
   it('gives the claims and nothing else of the page', async () => {
     expect(await verify()).toEqual({
@@ -152,6 +153,7 @@ describe('TA-13 the signed file', () => {
       reason: 'OK',
       evidence: 'OFFICIAL',
       signerLabel: 'DigiLocker (Digital India Corporation)',
+      vct: VCT.MARKSHEET,
       claims: {
         passedClass12: true,
         graduationVerified: false,
@@ -181,19 +183,39 @@ describe('TA-13 the signed file', () => {
     ['Percentage : 81.50 Result : WITHHELD', 'OTHER', '81.50%'],
   ])('%s is no pass', async (line, resultStatus, percentage) => {
     const result = await verify(change(OUTCOME, line));
-    if (!('claims' in result)) throw new Error(result.reason);
+    if (!('claims' in result) || result.vct !== VCT.MARKSHEET) throw new Error(result.reason);
     expect(result.claims).toMatchObject({ passedClass12: false, resultStatus });
     expect(result.claims.percentageOrCgpa).toBe(percentage);
   });
-  it('a missing, unclear or repeated field is not guessed', async () => {
+  it('a missing, unclear or repeated field is not guessed: only the type is attested', async () => {
+    const generic = (documentType: string) => ({
+      reason: 'OK',
+      vct: VCT.DIGILOCKER_DOCUMENT,
+      claims: {
+        documentVerified: true,
+        documentType,
+        issuingAuthority: 'DigiLocker / Digital India Corporation',
+      },
+    });
     for (const lines of [
       change(OUTCOME),
       change(OUTCOME, OUTCOME, 'Percentage : 99.00 Result : PASS'),
+      change(OUTCOME, OUTCOME, 'Percentage : 81.50 Result : FAIL'),
       change(OUTCOME, 'Percentage : about 80 Result : PASS'),
       change(NAME, "Candidate's Mother's Name Sample"),
-      change('(Surname first)'),
+      change('FEBRUARY 2025', 'FEBRUARY'),
     ])
-      expect((await verify(lines)).reason).toBe('CLAIMS_INCOMPLETE');
-    expect((await verify(change('FEBRUARY 2025', 'FEBRUARY'))).reason).toBe('LAYOUT_NOT_SUPPORTED');
+      expect(await verify(lines)).toMatchObject(generic('Class 12 marksheet'));
+    expect(await verify(change('Statement of Marks', 'Migration Certificate'))).toMatchObject(
+      generic('Migration certificate'),
+    );
+  });
+  it('the general reader finds the same facts when the page differs a little', async () => {
+    const result = await verify(change('(Surname first)'));
+    expect(result).toMatchObject({
+      reason: 'OK',
+      vct: VCT.MARKSHEET,
+      claims: { studentName: 'Example Holder Three', passedClass12: true, passingYear: 2025 },
+    });
   });
 });

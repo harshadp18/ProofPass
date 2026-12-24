@@ -16,6 +16,8 @@ const origin = z.string().refine((v) => {
     return false;
   }
 }, "must be an origin without a trailing slash");
+const isPublicOrigin = (v: string) =>
+  v.startsWith("https://") && !/^(?:localhost|127\.|\[)/.test(new URL(v).hostname);
 /** `KEY=` in an env file means "not set". */
 const blank = <T extends z.ZodType>(schema: T) =>
   z.preprocess((v) => (v === "" ? undefined : v), schema);
@@ -60,6 +62,10 @@ const Schema = z
     NEXT_PUBLIC_BRIDGE_ORIGIN: blank(origin.optional()),
     /** The `/ext/*` routes stay closed without it. */
     EXTENSION_ID: blank(z.string().regex(/^[a-p]{32}$/).optional()),
+    /** Access code for a new platform admin. Without it admin sign-up is closed. */
+    ADMIN_SIGNUP_SECRET: blank(z.string().min(16).max(200).optional()),
+    /** Demo website of a verifier; only a link on the issuer hub. */
+    PARTNER_ORIGIN: blank(origin.optional()),
     VERCEL_ENV: z.string().optional(),
   })
   .superRefine((v, ctx) => {
@@ -69,6 +75,14 @@ const Schema = z
       fail("NEXT_PUBLIC_API_MOCK", "must be false in production");
     if (v.NEXT_PUBLIC_E2E_HOOKS && v.VERCEL_ENV)
       fail("NEXT_PUBLIC_E2E_HOOKS", "must be false on Vercel");
+    // A deployment that links to a developer machine opens somebody's local app instead (DV-63).
+    for (const [key, value] of [
+      ["PLATFORM_ORIGIN", v.PLATFORM_ORIGIN],
+      ["PARTNER_ORIGIN", v.PARTNER_ORIGIN],
+      ...v.ISSUER_ORIGINS.map((o) => ["ISSUER_ORIGINS", o]),
+    ] as [string, string | undefined][])
+      if (v.VERCEL_ENV && value && !isPublicOrigin(value))
+        fail(key, "must be a public https origin on Vercel");
     if (v.NEXT_PUBLIC_DEMO_FIXTURES && !v.DEMO_MODE)
       fail("NEXT_PUBLIC_DEMO_FIXTURES", "requires DEMO_MODE=true");
     if (v.NEXT_PUBLIC_PLATFORM_ORIGIN !== v.PLATFORM_ORIGIN)

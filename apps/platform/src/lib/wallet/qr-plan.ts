@@ -32,10 +32,18 @@ export function scanPlan(width: number, height: number): Region[] {
   return plan;
 }
 
-export type QrKind = "SECURE" | "LEGACY_XML" | "OTHER";
+export type QrKind = "SECURE" | "SIGNED" | "LEGACY_XML" | "OTHER";
 
-/** `SECURE`: the digits of a signed Secure QR code, the only text that may go to the bridge. */
+/** `header.payload.signature` of a compact JWS; the header is JSON, so it starts with `{"`. */
+const COMPACT_JWS = /^eyJ[\w-]+\.[\w-]+\.[\w-]+$/;
+const MAX_SIGNED = 8192;
+
+/**
+ * Only a text with a signature may go to the bridge: `SECURE`, the digits of an Aadhaar Secure QR
+ * code, or `SIGNED`, a compact JWS as on a marksheet with a signed code (F-30).
+ */
 export function qrKind(text: string): QrKind {
   if (/^[0-9]{500,7089}$/.test(text)) return "SECURE";
+  if (text.length <= MAX_SIGNED && COMPACT_JWS.test(text)) return "SIGNED";
   return /^\uFEFF?\s*<(\/?\?xml|\/?PrintLetterBarcodeData)/i.test(text) ? "LEGACY_XML" : "OTHER";
 }

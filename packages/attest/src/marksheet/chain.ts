@@ -59,13 +59,13 @@ export async function findRoot(
   }
 }
 
-/** The one value of a subject field; `null` when it is missing or given twice. */
-export function subjectField(c: Certificate, oid: string): string | null {
-  const values = c.subject.typesAndValues.filter((t) => t.type === oid);
+/** The one value of a field of a name; `null` when it is missing or given twice. */
+function nameField(name: Certificate['subject'], oid: string): string | null {
+  const values = name.typesAndValues.filter((t) => t.type === oid);
   return values.length === 1 ? String(values[0]!.value.valueBlock.value) : null;
 }
-export const organisationOf = (c: Certificate) => subjectField(c, ORGANISATION);
-export const commonNameOf = (c: Certificate) => subjectField(c, COMMON_NAME);
+export const organisationOf = (c: Certificate) => nameField(c.subject, ORGANISATION);
+export const commonNameOf = (c: Certificate) => nameField(c.subject, COMMON_NAME);
 
 export async function fingerprintOf(c: Certificate): Promise<string> {
   const digest = await crypto.subtle.digest('SHA-256', new Uint8Array(derOf(c)));
@@ -87,6 +87,10 @@ export async function findSigner(
         (s.rootId === undefined || s.rootId === root?.id) &&
         s.organisation === organisation &&
         s.commonName === commonName &&
+        // The chain to the root is verified, so the name of the issuer is the real one.
+        (s.rootId === undefined ||
+          !s.issuerCommonName ||
+          s.issuerCommonName === nameField(signer.issuer, COMMON_NAME)) &&
         (!s.sha256 || s.sha256.replaceAll(':', '').toLowerCase() === sha256),
     ) ?? null
   );

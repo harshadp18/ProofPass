@@ -1,6 +1,7 @@
 /** User sessions (SPEC §8.1.1, §8.2.1). The database holds only the hash of a session token. */
+import { createHash, timingSafeEqual } from "node:crypto";
 import { randomB64u43, secretHashHex } from "@proofpass/core";
-import type { LoginRequest } from "@proofpass/core/api/platform";
+import type { LoginRequest, OperatorSignupRequest } from "@proofpass/core/api/platform";
 import { and, eq, lt, sql } from "drizzle-orm";
 import type { z } from "zod";
 import { db } from "@/db/client";
@@ -8,7 +9,7 @@ import { sessions, users, verifiers } from "@/db/schema";
 import { env } from "@/env";
 import { audit } from "./audit";
 import { ApiError } from "./http";
-import { verifyPassword } from "./password";
+import { hashPassword, passwordProblem, verifyPassword } from "./password";
 import { assertAccountNotLocked, rateLimitIp, recordFailedLogin } from "./rate-limit";
 
 export const SESSION_COOKIE = "pp_platform_session";
@@ -61,6 +62,37 @@ export async function login(req: Request, body: z.infer<typeof LoginRequest>): P
   }
   const setCookie = await createSession(user.id);
   await audit({ actorId: user.id, action: "LOGIN" });
+  return setCookie;
+}
+
+/** Hash of a password for a new account, or an error that says what is wrong with it. */
+export async function newPasswordHash(email: string, password: string): Promise<string> {
+  const problem = passwordProblem(email, password);
+  if (problem) throw new ApiError("VALIDATION_FAILED", `The password ${problem}.`);
+  return hashPassword(password);
+}
+
+const digest = (v: string) => createHash("sha256").update(v).digest();
+
+/**
+ * A new platform admin. The access code is checked before anything else, so without it nobody
+ * learns which accounts exist (DV-63).
+ */
+export async function signupAdmin(req: Request, body: OperatorSignupRequest): Promise<string> {
+  await rateLimitIp("signup", req);
+  const code = env().ADMIN_SIGNUP_SECRET;
+  if (!code) throw new ApiError("FORBIDDEN", "Sign-up is closed on this portal.");
+  if (!timingSafeEqual(digest(body.accessCode), digest(code)))
+    throw new ApiError("FORBIDDEN", "The access code is not right.");
+  const email = body.email.toLowerCase();
+  const [user] = await db()
+    .insert(users)
+    .values({ email, role: "ADMIN", passwordHash: await newPasswordHash(email, body.password) })
+    .onConflictDoNothing({ target: users.email })
+    .returning({ id: users.id });
+  if (!user) throw new ApiError("ALREADY_EXISTS");
+  const setCookie = await createSession(user.id);
+  await audit({ actorId: user.id, action: "LOGIN", details: { signup: true } });
   return setCookie;
 }
 

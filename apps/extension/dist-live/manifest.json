@@ -1,0 +1,38 @@
+{
+  "manifest_version": 3,
+  "name": "ProofPass",
+  "version": "1.0.0",
+  "description": "Answer Yes/No age gates with a private ProofPass proof.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAxe+wGnR1I5uvid4LRjILTArYfjcJ/QcQAOyGL+BLGjN1VaIsSMj4PG+R5SbA2v7xSokc5oRGSOy9zZ35jzZmMJBgWSKmEjy3M1b6C1QY7Xp05MDUPxw+50BhfK4LdwzRRC9JiSmn/w/NrXkuJ66EDYeAUMHrsWoslv7+qqNQ7pvyGY4UmjGBh+zHWtXq5LMyaHOVxfIS3jUsk5RcE8oZbTee0MDu+ny2s/6ZLoQrupO7QuYi/N9DPxQtJhdfgM1V5VbcIqeTZiQWDfsLvKsiyYbhOD1LFHSCTvLrqBlxPWkhtmGfCqqyF857CP2HQS9ab9cYvVpR++gaBA3QNMy0aQIDAQAB",
+  "minimum_chrome_version": "120",
+  "permissions": [
+    "storage"
+  ],
+  "host_permissions": [
+    "https://proofpass-platform.vercel.app/*",
+    "https://unsobered.com/*"
+  ],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://unsobered.com/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "run_at": "document_idle",
+      "all_frames": false
+    }
+  ],
+  "action": {
+    "default_title": "ProofPass",
+    "default_popup": "popup.html"
+  },
+  "icons": {
+    "128": "icon-128.png"
+  }
+}

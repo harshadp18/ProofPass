@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { Backdrop, BrandMark, Pill, TxLink } from "@/components/IssuerPrimitives";
-import { getPlatformUrl } from "@/lib/issuer-config";
+import { useIssuer } from "@/lib/issuer-context";
 
 type DocStatus = "VERIFIED" | "REVOKED" | "SUSPENDED" | "EXPIRED";
 
@@ -28,7 +28,7 @@ function PublicPaperCheckInner() {
 
   const issuerName = "Demo College of Engineering";
   const issuerOrigin = "demo-college.example";
-  const platformUrl = getPlatformUrl();
+  const { platformOrigin: platformUrl } = useIssuer();
 
   const headline =
     status === "VERIFIED"

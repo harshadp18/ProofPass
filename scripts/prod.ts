@@ -106,6 +106,7 @@ async function createEnv() {
     ISSUER_KEY_ENCRYPTION_KEY: base64,
     ISSUER_CONTROLLER_PRIVATE_KEY: local.ISSUER_CONTROLLER_PRIVATE_KEY!,
     SEED_ISSUER_ADMIN_PASSWORD: password,
+    ISSUER_SIGNUP_SECRET: password,
   };
   save('college', {
     ...issuer,
@@ -146,6 +147,8 @@ async function createEnv() {
     PLATFORM_ADMIN_PRIVATE_KEY: local.PLATFORM_ADMIN_PRIVATE_KEY!,
     PLATFORM_RECEIPT_PRIVATE_JWK: () => receiptJwk,
     EXTENSION_ID: local.EXTENSION_ID!,
+    PARTNER_ORIGIN: originOf('partner'),
+    ADMIN_SIGNUP_SECRET: password,
     SEED_PLATFORM_ADMIN_PASSWORD: password,
     SEED_VERIFIER_PASSWORD: password,
     ...students,

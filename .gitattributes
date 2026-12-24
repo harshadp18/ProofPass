@@ -1,0 +1,2 @@
+# The extension is loaded as it is; its files must equal a new build.
+apps/extension/dist-live/** -text

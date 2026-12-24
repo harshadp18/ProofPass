@@ -113,7 +113,8 @@ describe('TC-28 bridge claim schemas and kinds', () => {
 
   it('only percentageOrCgpa may be absent', () => {
     for (const vct of VCT_IDS) {
-      const expected = vct === VCT.MARKSHEET ? ['percentageOrCgpa'] : [];
+      const withMarks: string[] = [VCT.MARKSHEET, VCT.DEGREE_CERTIFICATE];
+      const expected = withMarks.includes(vct) ? ['percentageOrCgpa'] : [];
       expect(optionalClaims(vct), vct).toEqual(expected);
       for (const name of CLAIM_NAMES[vct]) {
         const { [name]: _omit, ...rest } = SAMPLE_CLAIMS[vct];
@@ -180,8 +181,14 @@ describe('TC-29 policy versions', () => {
       ['age-over-18', 'ageOver18'],
       ['age-over-21', 'ageOver21'],
     ] as const) {
-      const p = latestPolicy(SEED_POLICIES, id)!;
-      expect(p.version).toBe(2);
+      const latest = latestPolicy(SEED_POLICIES, id)!;
+      expect(latest.version).toBe(3);
+      expect(latest.requiredClaims).toEqual([claim]);
+      const p = SEED_POLICIES.find((x) => x.id === id && x.version === 2)!;
+      expect(latest.vcts).toEqual([...p.vcts, VCT.DRIVING_LICENCE]);
+      expect(latest.forbiddenClaims).toEqual(
+        expect.arrayContaining(['name', 'validUntil', 'licenceStatus']),
+      );
       expect(p.vcts).toEqual([
         VCT.STUDENT_ENROLMENT,
         VCT.EMPLOYMENT,
@@ -199,9 +206,10 @@ describe('TC-29 policy versions', () => {
   });
 
   it('latest-version lookup does not depend on row order', () => {
-    expect(latestPolicy([...SEED_POLICIES].reverse(), 'age-over-21')?.version).toBe(2);
+    expect(latestPolicy([...SEED_POLICIES].reverse(), 'age-over-21')?.version).toBe(3);
     expect(latestPolicy(SEED_POLICIES, 'class12-pass')?.version).toBe(1);
     expect(latestPolicy(SEED_POLICIES, 'graduation-check')?.version).toBe(1);
+    expect(latestPolicy(SEED_POLICIES, 'degree-check')?.version).toBe(2);
     expect(latestPolicy(SEED_POLICIES, 'nope')).toBeUndefined();
   });
 });

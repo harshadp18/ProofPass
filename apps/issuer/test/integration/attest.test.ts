@@ -26,9 +26,12 @@ import {
   makeCertificate,
   signPdf,
 } from "../../../../packages/attest/scripts/marksheet-pdf";
+import { DEGREE, INCOME, LICENCE } from "../../../../packages/attest/scripts/locker-pages";
+import { signQr } from "../../../../packages/attest/scripts/marksheet-qr";
 import { GET as metadataRoute } from "@/app/.well-known/jwt-vc-issuer/route";
 import { POST as aadhaarRoute } from "@/app/api/v1/attest/aadhaar-qr/route";
 import { POST as marksheetRoute } from "@/app/api/v1/attest/marksheet-pdf/route";
+import { POST as signedQrRoute } from "@/app/api/v1/attest/signed-qr/route";
 import { POST as nonceRoute } from "@/app/api/v1/attest/nonce/route";
 import { GET as attestationsRoute } from "@/app/api/v1/attestations/route";
 import { POST as statusRoute } from "@/app/api/v1/attestations/[credentialId]/status/route";
@@ -46,14 +49,17 @@ const stranger = generateKeyPairSync("rsa", { modulusLength: 2048 }).privateKey;
 vi.mock("@/server/anchors", () => ({
   aadhaarAnchors: () => [{ label: "Unit test signer", evidence: "TEST", key: publicKey }],
   pdfRoots: () => [{ id: "demo-root", evidence: "TEST", raw: pdfRoot.raw }],
+  qrIssuers: () => [
+    { kid: "unit", label: "Unit board", board: "Unit State Board", evidence: "TEST", key: publicKey },
+  ],
 }));
 const pdfRoot = vi.hoisted(() => ({ raw: new Uint8Array() }));
 const verifier = vi.hoisted(() => ({ spy: vi.fn(), pdfSpy: vi.fn() }));
 vi.mock("@proofpass/attest", async (original) => {
   const real = await original<typeof import("@proofpass/attest")>();
   verifier.spy.mockImplementation(real.verifyAadhaarQr);
-  verifier.pdfSpy.mockImplementation(real.verifyMarksheetPdf);
-  return { ...real, verifyAadhaarQr: verifier.spy, verifyMarksheetPdf: verifier.pdfSpy };
+  verifier.pdfSpy.mockImplementation(real.verifyDocumentPdf);
+  return { ...real, verifyAadhaarQr: verifier.spy, verifyDocumentPdf: verifier.pdfSpy };
 });
 
 const MARKERS = {
@@ -76,6 +82,8 @@ const MARKSHEET = {
 };
 /** Signed by the allow-listed demo board under a root of this test. */
 let genuinePdf: Uint8Array<ArrayBuffer>;
+/** A page with the signature of the test locker (DV-65). */
+let lockerPdf: (lines: string[]) => Promise<Uint8Array<ArrayBuffer>>;
 async function createPdf() {
   const newKeys = () => {
     const pair = generateKeyPairSync("rsa", { modulusLength: 2048 });
@@ -91,6 +99,14 @@ async function createPdf() {
     issuer: root,
   });
   genuinePdf = new Uint8Array(await signPdf(await drawMarksheet(MARKSHEET), board));
+  const locker = await makeCertificate({
+    organisation: "ProofPass Test Locker",
+    commonName: "ProofPass Test Locker Document Signer",
+    serial: 3,
+    keys: await newKeys(),
+    issuer: root,
+  });
+  lockerPdf = async (lines) => new Uint8Array(await signPdf(await drawMarksheet({ lines }), locker));
 }
 
 const setKind = (kind: string) => {
@@ -388,6 +404,80 @@ describe("TI-26 marksheet upload", () => {
   });
 });
 
+const signedQr = (body: unknown) =>
+  call(signedQrRoute, "/api/v1/attest/signed-qr", { body, origin: PLATFORM });
+
+describe("TI-30 other documents (DV-65)", () => {
+  const mint = async (lines: string[]) => {
+    const r = AttestResponse.parse(await (await upload({ pdf: await lockerPdf(lines) })).json());
+    if (!r.minted) throw new Error(r.reason);
+    const { payload } = parseCompactJwt(r.credential.split("~")[0]!);
+    expect(payload).toMatchObject({ iss: ISSUER, vct: r.vct, pp_evidence: "TEST" });
+    expect(new Date((payload as { exp: number }).exp * 1000).toISOString()).toBe(r.expiresAt);
+    return r;
+  };
+  it("mints the type that the document has and stores only that type", async () => {
+    const person = "Zyxmarker Documentholder";
+    const degree = DEGREE.map((l) =>
+      l.replace("Demo Holder One", person).replace("Computer", "Marine"),
+    );
+    const income = INCOME.map((l) => l.replace("Demo Holder Two", person));
+    const minted = [await mint(degree), await mint(LICENCE), await mint(income)];
+    expect(minted.map((m) => m.vct)).toEqual([
+      VCT.DEGREE_CERTIFICATE,
+      VCT.DRIVING_LICENCE,
+      VCT.DIGILOCKER_DOCUMENT,
+    ]);
+    const cookie = await adminCookie();
+    const { items } = AttestationsResponse.parse(
+      await (await call(attestationsRoute, "/x", { cookie })).json(),
+    );
+    for (const { credentialId, vct } of minted)
+      expect(items.find((i) => i.credentialId === credentialId)?.vct).toBe(vct);
+    const stored = await dump();
+    for (const value of ["Zyxmarker", "Income certificate", "Marine Engineering", "2041-08-14"])
+      expect(stored.includes(value), value).toBe(false);
+  });
+  it("a licence credential ends with the licence", async () => {
+    const day = new Date(Date.now() + 20 * 86_400_000).toISOString().slice(0, 10);
+    const printed = day.split("-").reverse().join("-");
+    const r = await mint(LICENCE.map((l) => l.replace("14-08-2041", printed)));
+    expect(r.expiresAt).toBe(`${day}T18:30:00.000Z`);
+  });
+});
+
+describe("TI-30 signed QR code of a marksheet (F-30)", () => {
+  const FIELDS = {
+    name: MARKSHEET.name,
+    exam: "Higher Secondary Certificate",
+    level: "CLASS_12",
+    year: "2025",
+    result: "PASS",
+  };
+  it("mints for a genuine code only, and stores nothing of it", async () => {
+    const payload = signQr(FIELDS, privateKey, "unit");
+    const send = async (text: string) =>
+      AttestResponse.parse(
+        await (await signedQr({ payload: text, proof: await prove(), consent: true })).json(),
+      );
+    expect(await send(payload)).toMatchObject({ minted: true, vct: VCT.MARKSHEET, evidence: "TEST" });
+    expect(await send(signQr(FIELDS, stranger, "unit"))).toMatchObject({ reason: "DIGEST_MISMATCH" });
+    expect(await send("https://board.example/verify")).toMatchObject({ reason: "NO_SIGNATURE" });
+    const stored = await dump();
+    expect(stored).toContain("SIGNED_QR");
+    for (const value of ["Zyxmarker", "board.example", payload.slice(0, 60), payload.slice(-40)])
+      expect(stored.includes(value), value.slice(0, 20)).toBe(false);
+  });
+  it("needs a proof and consent", async () => {
+    const payload = signQr(FIELDS, privateKey, "unit");
+    expect(await errorCode(await signedQr({ payload, consent: true }))).toBe("BAD_PROOF");
+    const proof = await prove();
+    expect(await errorCode(await signedQr({ payload, proof }))).toBe("VALIDATION_FAILED");
+    const long = { payload: "x".repeat(8193), proof, consent: true };
+    expect(await errorCode(await signedQr(long))).toBe("VALIDATION_FAILED");
+  });
+});
+
 describe("TI-27 bridge routes", () => {
   it("lists attestations without claims and changes their status", async () => {
     const minted = AttestResponse.parse(await (await attest(QR)).json());
@@ -420,6 +510,7 @@ describe("TI-27 bridge routes", () => {
       for (const res of [
         await call(nonceRoute, "/x", { body: {}, origin: PLATFORM }),
         await wallet({ qr: QR, proof: "x", consent: true }),
+        await signedQr({ payload: "x", proof: "x", consent: true }),
         await upload({ proof: "x" }),
         await call(attestationsRoute, "/x", { cookie }),
         await call(statusRoute, "/x", { cookie, body: {}, params }),

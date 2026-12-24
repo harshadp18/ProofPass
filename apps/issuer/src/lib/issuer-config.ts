@@ -104,8 +104,3 @@ export function formatDateTime(iso: string): string {
   const time = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" });
   return `${formatDate(iso)} · ${time.format(new Date(iso))}`;
 }
-
-/** Only the tier 2 paper page uses this. */
-export function getPlatformUrl(): string {
-  return process.env.NEXT_PUBLIC_PLATFORM_URL ?? "http://localhost:3000";
-}

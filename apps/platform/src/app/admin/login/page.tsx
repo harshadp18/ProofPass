@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { Backdrop } from "@/components/Backdrop";
+import { AuthTabs } from "@/components/AuthTabs";
 import { Banner, Button, Card, Field } from "@/components/ui";
 import { BrandMark, UserIcon } from "@/components/ui/icons";
 import { messageOf } from "@/lib/api-client";
@@ -58,6 +59,7 @@ function AdminLoginInner() {
           <h1 className="mt-2 font-display text-[32px] font-bold leading-[36px] tracking-[-0.02em] text-ink">
             Admin sign in
           </h1>
+          <AuthTabs active="login" login="/admin/login" signup="/admin/signup" />
           <form onSubmit={handleSubmit} className="mt-5 flex flex-col gap-4">
             <Field label="Email" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required />
             <Field label="Password" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />

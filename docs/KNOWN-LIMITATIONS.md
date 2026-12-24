@@ -24,8 +24,8 @@ From SPEC §11.5, as built. Every deviation from the specification is in `DEVIAT
 - A checked document is proven to be authentic. It is **not** proven to belong to the person who uploads it; the app says so on every such credential. A face match or a one-time password would be needed.
 - One document can be used to create several credentials.
 - **Aadhaar:** the signed Secure QR code is supported, from a photo, a screenshot or the e-Aadhaar PDF. The old XML code on older letters has no signature and is refused. A picture that was compressed by a messenger can be unreadable; the PDF is the reliable way.
-- **Marksheets:** only the original signed PDF works. A photo or a scan has no signature.
-- **DigiLocker:** one layout is supported: the class 12 (HSC) Statement of Marks of a State Board of Secondary and Higher Secondary Education. It was written from the masked text of one genuine file and is tested with an invented page of the same structure. Any other DigiLocker document is recognised as genuine, ends with "layout not supported", and **nothing is issued**. A new layout needs the masked output of `pnpm --filter @proofpass/attest inspect <file.pdf> --layout`. The signer is pinned by its certificate; if DigiLocker changes it, the new one must be pinned.
+- **Pictures of marksheets:** a photo has no signature. Only a signed QR code in it can be verified, and neither DigiLocker nor a school board publishes a key for its codes, so today this works with the code of the demo board only. For every other picture the wallet says "Picture scanned, not verified" and issues nothing.
+- **DigiLocker:** marksheets, degrees, the Aadhaar PDF and driving licences are read by the labels in their text. Only the class 12 layout of a State Board was written from the masked text of a genuine file. All others (CBSE, ICSE, University of Mumbai, Aadhaar PDF, licence) are tested **with invented pages only**; a genuine file can look different. Then it becomes a "DigiLocker document" credential, which proves that the file is authentic and says nothing about marks, name or age. `pnpm --filter @proofpass/attest inspect <file.pdf> --fields` shows, on your own computer, what is found.
 - Certificate revocation (CRL, OCSP) and time stamps are not checked. The DigiLocker API is not used, and there is no text recognition.
 - In production a marksheet can have at most 4.4 MB (DV-45).
 - One address can check 10 documents and send 10 proofs per minute. People behind one shared connection share these limits.
@@ -40,9 +40,11 @@ From SPEC §11.5, as built. Every deviation from the specification is in `DEVIAT
 
 ## Issuers, verifiers and administration
 
+- Whoever has the access code can create an admin account. Give it only to people who may administer, and change it afterwards.
 - Admin accounts have no second factor. The platform admin key cannot be recovered.
 - A retired signing key is accepted for credentials issued before its retirement. The issue time in a credential holds only the day, for privacy, so credentials from the day of the retirement count as earlier. A stolen key must be marked as compromised, not retired.
 - A compromised platform could show a false result to a verifier. It cannot create credentials.
+- An organisation with a `.example` domain can sign up and be approved in the demo, but its domain cannot be proved, so wallets do not share with it (DV-64).
 - Age facts are fixed when a credential is issued. A person who turns 18 later needs a new one.
 - A new issuer origin needs a redeployment of the platform, because the content security policy lists the origins.
 - Status lists are not anchored on the blockchain in this release (F-22).
@@ -50,7 +52,7 @@ From SPEC §11.5, as built. Every deviation from the specification is in `DEVIAT
 
 ## Not in this release (tier 2)
 
-Paper certificates, linking a wallet to an issuer by the holder, key rotation from the portal, self-registration of verifiers with domain proof, the history page of verifiers, an installable app, and the employer and community issuers. Their finished screens stay in the repository; the links are hidden and the routes are closed.
+Paper certificates, linking a wallet to an issuer by the holder, key rotation from the portal, the history page of verifiers, an installable app, and the employer and community issuers. Their finished screens stay in the repository; the links are hidden and the routes are closed.
 
 ## Operation
 

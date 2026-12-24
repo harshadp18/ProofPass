@@ -11,6 +11,9 @@ export const VCT = {
   MEMBERSHIP: 'urn:proofpass:vct:membership:v1',
   AADHAAR_QR: 'urn:proofpass:verified-id:aadhaar-qr:1',
   MARKSHEET: 'urn:proofpass:academic:marksheet:1',
+  DEGREE_CERTIFICATE: 'urn:proofpass:academic:degree-certificate:1',
+  DRIVING_LICENCE: 'urn:proofpass:verified-id:driving-licence:1',
+  DIGILOCKER_DOCUMENT: 'urn:proofpass:digilocker:document:1',
 } as const;
 
 export type VctId = (typeof VCT)[keyof typeof VCT];
@@ -25,7 +28,13 @@ export const VCTS_BY_KIND = {
   COLLEGE: [VCT.STUDENT_ENROLMENT, VCT.SEMESTER_RESULT, VCT.DEGREE],
   EMPLOYER: [VCT.EMPLOYMENT],
   COMMUNITY: [VCT.MEMBERSHIP],
-  BRIDGE: [VCT.AADHAAR_QR, VCT.MARKSHEET],
+  BRIDGE: [
+    VCT.AADHAAR_QR,
+    VCT.MARKSHEET,
+    VCT.DEGREE_CERTIFICATE,
+    VCT.DRIVING_LICENCE,
+    VCT.DIGILOCKER_DOCUMENT,
+  ],
 } as const satisfies Record<IssuerKind, readonly VctId[]>;
 
 /** An issuer may only use the credential types of its kind (SPEC §5.6 step 11b, S-29). */
@@ -36,6 +45,8 @@ export function isVctAllowedForKind(kind: IssuerKind, vct: string): boolean {
 const YEAR_MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
 const ACADEMIC_YEAR = /^\d{4}-\d{2}$/;
 const PERCENTAGE_OR_CGPA = /^(\d{1,3}(\.\d{1,2})?%|\d{1,2}(\.\d{1,2})? CGPA)$/;
+export const COMPLETION_STATUS = ['CONFERRED', 'FINAL_YEAR_PASSED', 'NOT_COMPLETED'] as const;
+export const LICENCE_STATUS = ['ACTIVE', 'EXPIRED', 'SUSPENDED', 'CANCELLED'] as const;
 const text = (max: number) => z.string().min(1).max(max);
 const alwaysTrue = z.literal(true);
 
@@ -114,6 +125,36 @@ export const CLAIM_SCHEMAS = {
       percentageOrCgpa: z.string().regex(PERCENTAGE_OR_CGPA).optional(),
     })
     .strict(),
+  /** `degreeAwarded` is true only for a conferred degree; a passed final year alone is not one. */
+  [VCT.DEGREE_CERTIFICATE]: z
+    .object({
+      degreeAwarded: z.boolean(),
+      completionStatus: z.enum(COMPLETION_STATUS),
+      studentName: text(120),
+      institutionName: text(160),
+      degreeName: text(160),
+      graduationYear: z.number().int().min(1950).max(2100),
+      percentageOrCgpa: z.string().regex(PERCENTAGE_OR_CGPA).optional(),
+    })
+    .strict(),
+  [VCT.DRIVING_LICENCE]: z
+    .object({
+      ageOver18: z.boolean(),
+      ageOver21: z.boolean(),
+      licenceValid: z.boolean(),
+      licenceStatus: z.enum(LICENCE_STATUS),
+      validUntil: z.iso.date(),
+      name: text(120),
+    })
+    .strict(),
+  /** Any other document with a genuine DigiLocker signature: what it is, never what it says. */
+  [VCT.DIGILOCKER_DOCUMENT]: z
+    .object({
+      documentVerified: alwaysTrue,
+      documentType: text(120),
+      issuingAuthority: text(120),
+    })
+    .strict(),
 } as const;
 
 export type ClaimsOf<V extends VctId> = z.infer<(typeof CLAIM_SCHEMAS)[V]>;
@@ -135,8 +176,11 @@ export const VCT_DISPLAY_NAMES: Record<VctId, string> = {
   [VCT.DEGREE]: 'Degree',
   [VCT.EMPLOYMENT]: 'Employment',
   [VCT.MEMBERSHIP]: 'Membership',
-  [VCT.AADHAAR_QR]: 'Verified ID (Aadhaar QR)',
+  [VCT.AADHAAR_QR]: 'Verified ID (Aadhaar)',
   [VCT.MARKSHEET]: 'Marksheet',
+  [VCT.DEGREE_CERTIFICATE]: 'Degree certificate',
+  [VCT.DRIVING_LICENCE]: 'Driving licence',
+  [VCT.DIGILOCKER_DOCUMENT]: 'DigiLocker document',
 };
 
 export const CLAIM_LABELS: Record<string, string> = {
@@ -172,6 +216,13 @@ export const CLAIM_LABELS: Record<string, string> = {
   passingYear: 'Passing year',
   resultStatus: 'Result',
   percentageOrCgpa: 'Percentage or CGPA',
+  completionStatus: 'Degree completion',
+  licenceValid: 'Licence valid',
+  licenceStatus: 'Licence status',
+  validUntil: 'Valid until',
+  documentVerified: 'Signature verified',
+  documentType: 'Document type',
+  issuingAuthority: 'Issuing authority',
 };
 
 /** Credential validity in days (SPEC §5.2). */
@@ -183,6 +234,9 @@ export const VALIDITY_DAYS: Record<VctId, number> = {
   [VCT.DEGREE]: 3650,
   [VCT.AADHAAR_QR]: 180,
   [VCT.MARKSHEET]: 365,
+  [VCT.DEGREE_CERTIFICATE]: 365,
+  [VCT.DRIVING_LICENCE]: 180,
+  [VCT.DIGILOCKER_DOCUMENT]: 365,
 };
 
 export const RESERVED_CLAIM_NAMES = [

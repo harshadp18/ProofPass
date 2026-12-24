@@ -75,6 +75,28 @@ export const SAMPLE_CLAIMS: Record<VctId, Record<string, ClaimValue>> = {
     resultStatus: 'PASS',
     percentageOrCgpa: '78.40%',
   },
+  [VCT.DEGREE_CERTIFICATE]: {
+    degreeAwarded: true,
+    completionStatus: 'CONFERRED',
+    studentName: 'Demo Holder One',
+    institutionName: 'Demo State University',
+    degreeName: 'Bachelor of Science',
+    graduationYear: 2022,
+    percentageOrCgpa: '8.25 CGPA',
+  },
+  [VCT.DRIVING_LICENCE]: {
+    ageOver18: true,
+    ageOver21: true,
+    licenceValid: true,
+    licenceStatus: 'ACTIVE',
+    validUntil: '2041-08-14',
+    name: 'Demo Holder One',
+  },
+  [VCT.DIGILOCKER_DOCUMENT]: {
+    documentVerified: true,
+    documentType: 'Income certificate',
+    issuingAuthority: 'DigiLocker / Digital India Corporation',
+  },
 };
 
 export async function setup() {

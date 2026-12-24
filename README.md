@@ -14,19 +14,28 @@ Built for ChainShift 2026, problem statement PS-04. All people and organisations
 | Document Bridge (issuer) | <https://proofpass-bridge.vercel.app> | `bridge-admin@demo.proofpass` |
 | Demo Cinema (partner website) | <https://democinema-proofpass.vercel.app> | none |
 
-Passwords are shared privately. A demo student opens the wallet at `/wallet/setup` with the wallet email as "Username" and the password as "Passphrase".
+Passwords are shared privately. <https://proofpass-platform.vercel.app/login> leads to every login and sign-up; admins need an access code to sign up. A demo student opens the wallet at `/wallet/setup` with the wallet email as "Username" and the password as "Passphrase".
 
 Registry contract: [`0xf9a4941d36F72ead76b6ab007D6379Eb756cD2F3`](https://sepolia.basescan.org/address/0xf9a4941d36F72ead76b6ab007D6379Eb756cD2F3#code) on Base Sepolia, source verified. It holds the issuers and the fingerprints of their keys, and no personal data.
 
 ## What it does
 
 1. **Issue.** The college selects a student and a credential type. The offer appears in the student's wallet; the student accepts it, and the credential is bound to a key that never leaves the browser.
-2. **Bring a document.** The wallet reads the signed Aadhaar QR code from a photo or the e-Aadhaar PDF, in the browser. The Document Bridge checks the signature of UIDAI, returns a credential and keeps nothing. A signed marksheet PDF is sent to the Bridge as a whole, checked there and not kept.
+2. **Bring a document.** The wallet reads the signed Aadhaar QR code from a photo or the e-Aadhaar PDF, in the browser. The Document Bridge checks the signature of UIDAI, returns a credential and keeps nothing. A signed PDF from DigiLocker (marksheet, degree, Aadhaar, driving licence and others) is sent to the Bridge as a whole, checked there and not kept.
 3. **Ask.** A verifier selects a purpose, such as "student discount". The request appears in the person's wallet, or is passed on as a link or QR code.
 4. **Share.** The wallet shows who asks and what will be shared. Only the approved facts leave it.
 5. **Check.** The platform verifies issuer, key, holder, validity and live status. A revoked credential fails at once.
 
 The same check runs from another website (Demo Cinema, with an API key) and from a Chrome extension that answers the age gate of one live website.
+
+## Install the Chrome Extension (No Build Required)
+
+1. Download this repository (**Code → Download ZIP**, then unpack it) or clone it.
+2. Open `chrome://extensions` and switch on **Developer mode**.
+3. Click **Load unpacked** and choose the folder `apps/extension/dist-live`.
+4. Open <https://unsobered.com> and choose "Verify with ProofPass (21+)" in its age gate.
+
+The extension works with the live platform; nothing has to run on your computer. More in [`apps/extension/README.md`](apps/extension/README.md).
 
 ## Architecture
 
@@ -78,7 +87,7 @@ flowchart LR
 | `apps/partner` | Demo Cinema |
 | `apps/extension` | Chrome extension (Manifest V3) |
 | `packages/core` | SD-JWT VC, status lists, policies, API schemas |
-| `packages/attest` | Signature checks for Aadhaar QR codes and signed PDFs |
+| `packages/attest` | Signature checks for Aadhaar QR codes, signed PDFs and signed QR codes; readers of DigiLocker documents |
 | `packages/chain`, `packages/contracts` | Registry client and Solidity contract |
 
 ## Run it locally
@@ -108,7 +117,7 @@ pnpm --filter @proofpass/platform register:issuer --origin http://localhost:3005
 ```
 
 4. Start the platform (3000), the college (3001) and the cinema (3002) with `pnpm dev`, and the bridge (3005) with `pnpm --filter @proofpass/issuer dev:bridge`.
-5. The extension: see [`apps/extension/README.md`](apps/extension/README.md).
+5. The extension for your local platform: see "Build" in [`apps/extension/README.md`](apps/extension/README.md).
 
 Test documents for the wallet are in `apps/platform/public/demo`.
 
@@ -138,6 +147,7 @@ The integration and browser tests use their own databases and a local chain. Do 
 ## The most important limitations
 
 - A checked document is proven to be authentic, not to belong to the person who uploads it.
-- From DigiLocker, only the class 12 (HSC) marksheet of a State Board of Secondary and Higher Secondary Education is supported. Other DigiLocker files are recognised as genuine, but nothing is issued from them.
+- A photo of a marksheet proves nothing. It is verified only by a signed QR code, and school boards publish no key for theirs; today only the demo board works.
+- The layouts of most DigiLocker documents were tested with invented pages only. A genuine file that cannot be read completely gives a credential without marks, name or age.
 - The wallet lives in one browser and has no recovery.
 - This is a demonstration on a test network, not a service for real personal data.

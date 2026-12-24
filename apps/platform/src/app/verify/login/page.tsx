@@ -4,12 +4,11 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { Backdrop } from "@/components/Backdrop";
+import { AuthTabs } from "@/components/AuthTabs";
 import { Banner, Button, Card, Field } from "@/components/ui";
 import { BrandMark, UserIcon } from "@/components/ui/icons";
-import { isTier2Enabled } from "@/lib/features";
 import { messageOf } from "@/lib/api-client";
 import { safeNextPath } from "@/lib/safe-next";
-import { cn } from "@/lib/cn";
 import { useSignIn } from "@/lib/session";
 
 function VerifierLoginInner() {
@@ -71,6 +70,8 @@ function VerifierLoginInner() {
             Sign in to create verification requests and check proofs.
           </p>
 
+          <AuthTabs active="login" login="/verify/login" signup="/verify/signup" />
+
           <form onSubmit={handleSubmit} className="mt-5 flex flex-col gap-4">
             <Field
               label="Email"
@@ -94,21 +95,7 @@ function VerifierLoginInner() {
             </Button>
           </form>
 
-          {isTier2Enabled() && (
-          <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-ink/10 pt-4 text-[13px]">
-            <span className="text-muted">New organisation?</span>
-            <Link href="/verify/signup" className="inline-flex min-h-[44px] items-center font-semibold text-accent hover:underline">
-              Create account
-            </Link>
-          </div>
-          )}
-
-          <div
-            className={cn(
-              "flex flex-wrap items-center justify-between gap-2 text-[12.5px] text-muted",
-              !isTier2Enabled() && "mt-5 border-t border-ink/10 pt-4",
-            )}
-          >
+          <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-ink/10 pt-4 text-[12.5px] text-muted">
             <span>Other portals:</span>
             <div className="flex items-center gap-3">
               <Link href="/admin/login" className="inline-flex min-h-[44px] items-center font-medium text-ink hover:text-accent">

@@ -12,6 +12,7 @@ export const LIMITS = {
   "login-ip": { limit: 20, windowSeconds: 15 * MINUTE },
   "login-account": { limit: 10, windowSeconds: 15 * MINUTE },
   "signup": { limit: 5, windowSeconds: 60 * MINUTE },
+  "verify-domain": { limit: 10, windowSeconds: 10 * MINUTE },
   "request-get": { limit: 60, windowSeconds: MINUTE },
   "presentation": { limit: 10, windowSeconds: MINUTE },
   "presentation-per-request": { limit: 6, windowSeconds: 10 * MINUTE },

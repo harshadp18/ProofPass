@@ -1,0 +1,127 @@
+/** TE-37 to TE-39: one page to log in or sign up, and links that stay in this deployment (DV-63). */
+import { expect, test } from "@playwright/test";
+import { BRIDGE, ISSUER, issuerPassword, PARTNER, PLATFORM } from "./env";
+import { createWallet, openPage, signIn } from "./helpers";
+
+test("TE-37 both buttons open one page: user, verifier, admin, issuers", async ({ browser }) => {
+  const consoleErrors: string[] = [];
+  const page = await openPage(browser, consoleErrors);
+  for (const name of ["Open Wallet", "Login / Signup"]) {
+    await page.goto("/");
+    await page.getByRole("link", { name }).locator("visible=true").click();
+    await expect(page).toHaveURL(`${PLATFORM}/login`);
+  }
+  await expect(page.getByRole("heading", { level: 2 })).toHaveText([
+    "User (Wallet)",
+    "Verifier",
+    "Admin",
+    "Issuer",
+  ]);
+  const links = await page
+    .getByRole("main")
+    .getByRole("link")
+    .evaluateAll((all) => all.map((a) => [a.getAttribute("aria-label"), (a as HTMLAnchorElement).href]));
+  expect(links).toEqual([
+    ["Log in: Wallet", `${PLATFORM}/wallet/unlock`],
+    ["Sign up: Wallet", `${PLATFORM}/wallet/setup?mode=signup`],
+    ["Log in: Verifier portal", `${PLATFORM}/verify/login`],
+    ["Sign up: Verifier portal", `${PLATFORM}/verify/signup`],
+    ["Log in: Admin portal", `${PLATFORM}/admin/login`],
+    ["Sign up: Admin portal", `${PLATFORM}/admin/signup`],
+    ["Log in: Demo College of Engineering", `${ISSUER}/login`],
+    ["Sign up: Demo College of Engineering", `${ISSUER}/signup`],
+    ["Log in: ProofPass Document Bridge", `${BRIDGE}/login`],
+    ["Sign up: ProofPass Document Bridge", `${BRIDGE}/signup`],
+  ]);
+
+  // Every form has both tabs, and every link leads to an app of this deployment.
+  const hosts = new Set([PLATFORM, ISSUER, BRIDGE, PARTNER].map((o) => new URL(o).host));
+  for (const url of [
+    "/",
+    "/issuer",
+    "/wallet/unlock",
+    "/verify/login",
+    "/verify/signup",
+    "/admin/login",
+    "/admin/signup",
+    `${ISSUER}/login`,
+    `${ISSUER}/signup`,
+    `${BRIDGE}/login`,
+    `${BRIDGE}/signup`,
+  ]) {
+    await page.goto(url);
+    if (!["/", "/issuer"].includes(url)) {
+      const tabs = page.getByRole("navigation", { name: "Log in or sign up" }).getByRole("link");
+      await expect(tabs).toHaveText(["Log in", "Sign up"]);
+    }
+    const hrefs = await page
+      .locator("a[href]")
+      .evaluateAll((all) => all.map((a) => (a as HTMLAnchorElement).href));
+    for (const href of hrefs) expect(hosts.has(new URL(href).host), `${url} → ${href}`).toBe(true);
+  }
+  expect(consoleErrors).toEqual([]);
+  await page.context().close();
+});
+
+test("TE-38 log in and sign up of the wallet", async ({ browser }) => {
+  const page = await openPage(browser);
+  await page.goto("/login");
+  await page.getByRole("link", { name: "Log in: Wallet" }).click();
+  // This browser has no wallet: only an account of an institution can be opened here.
+  await expect(page.getByRole("heading", { name: "Log in to your wallet" })).toBeVisible();
+  await page.getByLabel("Wallet email").fill("alex");
+  await page.getByLabel("Passphrase", { exact: true }).fill("correct horse orbit lantern");
+  await page.getByRole("button", { name: "Log in" }).click();
+  await expect(page.getByText("Enter the wallet email that your institution gave you.")).toBeVisible();
+
+  await page.getByRole("link", { name: "Sign up" }).click();
+  await expect(page.getByRole("heading", { name: "Create your wallet" })).toBeVisible();
+  await createWallet(page);
+  await expect(page.getByRole("heading", { name: "My credentials" })).toBeVisible();
+
+  // Now "Log in" unlocks it, and "Sign up" deletes nothing without a clear yes.
+  await page.goto("/login");
+  await page.getByRole("link", { name: "Log in: Wallet" }).click();
+  await expect(page.getByRole("heading", { name: "Unlock your wallet" })).toBeVisible();
+  await page.goto("/login");
+  await page.getByRole("link", { name: "Sign up: Wallet" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("This browser holds one wallet.");
+  await expect(dialog.getByRole("button", { name: "Reset wallet" })).toBeDisabled();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByRole("button", { name: "Unlock" })).toBeVisible();
+  await page.context().close();
+});
+
+test("TE-39 the college portal never opens by itself, and signing out is final", async ({ browser }) => {
+  const page = await openPage(browser);
+  const form = page.getByRole("button", { name: "Sign in" });
+  await page.goto(`${ISSUER}/`);
+  await expect(page).toHaveURL(`${ISSUER}/login`);
+  await signIn(page, `${ISSUER}/login`, "college-admin@demo.proofpass", issuerPassword());
+  const home = page.getByRole("link", { name: "+ Issue new" });
+  await expect(home).toBeVisible();
+
+  // With an open session the page says who is signed in and waits for a click.
+  await page.goto(`${ISSUER}/login`);
+  await expect(page.getByText("You are signed in as college-admin@demo.proofpass.")).toBeVisible();
+  await expect(form).toBeVisible();
+  await page.getByRole("link", { name: "Continue" }).click();
+  await expect(home).toBeVisible();
+
+  // When the server cannot be reached the person is told, because the session still exists.
+  await page.route("**/api/v1/auth/logout", (r) => r.abort());
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "Could not reach the server" })).toBeVisible();
+  await page.unroute("**/api/v1/auth/logout");
+
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(form).toBeVisible();
+  for (const path of ["/login", "/", "/issue"]) {
+    await page.goto(ISSUER + path);
+    await expect(page).toHaveURL(`${ISSUER}/login`);
+    await expect(form).toBeVisible();
+    await expect(page.getByText("You are signed in as")).toHaveCount(0);
+  }
+  await page.context().close();
+});

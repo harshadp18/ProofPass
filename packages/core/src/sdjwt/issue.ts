@@ -19,9 +19,17 @@ export interface IssueInput {
   now: number;
   /** BRIDGE issuers only (§5.3): signed into the always-visible member `pp_evidence`. */
   evidence?: Evidence;
+  /** Ends the credential earlier than its type does, e.g. with the licence it describes. Seconds. */
+  notAfter?: number;
 }
 
 export const DAY = 86400;
+
+/** `exp` of a credential issued at `now`: whole UTC days, so it tells nothing about the hour. */
+export function expiryOf(vct: VctId, now: number, notAfter = Infinity): number {
+  const day = Math.floor(now / DAY) * DAY;
+  return Math.min(day + VALIDITY_DAYS[vct] * DAY, notAfter);
+}
 
 /** §5.4. Returns `issuerJwt~d1~…~dn~`. */
 export async function issueSdJwtVc(input: IssueInput): Promise<string> {
@@ -46,11 +54,13 @@ export async function issueSdJwtVc(input: IssueInput): Promise<string> {
   digests.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
 
   const day = Math.floor(input.now / DAY) * DAY;
+  const exp = expiryOf(input.vct, input.now, input.notAfter);
+  if (exp <= input.now) throw new SdJwtError('INVALID_CLAIMS', 'already expired');
   const payload = {
     iss: input.issuer,
     iat: day,
     nbf: day,
-    exp: day + VALIDITY_DAYS[input.vct] * DAY,
+    exp,
     vct: input.vct,
     cnf: { jwk: publicJwkFrom(input.holderPublicJwk) },
     status: { status_list: { idx: input.statusIdx, uri: input.statusUri } },

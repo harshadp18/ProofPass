@@ -29,6 +29,8 @@ const b64 = () => randomBytes(32).toString("base64");
 
 export const issuerPassword = () => shared("E2E_ISSUER_PASSWORD", hex);
 export const verifierPassword = () => shared("E2E_VERIFIER_PASSWORD", hex);
+/** Access code for new admins of the throw-away apps. */
+export const accessCode = () => shared("E2E_ACCESS_CODE", hex);
 /** The throw-away apps share passwords; the deployed ones do not. */
 export const adminPassword = () => process.env.E2E_ADMIN_PASSWORD ?? verifierPassword();
 export const bridgePassword = () => process.env.E2E_BRIDGE_PASSWORD ?? issuerPassword();
@@ -60,6 +62,8 @@ export const platformEnv = (): Record<string, string> => ({
   ISSUER_ORIGINS: `${ISSUER} ${BRIDGE}`,
   NEXT_PUBLIC_BRIDGE_ORIGIN: BRIDGE,
   NEXT_PUBLIC_DEMO_FIXTURES: "true",
+  ADMIN_SIGNUP_SECRET: accessCode(),
+  PARTNER_ORIGIN: PARTNER,
   PLATFORM_RECEIPT_PRIVATE_JWK: receiptJwk(),
   EXTENSION_ID: extensionId(),
   DATABASE_URL_PLATFORM: urlFor("pp_platform"),
@@ -75,6 +79,7 @@ export const issuerEnv = (): Record<string, string> => ({
   ISSUER_KIND: "COLLEGE",
   ISSUER_DISPLAY_NAME: "Demo College of Engineering",
   DATABASE_URL_ISSUER: urlFor("pp_issuer"),
+  ISSUER_SIGNUP_SECRET: accessCode(),
   ISSUER_KEY_ENCRYPTION_KEY: shared("E2E_ISSUER_KEY", b64),
   ISSUER_CONTROLLER_PRIVATE_KEY: hardhatKey(1),
 });
@@ -85,6 +90,7 @@ export const bridgeEnv = (): Record<string, string> => ({
   ISSUER_KIND: "BRIDGE",
   ISSUER_DISPLAY_NAME: "ProofPass Document Bridge",
   DATABASE_URL_ISSUER: urlFor("pp_issuer", TEST_BRIDGE_DB),
+  ISSUER_SIGNUP_SECRET: accessCode(),
   ISSUER_KEY_ENCRYPTION_KEY: shared("E2E_BRIDGE_KEY", b64),
   ISSUER_CONTROLLER_PRIVATE_KEY: hardhatKey(1),
   BRIDGE_NONCE_SECRET: shared("E2E_BRIDGE_NONCE_SECRET", b64),

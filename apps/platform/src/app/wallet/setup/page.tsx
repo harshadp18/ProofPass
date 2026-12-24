@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import { checkPassphrase, type PassphraseError } from "@proofpass/core";
+import { AuthTabs } from "@/components/AuthTabs";
 import { Backdrop } from "@/components/Backdrop";
 import { PendingOfferCard, usePendingIssuer } from "@/components/PendingOfferCard";
 import { StorageBlocked } from "@/components/StorageBlocked";
@@ -40,6 +41,9 @@ function WalletSetupInner() {
   const [insecureHttp, setInsecureHttp] = useState(false);
 
   const nextTarget = safeNextPath(searchParams.get("next"), "/wallet");
+  const mode = searchParams.get("mode");
+  /** This device has no wallet: only a wallet account of an institution can be opened here. */
+  const isLogin = mode === "login";
 
   useEffect(() => {
     setInsecureHttp(!globalThis.crypto?.subtle);
@@ -50,9 +54,10 @@ function WalletSetupInner() {
     if (status === "UNLOCKED") {
       router.replace(readPendingOffer() ? "/wallet/offer" : nextTarget);
     } else if (status === "LOCKED") {
-      router.replace(`/wallet/unlock?next=${encodeURIComponent(nextTarget)}`);
+      const change = mode === "signup" ? "switch=1&" : "";
+      router.replace(`/wallet/unlock?${change}next=${encodeURIComponent(nextTarget)}`);
     }
-  }, [status, nextTarget, router]);
+  }, [status, mode, nextTarget, router]);
 
   const hasAccount = isAccountEmail(username.trim().replace(/^@/, ""));
   const strength = evaluatePassphrase(passphrase);
@@ -81,6 +86,10 @@ function WalletSetupInner() {
     setError(null);
     const cleanUsername = username.trim().replace(/^@/, "");
     if (hasAccount) return openWithAccount(cleanUsername.toLowerCase());
+    if (isLogin) {
+      setError("Enter the wallet email that your institution gave you.");
+      return;
+    }
     if (!/^[a-zA-Z0-9._-]{3,32}$/.test(cleanUsername)) {
       setError("Choose a username (3–32 characters: letters, numbers, . _ -).");
       return;
@@ -135,14 +144,22 @@ function WalletSetupInner() {
           </p>
           {/* Instrument Serif — permitted place 2 of 3 */}
           <h1 className="mt-1.5 font-serif text-[36px] font-normal leading-[40px] tracking-[-0.015em] text-ink md:text-[40px] md:leading-[44px]">
-            Create your wallet
+            {isLogin ? "Log in to your wallet" : "Create your wallet"}
           </h1>
 
-          {pendingIssuer && <PendingOfferCard issuerName={pendingIssuer} step="create your wallet" />}
+          {pendingIssuer && <PendingOfferCard issuerName={pendingIssuer} step={isLogin ? "log in to your wallet" : "create your wallet"} />}
 
           <p className="mt-4 text-[14px] leading-[20px] text-ink/85">
-            This passphrase is the only key to your wallet. Nobody can recover it.
+            {isLogin
+              ? "There is no wallet in this browser yet. Log in with the wallet email and passphrase from your institution."
+              : "This passphrase is the only key to your wallet. Nobody can recover it."}
           </p>
+
+          <AuthTabs
+            active={isLogin ? "login" : "signup"}
+            login={`/wallet/unlock?next=${encodeURIComponent(nextTarget)}`}
+            signup={`/wallet/setup?mode=signup&next=${encodeURIComponent(nextTarget)}`}
+          />
 
           {insecureHttp && (
             <Banner tone="warn" title="Encryption is not available" className="mt-4">
@@ -153,13 +170,17 @@ function WalletSetupInner() {
 
           <form onSubmit={handleSubmit} className="mt-5 flex flex-col gap-4">
             <Field
-              label="Username"
+              label={isLogin ? "Wallet email" : "Username"}
               type="text"
               autoComplete="username"
               value={username}
               onChange={(e) => setUsername(e.target.value)}
-              placeholder="alex"
-              helper="Shown only on this device. If your college gave you a wallet email, enter it here."
+              placeholder={isLogin ? "student@college.example" : "alex"}
+              helper={
+                isLogin
+                  ? undefined
+                  : "Shown only on this device. If your college gave you a wallet email, enter it here."
+              }
               required
             />
 
@@ -167,14 +188,15 @@ function WalletSetupInner() {
               <Field
                 label="Passphrase"
                 type="password"
-                autoComplete="new-password"
+                autoComplete={isLogin ? "current-password" : "new-password"}
                 value={passphrase}
                 onChange={(e) => setPassphrase(e.target.value)}
-                placeholder="correct horse orbit lantern"
-                helper="Use at least 12 characters. A short sentence works well."
+                placeholder={isLogin ? undefined : "correct horse orbit lantern"}
+                helper={isLogin ? undefined : "Use at least 12 characters. A short sentence works well."}
               />
 
               {/* 4-segment strength bar matching ./pngs/C-wallet/page-01.png */}
+              {!isLogin && (
               <div className="mt-3 flex items-center gap-3">
                 <div className="grid flex-1 grid-cols-4 gap-1.5" aria-hidden="true">
                   {[1, 2, 3, 4].map((seg) => (
@@ -195,9 +217,10 @@ function WalletSetupInner() {
                   Strength · {strength.label}
                 </span>
               </div>
+              )}
             </div>
 
-            {!hasAccount && (
+            {!hasAccount && !isLogin && (
               <Field
                 label="Repeat passphrase"
                 type="password"
@@ -209,9 +232,18 @@ function WalletSetupInner() {
             )}
 
             <div className="rounded-[10px] border border-dashed border-ink/25 bg-card/90 p-3.5 text-[13px] leading-[19px] text-ink/90">
-              <strong className="font-semibold">No recovery.</strong> If you forget this
-              passphrase or lose this device, ask your college, employer or community to issue
-              the credential again.
+              {isLogin ? (
+                <>
+                  <strong className="font-semibold">Made your own wallet?</strong> It exists only in
+                  the browser where you created it. Open ProofPass there, or sign up for a new one.
+                </>
+              ) : (
+                <>
+                  <strong className="font-semibold">No recovery.</strong> If you forget this
+                  passphrase or lose this device, ask your college, employer or community to issue
+                  the credential again.
+                </>
+              )}
             </div>
 
             {error && <Banner tone="bad">{error}</Banner>}
@@ -224,7 +256,7 @@ function WalletSetupInner() {
               loading={submitting}
               disabled={insecureHttp}
             >
-              Create wallet
+              {isLogin ? "Log in" : "Create wallet"}
             </Button>
           </form>
         </Card>

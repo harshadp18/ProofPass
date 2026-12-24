@@ -8,6 +8,19 @@ describe("which QR code may go to the bridge", () => {
     for (const text of ["1".repeat(499), "1".repeat(7090), `${"1".repeat(600)}a`, "https://a.example"])
       assert.equal(qrKind(text), "OTHER");
   });
+  it("or a compact JWS, which a marksheet with a signed code has", () => {
+    const jws = `eyJ${"a".repeat(20)}.${"b".repeat(80)}.${"c-_".repeat(20)}`;
+    assert.equal(qrKind(jws), "SIGNED");
+    for (const text of [
+      jws.slice(1),
+      jws.split(".").slice(0, 2).join("."),
+      `${jws}.x`,
+      `${jws}~x`,
+      `https://a.example/${jws}`,
+      `eyJa.${"b".repeat(8192)}.c`,
+    ])
+      assert.equal(qrKind(text), "OTHER");
+  });
   it("recognises the old XML codes", () => {
     for (const text of [
       '<?xml version="1.0" encoding="UTF-8"?> <PrintLetterBarcodeData uid="x" yob="2001"/>',

@@ -1,0 +1,2 @@
+ALTER TABLE "issuer"."attested_credentials" DROP CONSTRAINT "attested_credentials_vct_check";--> statement-breakpoint
+ALTER TABLE "issuer"."attested_credentials" ADD CONSTRAINT "attested_credentials_vct_check" CHECK ("issuer"."attested_credentials"."vct" IN ('urn:proofpass:verified-id:aadhaar-qr:1','urn:proofpass:academic:marksheet:1','urn:proofpass:academic:degree-certificate:1','urn:proofpass:verified-id:driving-licence:1','urn:proofpass:digilocker:document:1'));

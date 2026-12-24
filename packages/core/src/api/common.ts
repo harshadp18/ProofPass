@@ -17,6 +17,13 @@ export const ClaimRecord = z.record(z.string(), ClaimValue);
 
 export const Password = z.string().min(12).max(128);
 export const Email = z.email();
+/** A new platform or issuer admin. The access code comes from the operator of the deployment. */
+export const OperatorSignupRequest = z.object({
+  email: Email,
+  password: Password,
+  accessCode: z.string().min(1).max(200),
+});
+export type OperatorSignupRequest = z.infer<typeof OperatorSignupRequest>;
 export const Empty = z.object({}).strict();
 
 export const NamedOrigin = z.object({ name: z.string(), origin: z.string() });

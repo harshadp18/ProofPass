@@ -1,5 +1,7 @@
-/** Rules of the worker: TX-01, TX-03 to TX-07, TX-09 to TX-13 (SPEC §12, §9.29.4). */
+/** Rules of the worker: TX-01, TX-03 to TX-07, TX-09 to TX-14 (SPEC §12, §9.29.4). */
+import { execFileSync } from 'node:child_process';
 import { readdirSync, readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import {
   b64uEncode,
   generateP256,
@@ -387,5 +389,51 @@ describe('TX-10 the built files', () => {
       expect(manifest).not.toHaveProperty(key);
     for (const file of ['background.js', 'content.js', 'popup.js', 'popup.html'])
       expect(read(file)).not.toMatch(/pp_sk_|PRIVATE|"d":"|windows\.create|window\.open/);
+  });
+});
+
+describe('TX-14 the committed bundle for the deployed platform', () => {
+  const live = new URL('../dist-live/', import.meta.url);
+  /** Git may have changed the line ends of the source files. */
+  const text = (dir: URL, name: string) =>
+    readFileSync(new URL(name, dir), 'latin1').replaceAll('\r\n', '\n');
+  const files = readdirSync(live).sort();
+
+  it('holds only the files of the extension, for the live address', () => {
+    expect(files).toEqual([
+      'background.js',
+      'content.js',
+      'icon-128.png',
+      'manifest.json',
+      'popup.html',
+      'popup.js',
+    ]);
+    const manifest = JSON.parse(text(live, 'manifest.json')) as Record<string, unknown>;
+    expect(manifest.permissions).toEqual(['storage']);
+    expect(manifest.host_permissions).toEqual([
+      'https://proofpass-platform.vercel.app/*',
+      `${SITE}/*`,
+    ]);
+    for (const name of files.filter((f) => !f.endsWith('.png')))
+      expect(text(live, name)).not.toMatch(
+        /localhost|127\.0\.0\.1|[A-Z]:[\\/]+Users|\/(?:Users|home)\/|sourceMappingURL|pp_sk_|PRIVATE|"?\bd"?:"[\w-]{43}"|windows\.create|window\.open/,
+      );
+  });
+
+  it('equals a new build of this source', () => {
+    const key = /\{kty:"EC",crv:"P-256",x:"([\w-]{43})",y:"([\w-]{43})"/.exec(
+      text(live, 'background.js'),
+    )!;
+    const build = fileURLToPath(new URL('../build.mjs', import.meta.url));
+    execFileSync(process.execPath, [build, 'dist-test/live'], {
+      env: {
+        ...process.env,
+        EXT_PLATFORM_ORIGIN: 'https://proofpass-platform.vercel.app',
+        EXT_RECEIPT_PUBLIC_JWK: JSON.stringify({ kty: 'EC', crv: 'P-256', x: key[1], y: key[2] }),
+      },
+    });
+    const fresh = new URL('../dist-test/live/', import.meta.url);
+    // On a failure build `dist-live` again with the values of the deployment (README).
+    for (const name of files) expect(text(live, name) === text(fresh, name), name).toBe(true);
   });
 });

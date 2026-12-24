@@ -3,12 +3,13 @@ import type { PolicyDefinition } from './types';
 
 const AGE_TYPES: readonly VctId[] = [VCT.STUDENT_ENROLMENT, VCT.EMPLOYMENT, VCT.MEMBERSHIP];
 const AGE_TYPES_V2: readonly VctId[] = [...AGE_TYPES, VCT.AADHAAR_QR];
+const AGE_TYPES_V3: readonly VctId[] = [...AGE_TYPES_V2, VCT.DRIVING_LICENCE];
 /** Every claim of the listed types except `keep`. */
 const otherThan = (keep: string, types: readonly VctId[] = AGE_TYPES) =>
   [...new Set(types.flatMap((v) => CLAIM_NAMES[v]))].filter((c) => c !== keep);
 
 /**
- * Thirteen seeded policy rows (SPEC §9.8). The seed computes `policy_hash` (§5.11). The nine v1
+ * Nineteen seeded policy rows (SPEC §9.8; the last six are DV-65). The seed computes `policy_hash` (§5.11). The nine v1
  * rows of v4.2 are never edited: their hashes are in test vectors and stored requests.
  */
 export const SEED_POLICIES: readonly PolicyDefinition[] = [
@@ -147,6 +148,67 @@ export const SEED_POLICIES: readonly PolicyDefinition[] = [
     requiredClaims: ['graduationVerified'],
     optionalClaims: ['institutionOrBoard', 'examTitle', 'passingYear'],
     forbiddenClaims: ['passedClass12', 'studentName', 'resultStatus', 'percentageOrCgpa'],
+  },
+  {
+    id: 'age-over-18',
+    version: 3,
+    purpose: 'Age check (18+)',
+    description: 'Asks only whether the person is over 18.',
+    vcts: AGE_TYPES_V3,
+    requiredClaims: ['ageOver18'],
+    optionalClaims: [],
+    forbiddenClaims: otherThan('ageOver18', AGE_TYPES_V3),
+  },
+  {
+    id: 'age-over-21',
+    version: 3,
+    purpose: 'Age check (21+)',
+    description: 'Asks only whether the person is over 21.',
+    vcts: AGE_TYPES_V3,
+    requiredClaims: ['ageOver21'],
+    optionalClaims: [],
+    forbiddenClaims: otherThan('ageOver21', AGE_TYPES_V3),
+  },
+  {
+    id: 'degree-check',
+    version: 2,
+    purpose: 'Degree verification',
+    description: 'Confirms a degree was awarded.',
+    vcts: [VCT.DEGREE, VCT.DEGREE_CERTIFICATE],
+    requiredClaims: ['degreeAwarded'],
+    optionalClaims: ['degreeName', 'institutionName', 'graduationYear'],
+    forbiddenClaims: ['completionStatus', 'studentName', 'percentageOrCgpa'],
+  },
+  {
+    id: 'degree-completion-check',
+    version: 1,
+    purpose: 'Proof of completing a degree',
+    description:
+      'Shows whether a degree was conferred or its final year was passed, without marks.',
+    vcts: [VCT.DEGREE_CERTIFICATE],
+    requiredClaims: ['completionStatus'],
+    optionalClaims: ['degreeName', 'institutionName', 'graduationYear'],
+    forbiddenClaims: ['degreeAwarded', 'studentName', 'percentageOrCgpa'],
+  },
+  {
+    id: 'driving-licence-check',
+    version: 1,
+    purpose: 'Valid driving licence',
+    description: 'Confirms the driving licence was valid when it was checked.',
+    vcts: [VCT.DRIVING_LICENCE],
+    requiredClaims: ['licenceValid'],
+    optionalClaims: ['licenceStatus', 'validUntil'],
+    forbiddenClaims: ['ageOver18', 'ageOver21', 'name'],
+  },
+  {
+    id: 'digilocker-document-check',
+    version: 1,
+    purpose: 'Genuine DigiLocker document',
+    description: 'Confirms the person holds a DigiLocker document of this type. Shows no content.',
+    vcts: [VCT.DIGILOCKER_DOCUMENT],
+    requiredClaims: ['documentVerified', 'documentType'],
+    optionalClaims: ['issuingAuthority'],
+    forbiddenClaims: [],
   },
 ];
 

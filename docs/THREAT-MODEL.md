@@ -25,7 +25,10 @@ From SPEC §11.3 and §11.4, as built.
 | Somebody sends unwanted requests to a wallet email | Only approved verifiers can create requests; the consent screen shows the verified name and domain; nothing is shared without approval | Unwanted entries in the Inbox until they expire |
 | Someone uploads another person's Aadhaar QR or marksheet | Clear label (D-28); assurance level visible to verifiers; consent text; rate limits | **Not prevented.** Needs face match or OTP (roadmap). The main limitation of F-26 and F-27 |
 | Forged marksheet signed with a personal certificate from a licensed CA | Signer allow-list on top of the chain (D-29) | A mistake in the allow-list |
-| Forged DigiLocker file | One exact signer certificate is pinned by its SHA-256 (DV-50); signature, digest and whole-file coverage are checked | If that key is stolen, files are accepted until the pin is removed or the certificate expires |
+| Forged DigiLocker file | The signer must be the pinned certificate (DV-50), or one with the same names from the same authority and a complete chain to CCA India 2022 (DV-65); signature, digest and whole-file coverage are checked | If that key is stolen, files are accepted until the pin is removed or the certificate expires |
+| Picture of a marksheet with a copied or invented QR code | Only a signature with a known key is accepted; a link in a code is never opened (DV-66) | — |
+| Somebody signs up as an admin | An access code of the deployment, compared in constant time; 5 attempts an hour for each address; closed without a code | Whoever learns the code can create an admin |
+| Somebody signs up as a well-known organisation | One account for each domain, proof by DNS or a file, approval by an admin | An admin who approves without care; a similar name on another domain |
 | Altered QR or PDF | Signature check before parsing; whole-file rule | — |
 | Signer certificate revoked, or a stolen signer key | — | Not detected: no CRL/OCSP check in this build |
 | Decompression bomb, hostile PDF | 16 KB output cap; size, page and text limits; on the bridge, server-only parsing (pdf.js 6.5 contains no `eval`, DV-47). In the wallet the Aadhaar PDF is read in a worker without access to the vault | A parser bug in `pdfjs-dist`, `zxing-wasm` or `pkijs`; the bridge holds no documents and its database has no personal data |

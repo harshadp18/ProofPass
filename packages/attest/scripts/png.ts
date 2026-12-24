@@ -11,6 +11,9 @@ const GLYPHS: Record<string, string> = {
   E: '11111 10000 10000 11110 10000 10000 11111',
   F: '11111 10000 10000 11110 10000 10000 10000',
   H: '10001 10001 10001 11111 10001 10001 10001',
+  K: '10001 10010 10100 11000 10100 10010 10001',
+  L: '10000 10000 10000 10000 10000 10000 11111',
+  M: '10001 11011 10101 10101 10001 10001 10001',
   N: '10001 11001 10101 10101 10101 10011 10001',
   O: '01110 10001 10001 10001 10001 10001 01110',
   P: '11110 10001 10001 11110 10000 10000 10000',
@@ -19,7 +22,6 @@ const GLYPHS: Record<string, string> = {
   S: '01111 10000 10000 01110 00001 00001 11110',
   T: '11111 00100 00100 00100 00100 00100 00100',
 };
-const CAPTION = 'PROOFPASS TEST QR — NOT AN AADHAAR';
 const SCALE = 6;
 const QUIET = 4;
 const TEXT_SCALE = 3;
@@ -35,11 +37,23 @@ function chunk(type: string, data: Buffer): Buffer {
 }
 
 /** SPEC §5.14.6: version 26, error correction L, numeric mode, scale 6. */
-export function qrPng(digits: string): Buffer {
-  const { modules } = QRCode.create([{ data: digits, mode: 'numeric' }], {
-    version: 26,
-    errorCorrectionLevel: 'L',
-  });
+export const qrPng = (digits: string): Buffer =>
+  draw(
+    QRCode.create([{ data: digits, mode: 'numeric' }], { version: 26, errorCorrectionLevel: 'L' }),
+    'PROOFPASS TEST QR — NOT AN AADHAAR',
+  );
+
+/** A code with text, as on a marksheet. */
+export const textQrPng = (text: string): Buffer =>
+  draw(
+    QRCode.create([{ data: Buffer.from(text, 'latin1'), mode: 'byte' }], {
+      version: 26,
+      errorCorrectionLevel: 'L',
+    }),
+    'PROOFPASS TEST QR — NOT A REAL MARKSHEET',
+  );
+
+function draw({ modules }: QRCode.QRCode, caption: string): Buffer {
   const width = (modules.size + 2 * QUIET) * SCALE;
   const height = width + CAPTION_HEIGHT;
   // One filter byte in front of every row.
@@ -53,8 +67,8 @@ export function qrPng(digits: string): Buffer {
     for (let x = 0; x < modules.size; x++)
       if (modules.get(y, x)) fill((x + QUIET) * SCALE, (y + QUIET) * SCALE, SCALE);
 
-  const left = Math.floor((width - CAPTION.length * 6 * TEXT_SCALE) / 2);
-  [...CAPTION].forEach((letter, i) =>
+  const left = Math.floor((width - caption.length * 6 * TEXT_SCALE) / 2);
+  [...caption].forEach((letter, i) =>
     GLYPHS[letter]!.split(' ').forEach((row, y) =>
       [...row].forEach((bit, x) => {
         if (bit === '1')

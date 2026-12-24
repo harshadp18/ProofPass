@@ -274,7 +274,7 @@ describe('TC-06 vectors', () => {
     resolveStatus: async () => ({ ok: true, value: 0 }),
   };
   it('has one valid vector per seeded policy and the offline failure steps', () => {
-    expect(file.vectors.filter((v) => v.expected.outcome === 'VERIFIED')).toHaveLength(13);
+    expect(file.vectors.filter((v) => v.expected.outcome === 'VERIFIED')).toHaveLength(19);
     expect(file.vectors.length).toBeGreaterThanOrEqual(13 + 13);
   });
   for (const v of file.vectors) {

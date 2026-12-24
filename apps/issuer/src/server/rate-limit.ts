@@ -11,6 +11,7 @@ const MINUTE = 60;
 export const LIMITS = {
   "login-ip": { limit: 20, windowSeconds: 15 * MINUTE },
   "login-account": { limit: 10, windowSeconds: 15 * MINUTE },
+  "signup": { limit: 5, windowSeconds: 60 * MINUTE },
   "offer-nonce": { limit: 20, windowSeconds: MINUTE },
   "offer-redeem": { limit: 10, windowSeconds: MINUTE },
   "offer-per-offer": { limit: 20, windowSeconds: 10 * MINUTE },

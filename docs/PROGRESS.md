@@ -16,6 +16,7 @@ After a context reset: read `CLAUDE.md`, `docs/BUILD_PLAN.md` and this file, the
 | 8 Fixes and release `v1.0.0` | done, 23 December |
 | 8.1 `v1.0.1`: DigiLocker class 12 marksheet, two pinned intermediate certificates | done, 23 December |
 | 8.2 Brand link to the main page, "Sign out" in the wallet (DV-62) | done, 24 December |
+| 8.3 One login page, sign-up everywhere, live links only, DigiLocker documents, marksheet pictures, extension without a build (DV-63 to DV-67) | built; see "Next step" |
 
 **Next step:** the project owner checks the genuine DigiLocker marksheet: `pnpm --filter @proofpass/attest inspect <file.pdf> --fields` prints no value, only which fields were found. The file itself stays private.
 

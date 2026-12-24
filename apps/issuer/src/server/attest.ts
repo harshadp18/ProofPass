@@ -1,14 +1,14 @@
 /**
- * Document attestation of the bridge (SPEC §8.1.9, §9.26, §9.27). Everything read from a document lives
+ * Document attestation of the bridge (SPEC §8.1.9, §9.26 to §9.28). Everything read from a document lives
  * only in memory during the request: no claim value, document text or hash is stored or logged.
  */
 import { randomInt } from "node:crypto";
 import {
+  expiryOf,
   issueSdJwtVc,
   parseCompactJwt,
   SdJwtError,
   STATUS_LIST_SIZE,
-  VALIDITY_DAYS,
   VCT,
   verifyPopJwt,
   type ClaimValue,
@@ -17,21 +17,24 @@ import {
 } from "@proofpass/core";
 import {
   verifyAadhaarQr,
-  verifyMarksheetPdf,
+  verifyDocumentPdf,
+  verifySignedQr,
   type AadhaarResult,
-  type MarksheetResult,
+  type DocumentResult,
+  type DocumentVct,
 } from "@proofpass/attest";
 import type {
   AttestAadhaarRequest,
   AttestationsResponse,
   AttestResponse,
+  AttestSignedQrRequest,
 } from "@proofpass/core/api/bridge";
 import type { CredentialStatusRequest, CredentialStatusResponse } from "@proofpass/core/api/issuer";
 import { desc, eq, sql } from "drizzle-orm";
 import { db, type Tx } from "@/db/client";
 import { attestedCredentials, statusLists } from "@/db/schema";
 import { env } from "@/env";
-import { aadhaarAnchors, pdfRoots } from "./anchors";
+import { aadhaarAnchors, pdfRoots, qrIssuers } from "./anchors";
 import { isFreshAttestNonce } from "./attest-nonce";
 import { audit } from "./audit";
 import { TRANSITIONS } from "./credentials";
@@ -40,10 +43,7 @@ import { getCurrentSigningKey } from "./keys";
 import { log } from "./log";
 import { setCredentialStatus } from "./status-lists";
 
-const DAY_MS = 86_400_000;
 const PAGE = 50;
-
-type DocumentVct = typeof VCT.AADHAAR_QR | typeof VCT.MARKSHEET;
 
 /** The nonce a proof claims to use; not trusted until `verifyPopJwt` has checked the signature. */
 function claimedNonce(proof: string): string | null {
@@ -84,13 +84,15 @@ async function mint(input: {
   claims: Record<string, ClaimValue>;
   evidence: Evidence;
   signerLabel: string;
+  /** Seconds since epoch: the document itself ends then. */
+  notAfter?: number;
   holder: JWK;
   now: number;
 }): Promise<AttestResponse> {
-  const { vct, evidence, now } = input;
+  const { vct, evidence, notAfter, now } = input;
   const { kid, privateJwk } = await getCurrentSigningKey();
-  // The same moment as `exp` of the credential: start of the UTC day plus the validity (§5.3).
-  const expiresAt = new Date((Math.floor(now / 86_400) + VALIDITY_DAYS[vct]) * DAY_MS);
+  // The same moment as `exp` of the credential (§5.3).
+  const expiresAt = new Date(expiryOf(vct, now, notAfter) * 1000);
   return db().transaction(async (tx) => {
     const [list] = await tx.select({ uri: statusLists.uri }).from(statusLists).limit(1);
     if (!list) throw new Error("status list is missing");
@@ -106,6 +108,7 @@ async function mint(input: {
       issuerKid: kid,
       now,
       evidence,
+      notAfter,
     });
     await audit(
       { actorId: null, action: "DOCUMENT_ATTESTED", target: row.id, details: { vct, evidence } },
@@ -127,15 +130,16 @@ async function mint(input: {
 
 /** Credential for `OK`; a rejected document is a normal answer. */
 async function answer(
-  kind: "AADHAAR_QR" | "MARKSHEET_PDF",
-  result: AadhaarResult | MarksheetResult,
+  kind: "AADHAAR_QR" | "MARKSHEET_PDF" | "SIGNED_QR",
+  result: AadhaarResult | DocumentResult,
   holder: JWK,
   now: number,
 ): Promise<AttestResponse> {
   if ("claims" in result)
     return mint({
-      vct: kind === "AADHAAR_QR" ? VCT.AADHAAR_QR : VCT.MARKSHEET,
+      vct: "vct" in result ? result.vct : VCT.AADHAAR_QR,
       claims: { ...result.claims },
+      notAfter: "notAfter" in result ? result.notAfter : undefined,
       evidence: result.evidence,
       signerLabel: result.signerLabel,
       holder,
@@ -154,13 +158,21 @@ export async function attestAadhaarQr(body: AttestAadhaarRequest): Promise<Attes
   return answer("AADHAAR_QR", verifyAadhaarQr(body.qr, aadhaarAnchors()), holder, now);
 }
 
-/** SPEC §9.27. The bytes of the file are erased before the answer is sent. */
+/** The signed QR code of a marksheet (F-30, SPEC §9.28). */
+export async function attestSignedQr(body: AttestSignedQrRequest): Promise<AttestResponse> {
+  const now = Math.floor(Date.now() / 1000);
+  const holder = await verifyHolder(body.proof, now);
+  await getCurrentSigningKey();
+  return answer("SIGNED_QR", verifySignedQr(body.payload, qrIssuers()), holder, now);
+}
+
+/** Any signed PDF; its signer decides what it can be (SPEC §9.27, DV-65). The bytes of the file are erased before the answer is sent. */
 export async function attestMarksheetPdf(pdf: Uint8Array, proof: string): Promise<AttestResponse> {
   try {
     const now = Math.floor(Date.now() / 1000);
     const holder = await verifyHolder(proof, now);
     await getCurrentSigningKey();
-    return await answer("MARKSHEET_PDF", await verifyMarksheetPdf(pdf, pdfRoots()), holder, now);
+    return await answer("MARKSHEET_PDF", await verifyDocumentPdf(pdf, pdfRoots()), holder, now);
   } finally {
     pdf.fill(0);
   }

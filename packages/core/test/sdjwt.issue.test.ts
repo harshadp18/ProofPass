@@ -18,6 +18,9 @@ const EXPECTED_DISCLOSURES = {
   [VCT.MEMBERSHIP]: 6,
   [VCT.AADHAAR_QR]: 5,
   [VCT.MARKSHEET]: 8,
+  [VCT.DEGREE_CERTIFICATE]: 7,
+  [VCT.DRIVING_LICENCE]: 6,
+  [VCT.DIGILOCKER_DOCUMENT]: 3,
 } as const;
 
 describe('TC-03 / TC-04 issuance', () => {
@@ -38,6 +41,29 @@ describe('TC-03 / TC-04 issuance', () => {
       expect(Object.fromEntries(decoded.map((d) => [d.name, d.value]))).toEqual(SAMPLE_CLAIMS[vct]);
     });
   }
+
+  it('`notAfter` can only shorten a credential, and never to the past', async () => {
+    const s = await setup();
+    const expOf = async (notAfter?: number) => {
+      const cred = await issueSdJwtVc({
+        issuer: ISS,
+        vct: VCT.DRIVING_LICENCE,
+        claims: SAMPLE_CLAIMS[VCT.DRIVING_LICENCE],
+        holderPublicJwk: s.holder.publicJwk,
+        statusIdx: 7,
+        statusUri: STATUS_URI,
+        issuerPrivateJwk: s.issuer.privateJwk,
+        issuerKid: s.kid,
+        now: NOW,
+        notAfter,
+      });
+      return (decodePart(cred.split('~')[0]!, 1) as { exp: number }).exp;
+    };
+    const normal = await expOf();
+    expect(await expOf(normal + 1)).toBe(normal);
+    expect(await expOf(NOW + 10)).toBe(NOW + 10);
+    await expect(expOf(NOW)).rejects.toMatchObject({ code: 'INVALID_CLAIMS' });
+  });
 
   it('header and visible payload follow §5.3', async () => {
     const s = await setup();

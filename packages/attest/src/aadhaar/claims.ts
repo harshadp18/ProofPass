@@ -1,5 +1,6 @@
 /** Document fields → credential claims (SPEC §5.14.2 "Claims"). The birth date ends here. */
 import { computeAgeFacts } from '@proofpass/core';
+import { indiaDate, isoDate } from '../dates';
 import type { AadhaarFields } from './parse';
 
 export interface AadhaarClaims {
@@ -10,24 +11,11 @@ export interface AadhaarClaims {
   state: string;
 }
 
-/** Calendar day in India. */
-export const indiaDate = (at: Date): string =>
-  new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Asia/Kolkata',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(at);
-
 /** ISO date, or `null`. A year alone means 31 December: the youngest possible age. */
 function isoBirthDate(dob: string): string | null {
   const year = /^(\d{4})$/.exec(dob);
   if (year) return `${year[1]}-12-31`;
-  const m = /^(\d{2})([-/])(\d{2})\2(\d{4})$/.exec(dob);
-  if (!m) return null;
-  const iso = `${m[4]}-${m[3]}-${m[1]}`;
-  const date = new Date(`${iso}T00:00:00Z`);
-  return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(iso) ? iso : null;
+  return isoDate(dob);
 }
 
 const clean = (s: string) => s.replace(/\s+/g, ' ').trim();

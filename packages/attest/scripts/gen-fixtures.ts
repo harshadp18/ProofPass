@@ -24,7 +24,10 @@ import {
 } from './marksheet-pdf';
 import { drawLetter, encrypt, LETTER_PASSWORD, savePlain } from './aadhaar-letter';
 import { buildBody, buildText, signBody, tamper, toText, type Person } from './aadhaar-payload';
-import { qrPng } from './png';
+import { DEMO_QR_KID } from '../src/trust/qr-issuers';
+import { signQr } from './marksheet-qr';
+import { DEGREE, INCOME, LICENCE, MARKSHEET_10 } from './locker-pages';
+import { qrPng, textQrPng } from './png';
 
 const KEYS = resolve(homedir(), '.proofpass');
 const PACKAGE = resolve(import.meta.dirname, '..');
@@ -107,6 +110,15 @@ const lookalike = await makeCertificate({
   keys: await importKeys(pkcs8('marksheet-lookalike-key.pem')),
 });
 
+/** The test locker signs other kinds of documents, each in its own layout (DV-65). */
+const locker = await makeCertificate({
+  organisation: 'ProofPass Test Locker',
+  commonName: 'ProofPass Test Locker Document Signer',
+  serial: 5,
+  keys: await importKeys(pkcs8('document-locker-key.pem')),
+  issuer: root,
+});
+
 const draw = (text?: MarksheetText) => drawMarksheet(text);
 const good = await signPdf(await draw(), board);
 const pdfs = {
@@ -116,6 +128,10 @@ const pdfs = {
   'marksheet-unsigned': await (await draw()).save({ useObjectStreams: false }),
   'marksheet-personal-cert': await signPdf(await draw(), person),
   'marksheet-lookalike': await signPdf(await draw(), lookalike),
+  'locker-marksheet-10': await signPdf(await draw({ lines: MARKSHEET_10 }), locker),
+  'locker-degree': await signPdf(await draw({ lines: DEGREE }), locker),
+  'locker-licence': await signPdf(await draw({ lines: LICENCE }), locker),
+  'locker-income': await signPdf(await draw({ lines: INCOME }), locker),
 };
 const der = Buffer.from(root.certificate.toSchema().toBER(false)).toString('base64');
 writeFileSync(
@@ -126,3 +142,27 @@ for (const [name, bytes] of Object.entries(pdfs)) {
   writeFileSync(resolve(DEMO, `${name}.pdf`), bytes);
   console.log(`${name}.pdf (${bytes.length} bytes)`);
 }
+
+/** Pictures of a marksheet's QR code: one with a signature, and one that is only a link. */
+const qrKey = testKey('marksheet-qr-key.pem');
+writeFileSync(
+  resolve(PACKAGE, 'certs/demo/marksheet-qr.pub.pem'),
+  createPublicKey(qrKey).export({ type: 'spki', format: 'pem' }),
+);
+const signedQr = signQr(
+  {
+    name: 'Demo Holder Two',
+    exam: 'Higher Secondary Certificate (Class XII)',
+    level: 'CLASS_12',
+    year: '2025',
+    result: 'PASS',
+    percentage: '81.50%',
+  },
+  qrKey,
+  DEMO_QR_KID,
+);
+writeFileSync(resolve(DEMO, 'marksheet-qr-signed.png'), textQrPng(signedQr));
+writeFileSync(
+  resolve(DEMO, 'marksheet-qr-link.png'),
+  textQrPng('https://board.example/verify?id=TEST-0000'),
+);

@@ -9,6 +9,7 @@ import {
   FinalOutcome,
   Id22,
   Iso,
+  OperatorSignupRequest,
   Password,
   RequestChannel,
   RequestState,
@@ -20,6 +21,7 @@ import { OutcomeSchema, VerificationCodeSchema } from '../outcome';
 
 /* ---------- 8.2.1 Auth ---------- */
 export const LoginRequest = z.object({ email: Email, password: Password });
+export { OperatorSignupRequest };
 export const UserRole = z.enum(['ADMIN', 'VERIFIER']);
 export const VerifierState = z.enum(['PENDING_DOMAIN', 'PENDING_APPROVAL', 'ACTIVE', 'SUSPENDED']);
 export type VerifierState = z.infer<typeof VerifierState>;
@@ -122,14 +124,19 @@ export const VerifierSignupRequest = z.object({
 });
 export const VerifierSignupResponse = z.object({
   verifierId: Uuid,
-  state: z.literal('PENDING_DOMAIN'),
-  challenge: DomainChallenge,
+  /** `PENDING_APPROVAL` at once only for a reserved `.example` name in demo mode (DV-64). */
+  state: z.enum(['PENDING_DOMAIN', 'PENDING_APPROVAL']),
+  challenge: DomainChallenge.optional(),
 });
+export type VerifierSignupRequest = z.infer<typeof VerifierSignupRequest>;
+export type VerifierSignupResponse = z.infer<typeof VerifierSignupResponse>;
 export const VerifyDomainRequest = z.object({ method: z.enum(['DNS', 'HTTP']) });
+export type VerifyDomainRequest = z.infer<typeof VerifyDomainRequest>;
 export const VerifyDomainResponse = z.object({
   state: z.literal('PENDING_APPROVAL'),
   domainVerifiedAt: Iso,
 });
+export type VerifyDomainResponse = z.infer<typeof VerifyDomainResponse>;
 
 export const PolicyJson = z.object({
   id: z.string(),

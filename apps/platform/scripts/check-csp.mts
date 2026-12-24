@@ -1,5 +1,5 @@
 /**
- * Opens every route of the four apps and reports blocked content and console errors.
+ * Opens every route of the four apps and reports blocked content, console errors and links to local addresses.
  *   node --env-file=<files with SEED_*> --import tsx scripts/check-csp.mts <platform> <college> <bridge> <partner>
  * Without passwords only the public pages are opened. It creates one local wallet and changes nothing on a server.
  */
@@ -30,6 +30,9 @@ async function visit(page: Page, origin: string, paths: string[]): Promise<void>
     const headers = res!.headers();
     const policy = headers["content-security-policy"] ?? "";
     if (!/'nonce-/.test(policy) || /unsafe-eval/.test(policy)) problems.push(`${path}: policy missing or weak`);
+    // A deployed page must never send people to an app on their own computer.
+    if (origin.startsWith("https:") && /localhost|127\.0\.0\.1/.test(await page.content()))
+      problems.push(`${origin}${path}: names a local address`);
     visited++;
   }
 }
@@ -49,7 +52,7 @@ const jobs: Promise<void>[] = [];
 jobs.push(
   (async () => {
     const page = await newPage();
-    await visit(page, platform, ["/", "/offline", "/verify/login", "/admin/login", "/verify/signup", "/wallet/setup"]);
+    await visit(page, platform, ["/", "/offline", "/login", "/issuer", "/verify/login", "/admin/login", "/admin/signup", "/verify/signup", "/wallet/unlock", "/wallet/setup?mode=login", "/wallet/setup?mode=signup"]);
     await page.getByLabel("Username").fill("check");
     await page.getByLabel("Passphrase", { exact: true }).fill("correct horse orbit lantern");
     await page.getByLabel(/Repeat passphrase|Repeat/).fill("correct horse orbit lantern");
@@ -91,7 +94,7 @@ for (const [origin, email, password] of [
     jobs.push(
       (async () => {
         const page = await newPage();
-        await visit(page, origin, ["/login"]);
+        await visit(page, origin, ["/login", "/signup"]);
         if (!password) return;
         await signIn(page, origin, "/login", email, password);
         await visit(page, origin, email.startsWith("college") ? ["/", "/issue"] : ["/"]);

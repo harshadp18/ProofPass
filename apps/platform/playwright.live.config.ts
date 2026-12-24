@@ -1,6 +1,6 @@
 /**
  * The tests of delivery, M1, documents, extension and Demo Cinema on the deployed apps, in real
- * browsers. They issue demo credentials, so reset the demo afterwards; only `navigation` and `csp`
+ * browsers. They issue demo credentials, so reset the demo afterwards; only `navigation`, `portals` and `csp`
  * leave nothing behind. Passwords come from the environment and are never printed:
  *   $p = "$env:USERPROFILE/.proofpass/prod"
  *   node --env-file=$p/college.env --env-file=$p/platform.env ./node_modules/@playwright/test/cli.js test -c playwright.live.config.ts
@@ -28,7 +28,7 @@ vars.E2E_STUDENT_PASSWORD ??= vars.SEED_STUDENT_PASSWORD;
 
 export default defineConfig({
   testDir: "./test/e2e",
-  testMatch: ["delivery", "m1", "csp", "extension", "documents", "partner", "navigation"].map((f) => `${f}.spec.ts`),
+  testMatch: ["delivery", "m1", "csp", "extension", "documents", "partner", "navigation", "portals"].map((f) => `${f}.spec.ts`),
   // The test page of TE-16 does not exist outside E2E runs; TE-20 reads the test database.
   grepInvert: /TE-16|TE-20/,
   workers: 1,

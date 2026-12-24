@@ -118,7 +118,7 @@ export default function LandingPage() {
             </details>
 
             <Link
-              href="/verify/login"
+              href="/login"
               className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full bg-ink px-5 md:px-6 text-[13.5px] font-semibold text-white shadow-[0_4px_14px_rgb(26_26_26/0.16)] transition-all duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-ink/88 active:scale-[0.98]"
             >
               <UserIcon size={14} inverted />
@@ -153,7 +153,7 @@ export default function LandingPage() {
             {/* Single floating glass/white pill bar — desktop horizontal pill */}
             <div className="mt-7 md:mt-9 hidden md:inline-flex items-center rounded-full border border-white/85 bg-white/82 p-1.5 pr-3 shadow-[inset_0_1px_0_rgb(255_255_255/0.95),0_12px_36px_rgb(26_26_26/0.10)] backdrop-blur-[20px]">
               <Link
-                href="/wallet"
+                href="/login"
                 className="inline-flex min-h-[44px] items-center gap-2 rounded-full bg-accent px-5 text-[14px] font-semibold text-white shadow-[0_2px_10px_rgb(47_91_234/0.25)] transition-all duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] hover:brightness-95 active:scale-[0.98] whitespace-nowrap"
               >
                 <BrandMark size={16} className="text-white" />
@@ -178,7 +178,7 @@ export default function LandingPage() {
             {/* Single floating glass/white action card — mobile match to ./pngs/B-landing/page-2.png */}
             <div className="mt-6 md:hidden rounded-[22px] border border-white/85 bg-white/82 p-2.5 shadow-[inset_0_1px_0_rgb(255_255_255/0.95),0_12px_36px_rgb(26_26_26/0.10)] backdrop-blur-[20px]">
               <Link
-                href="/wallet"
+                href="/login"
                 className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full bg-accent px-5 text-[14.5px] font-semibold text-white shadow-[0_2px_10px_rgb(47_91_234/0.25)] transition-all duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.98]"
               >
                 <BrandMark size={16} className="text-white" />

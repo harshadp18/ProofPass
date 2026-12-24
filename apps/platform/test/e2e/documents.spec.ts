@@ -96,7 +96,7 @@ test("TE-24 a checked document is stored and shares only one age fact", async ()
     expect(body.includes(image.subarray(200, 230).toString("base64"))).toBe(false);
   }
 
-  await holder.getByRole("heading", { name: "Verified ID (Aadhaar QR)" }).click();
+  await holder.getByRole("heading", { name: "Verified ID (Aadhaar)" }).click();
   await expect(holder.getByText(LABEL)).toBeVisible();
   await expect(holder.getByText("Test document")).toBeVisible();
   // It is in the encrypted vault: a new page load needs the passphrase.
@@ -237,5 +237,69 @@ test("TE-31 a whole e-Aadhaar, a photo and a pasted picture are read on the devi
     ),
   ).toBeVisible();
   expect(sent).toEqual([]);
+  expect(consoleErrors).toEqual([]);
+});
+
+test("TE-42 a picture of a marksheet is verified only by a signed QR code", async () => {
+  await holder.goto("/wallet/document");
+  await unlock(holder);
+  await holder.getByRole("tab", { name: "Marksheet" }).click();
+  const input = holder.getByLabel("Signed PDF or picture");
+  const notVerified = holder.getByText("Picture scanned, not verified");
+  sent.length = 0;
+
+  // A code with a link: nothing leaves the browser and nothing looks verified.
+  await input.setInputFiles(picture("marksheet-qr-link"));
+  await expect(notVerified).toBeVisible();
+  await expect(holder.getByText(/holds only a link or plain text/)).toBeVisible();
+  await expect(holder.getByText(/original signed PDF from DigiLocker/).first()).toBeVisible();
+  await expect(holder.getByText("Signature verified")).toHaveCount(0);
+
+  // No code at all, as a JPEG.
+  const jpeg = await holder.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 300;
+    canvas.getContext("2d")!.fillRect(20, 20, 60, 60);
+    return canvas.toDataURL("image/jpeg").split(",")[1]!;
+  });
+  const photo = { name: "photo.jpg", mimeType: "image/jpeg", buffer: Buffer.from(jpeg, "base64") };
+  await input.setInputFiles(photo);
+  await expect(holder.getByText(/found no QR code with a digital signature/)).toBeVisible();
+  await expect(notVerified).toBeVisible();
+  expect(sent).toEqual([]);
+
+  // The signed code: its text is checked, the picture stays here.
+  await check(picture("marksheet-qr-signed"), "Signed PDF or picture");
+  await expect(holder.getByRole("heading", { name: "Signature verified" })).toBeVisible();
+  await expect(holder.getByText("Test document").first()).toBeVisible();
+  expect(sent.map((r) => r.url)).toEqual([
+    `${BRIDGE}/api/v1/attest/nonce`,
+    `${BRIDGE}/api/v1/attest/signed-qr`,
+  ]);
+  for (const { body } of sent) expect(body.includes("PNG")).toBe(false);
+  expect(consoleErrors).toEqual([]);
+});
+
+test("TE-28 other documents of a locker become the right credential", async () => {
+  for (const [file, title, value] of [
+    ["locker-degree", "Degree Certificate", "Bachelor of Engineering in Computer Engineering"],
+    ["locker-licence", "Driving Licence", "2041-08-14"],
+    ["locker-income", "DigiLocker Document", "Income certificate"],
+  ] as const) {
+    await holder.goto("/wallet/document");
+    await unlock(holder);
+    await holder.getByRole("tab", { name: "Other document" }).click();
+    await check(`public/demo/${file}.pdf`, "Signed PDF or picture");
+    await expect(holder.getByRole("heading", { name: "Signature verified" })).toBeVisible();
+    for (const text of [title, value, "ProofPass Test Locker", "Test document"])
+      await expect(holder.getByText(text).first()).toBeVisible();
+    await holder.getByRole("button", { name: "Add to my wallet" }).click();
+    await expect(holder).toHaveURL(`${PLATFORM}/wallet`);
+  }
+  await answerRequest(/driving licence/i);
+  await holder.getByRole("button", { name: "Approve and share" }).click();
+  await expect(holder.getByRole("heading", { name: "Shared" })).toBeVisible();
+  await expect(verifier.getByText("VERIFIED", { exact: true }).first()).toBeVisible();
+  await expect(verifier.getByText("Demo Holder One")).toHaveCount(0);
   expect(consoleErrors).toEqual([]);
 });

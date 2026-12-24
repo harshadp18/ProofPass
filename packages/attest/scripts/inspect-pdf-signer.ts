@@ -10,9 +10,10 @@
 import { X509Certificate } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { CLAIM_NAMES, VCT_DISPLAY_NAMES } from '@proofpass/core';
 import type { Certificate } from 'pkijs';
 import { commonNameOf, fingerprintOf, findRoot, organisationOf } from '../src/marksheet/chain';
-import { verifyMarksheetPdf } from '../src/marksheet/index';
+import { verifyDocumentPdf } from '../src/documents/index';
 import { checkPdfSignature } from '../src/marksheet/pdf-signature';
 import { extractText } from '../src/marksheet/text';
 import { loadPdfRoots } from '../src/trust/pdf-roots';
@@ -46,14 +47,16 @@ function pinnedRoots() {
 }
 
 async function showFields() {
-  const result = await verifyMarksheetPdf(pdf, pinnedRoots());
+  const result = await verifyDocumentPdf(pdf, pinnedRoots());
   console.log(`Result: ${result.reason}`);
   if (!('claims' in result)) return;
-  const { studentName, institutionOrBoard, passingYear, percentageOrCgpa } = result.claims;
-  const fields = { studentName, institutionOrBoard, passingYear, percentageOrCgpa };
-  for (const [name, value] of Object.entries(fields))
-    console.log(`${name}: ${value === undefined ? 'missing' : 'found'}`);
-  console.log(`passed class 12: ${result.claims.passedClass12 ? 'yes' : 'no'}`);
+  console.log(`credential: ${VCT_DISPLAY_NAMES[result.vct]}`);
+  // Only what kind of document it is; no value of the person.
+  if ('documentType' in result.claims) console.log(`type: ${result.claims.documentType}`);
+  for (const name of CLAIM_NAMES[result.vct])
+    console.log(`${name}: ${name in result.claims ? 'found' : 'missing'}`);
+  if ('passedClass12' in result.claims)
+    console.log(`passed class 12: ${result.claims.passedClass12 ? 'yes' : 'no'}`);
 }
 
 async function showSigner() {

@@ -22,6 +22,7 @@ export const testEnv = (): Record<string, string> => ({
   ISSUER_KEY_ENCRYPTION_KEY: b64(),
   ISSUER_CONTROLLER_PRIVATE_KEY: `0x${randomBytes(32).toString("hex")}`,
   BRIDGE_NONCE_SECRET: b64(),
+  ISSUER_SIGNUP_SECRET: randomBytes(24).toString("hex"),
   STATUS_ANCHOR_REQUIRED: "false",
   CHAIN_ID: "31337",
   RPC_URL_PRIMARY: "http://127.0.0.1:8545",

@@ -16,6 +16,8 @@ const origin = z.string().refine((v) => {
     return false;
   }
 }, "must be an origin without a trailing slash");
+const isPublicOrigin = (v: string) =>
+  v.startsWith("https://") && !/^(?:localhost|127\.|\[)/.test(new URL(v).hostname);
 /** `KEY=` in an env file means "not set". */
 const blank = <T extends z.ZodType>(schema: T) =>
   z.preprocess((v) => (v === "" ? undefined : v), schema);
@@ -36,9 +38,12 @@ const Schema = z
     ISSUER_CONTROLLER_PRIVATE_KEY: z.string().regex(/^0x[0-9a-fA-F]{64}$/),
     STATUS_ANCHOR_REQUIRED: flag(),
     NEXT_PUBLIC_API_MOCK: flag(),
+    /** Access code for a new admin account. Without it sign-up is closed. */
+    ISSUER_SIGNUP_SECRET: blank(z.string().min(16).max(200).optional()),
     BRIDGE_NONCE_SECRET: blank(base64Bytes32.optional()),
     AADHAAR_TRUST_TEST_KEY: flag(),
     MARKSHEET_TRUST_DEMO_CA: flag(),
+    VERCEL_ENV: z.string().optional(),
     MAX_PDF_BYTES: blank(z.coerce.number().int().min(1).max(5_000_000).default(5_000_000)),
   })
   .superRefine((v, ctx) => {
@@ -46,6 +51,9 @@ const Schema = z
       ctx.addIssue({ code: "custom", path: [path], message });
     if (v.NEXT_PUBLIC_API_MOCK && v.NODE_ENV === "production")
       fail("NEXT_PUBLIC_API_MOCK", "must be false in production");
+    // A deployment that links to a developer machine opens somebody's local app instead (DV-63).
+    for (const key of ["PLATFORM_ORIGIN", "ISSUER_ORIGIN"] as const)
+      if (v.VERCEL_ENV && !isPublicOrigin(v[key])) fail(key, "must be a public https origin on Vercel");
     if (!v.DEMO_MODE && v.AADHAAR_TRUST_TEST_KEY)
       fail("AADHAAR_TRUST_TEST_KEY", "requires DEMO_MODE=true");
     if (!v.DEMO_MODE && v.MARKSHEET_TRUST_DEMO_CA)

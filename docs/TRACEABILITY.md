@@ -39,7 +39,7 @@ Status: `not started`, `in progress`, `done`, `deferred`. A feature is `done` on
 | F-04 | §9.4 | `platform/src/lib/wallet/vault.ts`, `store.ts` | — | TE-01, TE-13, TE-14, TE-15, TC-25 | done | TE-01, TE-13, TE-14, TE-15 |
 | F-05 | §9.5 | `platform/src/lib/wallet/offers.ts`, `app/wallet/offer` | §8.1.4, §8.2.2 | TE-02, TE-17 | done | TE-02, TE-17 |
 | F-06 | §9.6 | `app/wallet/page.tsx`, `app/wallet/credentials/[id]` | — | TE-02 | done | TE-02 |
-| F-07 | §9.7 | `platform/src/server/verifiers.ts`, `app/verify/signup`, `app/verify/domain` | §8.2.4 | TP-02 | deferred | T2; UI on mocks |
+| F-07 | §9.7 | `platform/src/server/verifier-signup.ts`, `app/login`, `app/verify/signup`, `app/verify/domain`, `app/admin/signup`, issuer `app/signup` | §8.2.4 | TP-02, TP-47, TI-31, TE-37 to TE-41 | done | All listed tests pass (DV-63, DV-64) |
 | F-08 | §9.8 | `core/src/policy/*`, `platform/src/server/policies.ts`, `PolicyPicker` | §8.2.4 | TC-19, TC-20, TP-03, TE-08 | done | TC-19, TC-20, TC-27, TC-29, TP-03, TE-08 pass |
 | F-09 | §9.9 | `platform/src/server/requests.ts`, `app/verify/page.tsx`, `app/verify/requests/[id]` | §8.2.4 | TE-03, TP-17, TP-18 | done | TE-03, TP-17, TP-18; delivery to a wallet email: TE-33 (DV-52) |
 | F-10 | §9.10 | `platform/src/lib/wallet/present.ts`, `app/wallet/r/[requestId]` | §8.2.5 | TE-03, TE-06 | done | TE-03, TE-06 |
@@ -59,10 +59,10 @@ Status: `not started`, `in progress`, `done`, `deferred`. A feature is `done` on
 | F-24 | §9.24 | `issuer/src/server/inbox.ts`, `offers.ts`, `platform/src/lib/wallet/inbox.ts`, `app/wallet/activity`, issuer `app/issue` | §8.1.4, §8.1.8 | TI-19 to TI-22, TE-18 | deferred | T2. Demo students have a mailbox from the seed instead (DV-52): `inbox.test.ts`, TE-32 |
 | F-25 | §9.25 | `platform/src/server/api-keys.ts`, `app/verify/api-keys`, `apps/partner/*` | §8.2.4 | TP-34, TE-20 | done | TP-34, TE-20 pass |
 | F-26 | §9.26, §5.14.2 | `attest/src/aadhaar/*`, `issuer/src/server/attest.ts`, `app/wallet/document` | §8.1.9 | TA-01 to TA-08, TA-17, TA-19, TI-24 to TI-27, TI-29, TP-39, TE-24, TE-25 | done | All listed tests pass; TE-31 for the photo, the PDF and paste. A real card passed (TA-05, by hand) |
-| F-27 | §9.27, §5.14.3 | `attest/src/marksheet/*`, `issuer/src/server/attest.ts` | §8.1.9 | TA-09 to TA-16, TA-20, TI-26, TE-26 | in progress | Works with the demo board. DigiLocker: the class 12 layout of a State Board; other files are recognised as genuine and issue nothing (TA-13) |
+| F-27 | §9.27, §5.14.3 | `attest/src/marksheet/*`, `attest/src/documents/*`, `issuer/src/server/attest.ts` | §8.1.9 | TA-09 to TA-16, TA-20, TA-22 to TA-26, TI-26, TI-30, TE-26, TE-28 | in progress | All listed tests pass with invented documents (DV-65). Open: TA-13, a genuine file of each kind, by hand |
 | F-28 | §9.28, §5.15 | `core/src/receipt.ts`, `platform/src/server/receipts.ts`, `apps/partner/src/lib/proofpass.ts` | §8.2.4, §8.2.5, §8.2.7 | TC-31, TP-42, TP-44, TE-20 | done | TC-31, TP-42, TP-44, TE-20 pass |
 | F-29 | §9.29 | `apps/extension/*`, `platform/src/server/extension.ts`, `core/src/ext/sites.ts` | §8.2.6 | TX-01 to TX-12, TP-40 to TP-43, TP-45, TE-22, TE-23 | done | TX-01 to TX-13, TP-40 to TP-43, TP-45, TE-22, TE-23, TE-35; V-15 by hand |
-| F-30 | §9.27.1, §9.29.6 | `apps/extension/src/adapters/sula.ts`, `attest/src/signed-qr.ts` | §8.1.9 | TA-18, TE-27 | deferred | M5, not built |
+| F-30 | §9.27.1, §9.29.6 | `attest/src/signed-qr.ts`, `platform/src/lib/wallet/qr-plan.ts` | §8.1.9 | TA-18, TE-42 | in progress | Signed QR codes work with the key of the demo board (DV-66). The second website (`sula`, TE-27) is not built |
 
 ## Security requirements (§11.1)
 
@@ -98,7 +98,7 @@ Status: `not started`, `in progress`, `done`, `deferred`. A feature is `done` on
 | S-28 | Test anchors load only with `DEMO_MODE=true`; `TEST` evidence is signed into the credential, shown everywhere, and rejected outside demo mode. | TA-08, TP-39, TE-24 | done | TC-30, TA-08, TP-39, TE-24 pass |
 | S-29 | An issuer can only use the credential types of its kind (step 11b). | TP-38 | done | TC-30, TP-38 |
 | S-30 | Attestation requires explicit consent, a fresh authenticated nonce and holder proof-of-possession. | TI-26 | done | TI-26 passes for both routes |
-| S-31 | Extension: no secret in the bundle, `storage` permission only, named hosts only, no page-to-extension messaging. | TX-01, TX-02, TX-10 | done | TX-01, TX-02, TX-10 |
+| S-31 | Extension: no secret in the bundle, `storage` permission only, named hosts only, no page-to-extension messaging. | TX-01, TX-02, TX-10 | done | TX-01, TX-02, TX-10; TX-14 for the committed bundle |
 | S-32 | Extension flow bound by tab id, origin, path, `rid`, `state` and secret `nonce`; single finish; signed receipt checked; default deny. | TX-03 to TX-07, TX-12, TP-41 | done | TX-03 to TX-07, TX-12, TX-13, TP-41 |
 | S-33 | Consent and badges never present the target site as a requester, partner or verifier. | TE-22 (asserts the consent and badge texts) | done | TE-22 passes |
 | S-34 | Redirect return: `returnUrl` on the verified domain only, `state` bound to the browser, outcome fetched server-side and never read from the URL. | TP-44, TE-20 | done | TP-44, TE-20 pass |
@@ -125,16 +125,19 @@ Status: `not started`, `in progress`, `done`, `deferred`. A feature is `done` on
 | Verdict table (§5.14.1) | `packages/attest/test/verdict.test.ts` |
 | Wallet email secret | `packages/core/test/mailbox.test.ts` |
 | Verdict table, Aadhaar, marksheet (TA) | `packages/attest/test` |
-| TX-01 to TX-13 | `apps/extension/test/flow.test.ts`, `page.test.ts` |
-| TI | `apps/issuer/test/integration`; TI-05, 09, 15, 23 in `security.test.ts`, wallet inbox in `inbox.test.ts` |
-| TP | `apps/platform/test/integration`; TP-08, 10, 15, 16, 18, 19, 21, 24 to 26, 28 to 30, 37, 45, 46 in `security.test.ts`, wallet accounts in `wallet-accounts.test.ts` |
+| TA-18; TA-22 to TA-26 (documents of a locker) | `packages/attest/test/signed-qr.test.ts`, `documents.test.ts` |
+| TX-01 to TX-14 | `apps/extension/test/flow.test.ts`, `page.test.ts` |
+| TI | `apps/issuer/test/integration`; TI-30 (other documents) in `attest.test.ts`, TI-31 (sign-up) in `auth.test.ts`; TI-05, 09, 15, 23 in `security.test.ts`, wallet inbox in `inbox.test.ts` |
+| TP | `apps/platform/test/integration`; TP-02 and TP-47 in `signup.test.ts`; TP-08, 10, 15, 16, 18, 19, 21, 24 to 26, 28 to 30, 37, 45, 46 in `security.test.ts`, wallet accounts in `wallet-accounts.test.ts` |
 | TE-01, 06, 12, 15, 17 | `apps/platform/test/e2e/wallet-life.spec.ts` |
 | TE-02 to TE-05 | `m1.spec.ts` |
 | TE-07, 08, 13, 14 | `wallet-security.spec.ts` |
 | TE-16 | `csp.spec.ts` |
 | TE-20 | `partner.spec.ts` |
 | TE-22, 23, 35 (strict mode) | `extension.spec.ts` |
-| TE-24 to 26, 31 (photo, PDF, paste) | `documents.spec.ts` |
+| TE-24 to 26, 28 (other documents), 31 (photo, PDF, paste), 42 (picture of a marksheet) | `documents.spec.ts` |
 | TE-32, TE-33 (delivery, leaving) | `delivery.spec.ts` |
 | TE-34, TE-36 (brand links, signing out, switching account) | `navigation.spec.ts` |
+| TE-37 to TE-39 (login page, tabs, session of the issuer) | `portals.spec.ts` |
+| TE-40, TE-41 (sign-up of an organisation and of admins) | `signup.spec.ts` |
 | Frontend links, inbox, vault | `tests/*.test.ts` |

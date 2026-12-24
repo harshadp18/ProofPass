@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
+import { AuthTabs } from "@/components/AuthTabs";
 import { Backdrop } from "@/components/Backdrop";
 import { PendingOfferCard, usePendingIssuer } from "@/components/PendingOfferCard";
 import { StorageBlocked } from "@/components/StorageBlocked";
@@ -27,7 +28,9 @@ function WalletUnlockInner() {
   const [passphrase, setPassphrase] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  const [resetOpen, setResetOpen] = useState(false);
+  // "Sign up" on a device that has a wallet: the old one has to go first, and only with a clear yes.
+  const [resetOpen, setResetOpen] = useState(searchParams.get("switch") === "1");
+  const wasReset = useRef(false);
   const [cooldownSeconds, setCooldownSeconds] = useState(0);
 
   const nextTarget = safeNextPath(searchParams.get("next"), "/wallet");
@@ -44,7 +47,8 @@ function WalletUnlockInner() {
 
   useEffect(() => {
     if (status === "NO_VAULT") {
-      router.replace(`/wallet/setup?next=${encodeURIComponent(nextTarget)}`);
+      const mode = wasReset.current ? "signup" : "login";
+      router.replace(`/wallet/setup?mode=${mode}&next=${encodeURIComponent(nextTarget)}`);
     } else if (status === "UNLOCKED") {
       router.replace(readPendingOffer() ? "/wallet/offer" : nextTarget);
     }
@@ -80,9 +84,10 @@ function WalletUnlockInner() {
   }
 
   async function handleReset() {
+    wasReset.current = true;
+    // The effect above moves on when the wallet is gone.
     await reset();
     setResetOpen(false);
-    router.replace("/wallet/setup");
   }
 
   if (status === "UNAVAILABLE") return <StorageBlocked />;
@@ -119,6 +124,12 @@ function WalletUnlockInner() {
           </h1>
 
           {pendingIssuer && <PendingOfferCard issuerName={pendingIssuer} step="unlock your wallet" />}
+
+          <AuthTabs
+            active="login"
+            login={`/wallet/unlock?next=${encodeURIComponent(nextTarget)}`}
+            signup={`/wallet/setup?mode=signup&next=${encodeURIComponent(nextTarget)}`}
+          />
 
           <form onSubmit={handleUnlock} className="mt-5 flex flex-col gap-4">
             <Field

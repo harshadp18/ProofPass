@@ -4,6 +4,17 @@ Adds "Verify with ProofPass (21+)" to the Yes/No age gate of <https://unsobered.
 
 Fixed rules: `permissions` is exactly `["storage"]`, no secret in the bundle, tabs only (never windows), default deny.
 
+## Install the Chrome Extension (No Build Required)
+
+The folder `apps/extension/dist-live` is ready to use. It talks only to <https://proofpass-platform.vercel.app>, so nothing has to be installed or started on your computer.
+
+1. Get the code: on GitHub choose **Code → Download ZIP** and unpack it, or run `git clone`.
+2. Open `chrome://extensions` and switch on **Developer mode** (top right).
+3. Click **Load unpacked** and choose the folder `apps/extension/dist-live`.
+4. Open <https://unsobered.com>. The age gate shows "Verify with ProofPass (21+)".
+
+Keep the folder: Chrome loads the extension from it at every start. You need a ProofPass wallet with a credential that proves "Over 21"; the wallet page guides you.
+
 ## Build
 
 `pnpm --filter @proofpass/extension build` writes `apps/extension/dist`. It reads two values from the root `.env`, neither of them secret:
@@ -11,7 +22,7 @@ Fixed rules: `permissions` is exactly `["storage"]`, no secret in the bundle, ta
 - `EXT_PLATFORM_ORIGIN`: the platform the extension talks to (`http://localhost:3000`, or the deployed address)
 - `EXT_RECEIPT_PUBLIC_JWK`: the public part of the platform's `PLATFORM_RECEIPT_PRIVATE_JWK`
 
-For the deployed platform build into a second folder, with the values of `%USERPROFILE%\.proofpass\prod\extension.env`: `node --env-file=<that file> build.mjs dist-live`. Load `dist-live` instead of `dist`; both have the same id, so only one can be loaded.
+For the deployed platform build into a second folder, with the values of `%USERPROFILE%\.proofpass\prod\extension.env`: `node --env-file=<that file> build.mjs dist-live`. This folder is committed, and a test compares it with the source, so build it again after every change of the extension or of the code that it uses. `dist` and `dist-live` have the same id, so only one of them can be loaded.
 
 The platform must have `EXTENSION_ID` set to the id that Chrome shows. The id comes from `key` in `manifest.template.json`, so it is the same on every computer. The private part of that key is not in this repository and is needed only to publish in the Chrome Web Store.
 

@@ -1,6 +1,7 @@
 import { generateKeyPairSync } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { VCT } from '@proofpass/core';
 import { PDFDocument } from 'pdf-lib';
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
@@ -18,7 +19,7 @@ import { maskText } from '../scripts/mask-text';
 import {
   loadPdfRoots,
   PDF_SIGNERS,
-  verifyMarksheetPdf,
+  verifyDocumentPdf,
   type PdfRoot,
   type PdfSigner,
 } from '../src/index';
@@ -54,7 +55,7 @@ beforeAll(async () => {
 
 const signed = async (text: MarksheetText = {}, options: SignOptions = {}, who = board) =>
   signPdf(await drawMarksheet(text), who, options);
-const verify = (pdf: Uint8Array, at = AT) => verifyMarksheetPdf(pdf, roots, at);
+const verify = (pdf: Uint8Array, at = AT) => verifyDocumentPdf(pdf, roots, at);
 const reasonOf = async (pdf: Uint8Array, at = AT) => (await verify(pdf, at)).reason;
 const claimsOf = async (text: MarksheetText) => {
   const result = await verify(await signed(text));
@@ -65,11 +66,12 @@ const NOTHING_KNOWN = { evidence: null, signerLabel: null };
 
 describe('TA-09 genuine marksheet', () => {
   it('returns the claims', async () => {
-    expect(await verifyMarksheetPdf(fixture('good'), demoRoots, AT)).toEqual({
+    expect(await verifyDocumentPdf(fixture('good'), demoRoots, AT)).toEqual({
       verdict: 'CRYPTO_VERIFIED',
       reason: 'OK',
       evidence: 'TEST',
       signerLabel: 'Demo State Board',
+      vct: VCT.MARKSHEET,
       claims: {
         passedClass12: true,
         graduationVerified: false,
@@ -90,14 +92,14 @@ describe('TA-09 genuine marksheet', () => {
 
 describe('TA-10 changed files', () => {
   it('one byte inside the signed range', async () => {
-    expect(await verifyMarksheetPdf(fixture('tampered'), demoRoots, AT)).toEqual({
+    expect(await verifyDocumentPdf(fixture('tampered'), demoRoots, AT)).toEqual({
       verdict: 'TAMPERED_SIGNATURE',
       reason: 'DIGEST_MISMATCH',
       ...NOTHING_KNOWN,
     });
   });
   it('bytes added after signing', async () => {
-    const result = await verifyMarksheetPdf(fixture('appended'), demoRoots, AT);
+    const result = await verifyDocumentPdf(fixture('appended'), demoRoots, AT);
     expect(result).toMatchObject({
       verdict: 'TAMPERED_SIGNATURE',
       reason: 'BYTES_OUTSIDE_SIGNATURE',
@@ -123,7 +125,7 @@ describe('TA-10 changed files', () => {
 
 describe('TA-11 files without a usable signature', () => {
   it('no signature', async () => {
-    expect(await verifyMarksheetPdf(fixture('unsigned'), demoRoots, AT)).toEqual({
+    expect(await verifyDocumentPdf(fixture('unsigned'), demoRoots, AT)).toEqual({
       verdict: 'UNTRUSTED_OR_UNSIGNED',
       reason: 'NO_SIGNATURE',
       ...NOTHING_KNOWN,
@@ -156,14 +158,14 @@ describe('TA-11 files without a usable signature', () => {
 
 describe('TA-12 signers that are not trusted', () => {
   it('a personal certificate under the same root', async () => {
-    expect(await verifyMarksheetPdf(fixture('personal-cert'), demoRoots, AT)).toEqual({
+    expect(await verifyDocumentPdf(fixture('personal-cert'), demoRoots, AT)).toEqual({
       verdict: 'UNTRUSTED_OR_UNSIGNED',
       reason: 'SIGNER_NOT_ALLOWLISTED',
       ...NOTHING_KNOWN,
     });
   });
   it('a self-signed certificate with the name of the board', async () => {
-    expect(await verifyMarksheetPdf(fixture('lookalike'), demoRoots, AT)).toEqual({
+    expect(await verifyDocumentPdf(fixture('lookalike'), demoRoots, AT)).toEqual({
       verdict: 'UNTRUSTED_OR_UNSIGNED',
       reason: 'CHAIN_NOT_TRUSTED',
       ...NOTHING_KNOWN,
@@ -218,11 +220,9 @@ describe('TA-12 signers that are not trusted', () => {
   it('another root than the one of the entry, or another pinned certificate', async () => {
     const pdf = await signed();
     const elsewhere = roots.map((r) => ({ ...r, id: 'other-root' }));
-    expect((await verifyMarksheetPdf(pdf, elsewhere, AT)).reason).toBe('SIGNER_NOT_ALLOWLISTED');
+    expect((await verifyDocumentPdf(pdf, elsewhere, AT)).reason).toBe('SIGNER_NOT_ALLOWLISTED');
     const pinned = PDF_SIGNERS.map((s) => ({ ...s, sha256: 'AA:'.repeat(31) + 'AA' }));
-    expect((await verifyMarksheetPdf(pdf, roots, AT, pinned)).reason).toBe(
-      'SIGNER_NOT_ALLOWLISTED',
-    );
+    expect((await verifyDocumentPdf(pdf, roots, AT, pinned)).reason).toBe('SIGNER_NOT_ALLOWLISTED');
   });
   it('signed outside the validity of the certificate', async () => {
     const keys = await newKeys();
@@ -245,7 +245,7 @@ describe('TA-12 signers that are not trusted', () => {
   it('the demo root is trusted only when it is switched on', async () => {
     const official = loadPdfRoots(read, { trustDemoCa: false });
     expect(official.every((r) => r.evidence === 'OFFICIAL')).toBe(true);
-    expect((await verifyMarksheetPdf(fixture('good'), official, AT)).reason).toBe(
+    expect((await verifyDocumentPdf(fixture('good'), official, AT)).reason).toBe(
       'CHAIN_NOT_TRUSTED',
     );
   });
@@ -283,23 +283,30 @@ describe('TA-21 a signer without its chain, pinned by its certificate (DigiLocke
       id: 'digilocker',
       label: 'DigiLocker (Digital India Corporation)',
       ...NAME,
+      locker: { authority: 'DigiLocker / Digital India Corporation' },
       sha256: '66bd3cc8a352af6210bdfb3f9a7d94b963d3e467327095b26312a8eac7ecce9a',
     });
   });
-  it('is official evidence, never a test, and an unknown layout gives no claims', async () => {
+  it('is official evidence, never a test, and an unknown layout gives only its type', async () => {
     const pdf = await signed({}, {}, signer);
     for (const known of [demoRoots, roots, []])
-      expect(await verifyMarksheetPdf(pdf, known, AT, pinned)).toEqual({
+      expect(await verifyDocumentPdf(pdf, known, AT, pinned)).toEqual({
         verdict: 'CRYPTO_VERIFIED',
-        reason: 'LAYOUT_NOT_SUPPORTED',
+        reason: 'OK',
         evidence: 'OFFICIAL',
         signerLabel: 'DigiLocker (Digital India Corporation)',
+        vct: VCT.DIGILOCKER_DOCUMENT,
+        claims: {
+          documentVerified: true,
+          documentType: 'Marksheet',
+          issuingAuthority: 'DigiLocker / Digital India Corporation',
+        },
       });
   });
   it('a changed file is still refused', async () => {
     const pdf = await signed({}, {}, signer);
     const reason = async (file: Uint8Array) =>
-      (await verifyMarksheetPdf(file, roots, AT, pinned)).reason;
+      (await verifyDocumentPdf(file, roots, AT, pinned)).reason;
     const changed = Uint8Array.from(pdf);
     changed[300]! ^= 1;
     expect(await reason(changed)).toBe('DIGEST_MISMATCH');
@@ -307,7 +314,7 @@ describe('TA-21 a signer without its chain, pinned by its certificate (DigiLocke
   });
   it('the same name on another certificate is refused', async () => {
     const other = await makeCertificate({ ...NAME, serial: 21, keys: await newKeys() });
-    const result = await verifyMarksheetPdf(await signed({}, {}, other), roots, AT, pinned);
+    const result = await verifyDocumentPdf(await signed({}, {}, other), roots, AT, pinned);
     expect(result).toEqual({
       verdict: 'UNTRUSTED_OR_UNSIGNED',
       reason: 'CHAIN_NOT_TRUSTED',
@@ -318,12 +325,17 @@ describe('TA-21 a signer without its chain, pinned by its certificate (DigiLocke
     const late = { signingTime: new Date('2027-02-01T00:00:00Z') };
     const pdf = await signed({}, late, signer);
     const at = new Date('2027-03-01T00:00:00Z');
-    expect((await verifyMarksheetPdf(pdf, roots, at, pinned)).reason).toBe('CHAIN_NOT_TRUSTED');
+    expect((await verifyDocumentPdf(pdf, roots, at, pinned)).reason).toBe('CHAIN_NOT_TRUSTED');
   });
   it('a demo board with the DigiLocker label is impossible', () => {
-    // Only an entry under the demo root can give TEST evidence, and DigiLocker has no root.
-    for (const s of PDF_SIGNERS)
-      expect([s.id, s.rootId === 'demo-root']).toEqual([s.id, s.id === 'demo-board']);
+    // Only an entry under the demo root can give TEST evidence, and DigiLocker is under CCA India.
+    for (const s of PDF_SIGNERS) {
+      const demo = s.id === 'demo-board' || s.id === 'demo-locker';
+      expect([s.id, s.rootId === 'demo-root']).toEqual([s.id, demo]);
+      expect(s.label.includes('DigiLocker') || !!s.locker?.authority.includes('DigiLocker')).toBe(
+        !demo,
+      );
+    }
   });
 });
 

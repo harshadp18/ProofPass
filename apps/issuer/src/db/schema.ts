@@ -19,6 +19,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import { ISSUER_AUDIT_ACTIONS } from "@proofpass/core/api/audit";
+import { VCTS_BY_KIND } from "@proofpass/core/vct";
 import type { JWK } from "jose";
 
 export const issuer = pgSchema("issuer");
@@ -254,7 +255,7 @@ export const attestedCredentials = issuer.table(
   (t) => [
     check(
       "attested_credentials_vct_check",
-      sql`${t.vct} IN ('urn:proofpass:verified-id:aadhaar-qr:1','urn:proofpass:academic:marksheet:1')`,
+      sql`${t.vct} IN (${list(VCTS_BY_KIND.BRIDGE)})`,
     ),
     check("attested_credentials_status_index_check", sql`${t.statusIndex} BETWEEN 0 AND 16383`),
     check("attested_credentials_state_check", sql`${t.state} IN ('ISSUED','SUSPENDED','REVOKED')`),

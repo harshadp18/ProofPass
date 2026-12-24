@@ -22,7 +22,7 @@ Baseline screenshots (mock mode, 1440×900 and 390×844): `.ui-baseline/mock/` (
 | — | `/wallet/document` | BUILT without design; shell and cards of `/wallet/offer`, input tabs and camera of `/wallet/scan` | 6, 7 |
 | — | `/wallet/ext-done` | BUILT without design; closest screen: the "Shared" state of `/wallet/r/[requestId]` | 5 |
 | `D-verifier/page-01,02` | `/verify/login` | BUILT, connected | 4 |
-| `D-verifier/page-03,04` | `/verify/signup` | BUILT (T2, link hidden) | — |
+| `D-verifier/page-03,04` | `/verify/signup` | BUILT, connected (DV-63) | — |
 | `D-verifier/page-05,06` | `/verify` | BUILT, connected | 4 |
 | `D-verifier/page-07..13` | `/verify/requests/[id]` | BUILT, connected | 4 |
 | `D-verifier/page-14,15` | `/verify/domain` | BUILT (T2, link hidden) | — |

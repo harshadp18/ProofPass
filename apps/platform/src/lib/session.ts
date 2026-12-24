@@ -1,9 +1,14 @@
 "use client";
 
-import { MeResponse } from "@proofpass/core/api/platform";
+import {
+  MeResponse,
+  VerifierSignupResponse,
+  type OperatorSignupRequest,
+  type VerifierSignupRequest,
+} from "@proofpass/core/api/platform";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { apiFetch, ApiError } from "./api-client";
 import { ME } from "./portal-query";
 
@@ -30,12 +35,19 @@ export function useSession(role: Role) {
     if (signedOut) router.replace(`${LOGIN[role]}?next=${encodeURIComponent(pathname)}`);
   }, [signedOut, role, pathname, router]);
 
+  // While the server has not ended the session the person is still signed in, and must know it.
+  const [signOutError, setSignOutError] = useState<unknown>(null);
   const signOut = async () => {
-    await apiFetch("/api/v1/auth/logout", { method: "POST" }).catch(() => undefined);
-    client.clear();
-    router.replace(LOGIN[role]);
+    setSignOutError(null);
+    try {
+      await apiFetch("/api/v1/auth/logout", { method: "POST" });
+      client.clear();
+      router.replace(LOGIN[role]);
+    } catch (e) {
+      setSignOutError(e);
+    }
   };
-  return { user, error: me.error, signOut };
+  return { user, error: me.error, signOut, signOutError };
 }
 
 /** Signs in and forgets everything that a former user loaded. */
@@ -50,5 +62,27 @@ export function useSignIn(role: Role) {
       throw new ApiError(403, "FORBIDDEN", "This account belongs to another portal.");
     }
     client.setQueryData(ME, me);
+  };
+}
+
+/** A new platform admin, signed in at once. */
+export function useAdminSignUp() {
+  const client = useQueryClient();
+  return async (body: OperatorSignupRequest): Promise<void> => {
+    await apiFetch("/api/v1/auth/signup", { method: "POST", body });
+    client.clear();
+  };
+}
+
+/** A new organisation, signed in at once. */
+export function useVerifierSignUp() {
+  const client = useQueryClient();
+  return async (body: VerifierSignupRequest): Promise<void> => {
+    await apiFetch("/api/v1/verifiers/signup", {
+      method: "POST",
+      body,
+      schema: VerifierSignupResponse,
+    });
+    client.clear();
   };
 }

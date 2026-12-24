@@ -394,7 +394,9 @@ function Approvals() {
         }
         description={
           pendingAction?.kind === "approve-verifier"
-            ? `Approve ${pendingAction.target.name} (${pendingAction.target.domain}) to display as a Verified domain inside user wallets?`
+            ? pendingAction.target.domainVerifiedAt
+              ? `Approve ${pendingAction.target.name} (${pendingAction.target.domain}) to display as a Verified domain inside user wallets?`
+              : `Approve ${pendingAction.target.name} (${pendingAction.target.domain})? Its domain is not verified, so wallets will tell their holders not to share.`
             : pendingAction?.kind === "suspend-verifier"
               ? `Suspend ${pendingAction.target.name}? They will no longer be able to create new verification requests.`
               : `Update ${pendingAction?.target.name ?? ""} status on Base Sepolia?`

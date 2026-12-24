@@ -1,5 +1,5 @@
-/** Finds the Aadhaar QR code in a whole document. Runs only in this browser (SPEC §9.26, DV-51). */
-import { qrKind, scanPlan } from "./qr-plan";
+/** Finds a signed QR code in a whole document. Runs only in this browser (SPEC §9.26, DV-51). */
+import { qrKind, scanPlan, type QrKind } from "./qr-plan";
 import type { QrAnswer, QrJob } from "./qr-reader.worker";
 import { startWorker } from "./start-worker";
 
@@ -33,16 +33,17 @@ export async function openQrReader(): Promise<QrReader> {
   };
 }
 
-/** What was found besides a Secure QR code; it explains a refusal. */
+/** What was found besides a wanted QR code; it explains a refusal. */
 export interface Seen {
   legacy: boolean;
   other: string | null;
 }
 
-/** The digits of the first Secure QR code, or null. Stops as soon as one is read. */
-export async function findSecureQr(
+/** The text of the first QR code of a wanted kind, or null. Stops as soon as one is read. */
+export async function findSignedQr(
   source: HTMLCanvasElement | ImageBitmap,
   reader: QrReader,
+  wanted: readonly QrKind[],
   seen: Seen,
 ): Promise<string | null> {
   const canvas = document.createElement("canvas");
@@ -61,7 +62,7 @@ export async function findSecureQr(
       for (const raw of texts) {
         const text = raw.trim();
         const kind = qrKind(text);
-        if (kind === "SECURE") return text;
+        if (wanted.includes(kind)) return text;
         if (kind === "LEGACY_XML") seen.legacy = true;
         else seen.other ??= text;
       }

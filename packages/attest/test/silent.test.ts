@@ -3,12 +3,7 @@ import fs from 'node:fs';
 import net from 'node:net';
 import { resolve } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import {
-  loadAadhaarAnchors,
-  loadPdfRoots,
-  verifyAadhaarQr,
-  verifyMarksheetPdf,
-} from '../src/index';
+import { loadAadhaarAnchors, loadPdfRoots, verifyAadhaarQr, verifyDocumentPdf } from '../src/index';
 import texts from './fixtures/aadhaar.json';
 
 const CERTS = resolve(import.meta.dirname, '../certs');
@@ -19,6 +14,9 @@ const DEMO = resolve(import.meta.dirname, '../../../apps/platform/public/demo');
 const PDFS = ['good', 'tampered', 'appended', 'unsigned', 'personal-cert', 'lookalike'].map(
   (name) =>
     [name, new Uint8Array(fs.readFileSync(resolve(DEMO, `marksheet-${name}.pdf`)))] as const,
+);
+const LOCKER = ['degree', 'income', 'licence', 'marksheet-10'].map(
+  (name) => [name, new Uint8Array(fs.readFileSync(resolve(DEMO, `locker-${name}.pdf`)))] as const,
 );
 const AT = new Date('2026-12-22T12:00:00Z');
 
@@ -52,10 +50,10 @@ it.each([...Object.entries(texts), ['not a code', '123'], ['no digits', 'abc']])
     expect(writes()).toBe(0);
   },
 );
-it.each([...PDFS, ['no PDF', new Uint8Array(2000)] as const])(
+it.each([...PDFS, ...LOCKER, ['no PDF', new Uint8Array(2000)] as const])(
   'TA-19 marksheet: %s',
   async (_name, pdf) => {
-    await verifyMarksheetPdf(pdf, roots, AT);
+    await verifyDocumentPdf(pdf, roots, AT);
     expect(writes()).toBe(0);
   },
 );
