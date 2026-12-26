@@ -137,7 +137,8 @@ export function WalletShell({
 
   function handleLock() {
     lock();
-    router.replace("/wallet/unlock");
+    // The other pages leave by the effect above. Two navigations at once can cancel each other.
+    if (!requireUnlock) router.replace("/wallet/unlock");
   }
   function handleSignOut() {
     void signOut().catch(() => undefined);

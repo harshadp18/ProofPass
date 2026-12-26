@@ -35,6 +35,7 @@ import { platformOrigin } from "@/lib/wallet/links";
 import { checkReturnTo } from "@/lib/wallet/return-to";
 import "@/lib/wallet/test-hooks";
 import { useCredentials, useWalletStore } from "@/lib/wallet/store";
+import { useIsSynced } from "@/lib/wallet/sync";
 import type { Receipt, VaultCredential } from "@/lib/wallet/vault";
 import { claimLabel, hostOf } from "@/lib/wallet/view";
 
@@ -113,6 +114,7 @@ export default function WalletConsentPage() {
   const finishRequest = useWalletStore((s) => s.finishRequest);
   const present = useWalletStore((s) => s.present);
   const unlocked = status === "UNLOCKED";
+  const synced = useIsSynced();
 
   const [request, setRequest] = useState<WalletRequestResponse | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
@@ -391,7 +393,9 @@ export default function WalletConsentPage() {
             )}
 
             <p className="text-[13px] leading-[19px] text-muted">
-              A record is saved in Activity only on this device. ProofPass servers do not keep a list of what you shared.
+              {synced
+                ? "A record is saved in Activity. Encrypted, and synced to your devices. ProofPass cannot read what you shared."
+                : "A record is saved in Activity only on this device. ProofPass servers do not keep a list of what you shared."}
             </p>
 
             <div className="flex flex-wrap gap-2">

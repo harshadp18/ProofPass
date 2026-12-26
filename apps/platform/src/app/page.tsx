@@ -1,16 +1,21 @@
-import { isTier2Enabled } from "@/lib/features";
+import { isTier2Enabled, isWalletSyncEnabled } from "@/lib/features";
 import Link from "next/link";
 import { Backdrop } from "@/components/Backdrop";
 import { StepRail } from "@/components/ui";
 import type { StepItem } from "@/components/ui";
 import { ArrowRightIcon, BrandMark, ChevronDownIcon, UserIcon } from "@/components/ui/icons";
 
+const keeping = isWalletSyncEnabled()
+  ? "You keep it in your wallet. Encrypted with your passphrase. ProofPass cannot read it."
+  : "You keep it encrypted on your own device.";
+
 const ABOUT_PILLARS = [
   {
     index: "01",
     title: "Zero server tracking",
-    description:
-      "ProofPass servers do not keep a list of what you shared. Every receipt lives only on your device.",
+    description: isWalletSyncEnabled()
+      ? "ProofPass servers cannot read what you shared. Every receipt is encrypted before it leaves your device."
+      : "ProofPass servers do not keep a list of what you shared. Every receipt lives only on your device.",
   },
   {
     index: "02",
@@ -242,7 +247,7 @@ export default function LandingPage() {
 
             <div className="md:col-span-6">
               <p className="max-w-[520px] text-[15.5px] leading-[1.58] text-white/85 md:text-[16px]">
-                ProofPass is a privacy-preserving credential wallet for everyone. Your college, employer or community signs what it knows. You keep it encrypted on your own device. When a company, event or shop asks, you prove one fact — and nothing more.
+                ProofPass is a privacy-preserving credential wallet for everyone. Your college, employer or community signs what it knows. {keeping} When a company, event or shop asks, you prove one fact — and nothing more.
               </p>
 
               <ol className="mt-10 divide-y divide-white/15 border-t border-white/15">

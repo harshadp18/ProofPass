@@ -20,6 +20,7 @@ import { forgetTabSecret, newTabSecret, readTabSecret } from "./reload";
 import {
   changePassphrase,
   connectSync,
+  deleteRemote,
   endSession,
   followWallet,
   hasSession,
@@ -89,6 +90,8 @@ interface WalletState {
   signOut: () => Promise<void>;
   /** Removes the wallet of this account from this browser. */
   reset: () => Promise<void>;
+  /** Only for a synced wallet: deletes the copy on the server, and then the one in this browser. */
+  deleteEverywhere: (passphrase: string) => Promise<Result>;
   /** `insteadOf`: the picture card that this credential replaces. */
   addCredential: (credential: VaultCredential, insteadOf?: string) => Promise<void>;
   removeCredential: (id: string) => Promise<void>;
@@ -388,6 +391,29 @@ export const useWalletStore = create<WalletState>((set, get) => {
       set({ ...NOBODY, status: exists ? "LOCKED" : "NO_VAULT", failedAttempts: 0, cooldownUntil: null });
       announce(null);
       endSession();
+    },
+
+    deleteEverywhere: async (passphrase) => {
+      const { accountId, username, key } = get();
+      if (!key || !accountId || !username) throw new VaultError("VAULT_LOCKED");
+      try {
+        if ((await deleteRemote({ id: accountId, name: username }, passphrase)) === "UNKNOWN")
+          return {
+            ok: false,
+            error:
+              "The connection dropped, so we can't tell whether the copy on the server was deleted. Nothing on this device was deleted.",
+          };
+      } catch (e) {
+        if (e instanceof VaultError)
+          return { ok: false, error: e.code === "WRONG_PASSPHRASE" ? "The passphrase is wrong." : UNREADABLE };
+        if (e instanceof ApiError && e.code === "INVALID_CREDENTIALS" && get().key === key)
+          lockFor("PASSPHRASE_CHANGED");
+        return { ok: false, error: messageOf(e) };
+      }
+      // Another account may have been opened meanwhile: that one stays.
+      if (get().accountId === accountId) await get().reset();
+      else await disk.removeWallet(accountId);
+      return { ok: true };
     },
 
     addCredential: (credential, insteadOf) =>

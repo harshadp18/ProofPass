@@ -36,6 +36,8 @@ export const useSyncStore = create<{
   /** The last upload was close to the limit. */
   almostFull: boolean;
 }>(() => ({ state: "OFF", almostFull: false }));
+/** Has the open wallet a copy on the server? Texts about "this device" depend on it, not on the switch. */
+export const useIsSynced = (): boolean => useSyncStore((s) => s.state !== "OFF");
 /** 1.5 of 2 MB. */
 const ALMOST_FULL_CHARS = MAX_VAULT_CHARS * 0.75;
 
@@ -91,6 +93,13 @@ const vaultFetch = {
       method: "POST",
       headers: { "x-vault-id": vaultId },
       body,
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    }),
+  remove: (vaultId: string, authKey: string) =>
+    apiFetch("/api/v1/vault", {
+      method: "DELETE",
+      headers: { "x-vault-id": vaultId },
+      body: { authKey },
       signal: AbortSignal.timeout(TIMEOUT_MS),
     }),
   logout: () =>
@@ -231,6 +240,33 @@ export const changePassphrase = (
     } finally {
       if (current?.id === wallet.id) request(current, true);
     }
+  });
+
+/**
+ * Deletes the copy on the server, with its history and every session. `UNKNOWN`: the connection
+ * dropped after the question was sent. The wallet on this device is not touched here.
+ */
+export const deleteRemote = (
+  wallet: { id: string; name: string },
+  passphrase: string,
+): Promise<"DELETED" | "UNKNOWN"> =>
+  serial(async () => {
+    const meta = await disk.readWrappedKey(wallet.id);
+    const username = normalUsername(wallet.name)!;
+    const { authKey, wrapKey } = await core.deriveKeys(username, passphrase, meta.salt, meta.suite);
+    await core.unwrapVaultKey(meta.wrapped, wrapKey, meta).catch(() => {
+      throw new VaultError("WRONG_PASSPHRASE");
+    });
+    await vaultFetch.login(username, authKey);
+    try {
+      await vaultFetch.remove(meta.vaultId, authKey);
+    } catch (e) {
+      if (e instanceof ApiError && e.status >= 400 && e.status < 500) throw e;
+      return "UNKNOWN";
+    }
+    // Nothing may be asked for it any more, or the answer 401 would say that the session ended.
+    if (current?.id === wallet.id) current = null;
+    return "DELETED";
   });
 
 /**

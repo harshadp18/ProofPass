@@ -4,26 +4,60 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { WalletShell } from "@/components/WalletShell";
 import { ChangePassphrase, SyncNotice } from "@/components/WalletSync";
-import { Banner, Button, Card, ConfirmDialog, LinkButton } from "@/components/ui";
+import { Banner, Button, Card, ConfirmDialog, Field, LinkButton } from "@/components/ui";
 import { LockIcon, SettingsIcon } from "@/components/ui/icons";
 import { useCredentials, useWalletStore } from "@/lib/wallet/store";
-import { useSyncStore } from "@/lib/wallet/sync";
+import { useIsSynced } from "@/lib/wallet/sync";
+import { findWallet } from "@/lib/wallet/vault";
 
 export default function WalletSettingsPage() {
   const router = useRouter();
   const credentials = useCredentials();
   const receipts = useWalletStore((s) => s.receipts);
   const mailboxes = useWalletStore((s) => s.vault?.mailboxes) ?? {};
-  const synced = useSyncStore((s) => s.state !== "OFF");
+  const synced = useIsSynced();
+  const username = useWalletStore((s) => s.username);
   const persisted = useWalletStore((s) => s.persisted);
   const lock = useWalletStore((s) => s.lock);
   const reset = useWalletStore((s) => s.reset);
+  const deleteEverywhere = useWalletStore((s) => s.deleteEverywhere);
 
   const [resetOpen, setResetOpen] = useState(false);
+  /** The server has everything, so removing the wallet here loses nothing. */
+  const [isSafe, setIsSafe] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [passphrase, setPassphrase] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   function handleLock() {
     lock();
     router.replace("/wallet/unlock");
+  }
+
+  async function askToRemove() {
+    const wallet = username ? await findWallet(username).catch(() => null) : null;
+    setIsSafe(wallet !== null && wallet.synced && !wallet.dirty);
+    setResetOpen(true);
+  }
+
+  function closeDelete() {
+    setDeleteOpen(false);
+    setPassphrase("");
+    setError(null);
+  }
+
+  async function handleDeleteEverywhere() {
+    setError(null);
+    setDeleting(true);
+    const result = await deleteEverywhere(passphrase).catch(() => ({
+      ok: false as const,
+      error: "The wallet could not be deleted.",
+    }));
+    setDeleting(false);
+    if (!result.ok) return setError(result.error);
+    closeDelete();
+    router.replace("/wallet/setup");
   }
 
   async function handleReset() {
@@ -105,9 +139,20 @@ export default function WalletSettingsPage() {
             <Button variant="secondary" icon={<LockIcon size={16} />} onClick={handleLock}>
               Lock now
             </Button>
-            <Button variant="danger" onClick={() => setResetOpen(true)}>
-              Reset wallet
-            </Button>
+            {synced ? (
+              <>
+                <Button variant="danger" onClick={() => void askToRemove()}>
+                  Remove from this device
+                </Button>
+                <Button variant="danger" onClick={() => setDeleteOpen(true)}>
+                  Delete wallet everywhere
+                </Button>
+              </>
+            ) : (
+              <Button variant="danger" onClick={() => setResetOpen(true)}>
+                Reset wallet
+              </Button>
+            )}
             <LinkButton href="/offline" variant="ghost">
               Preview offline fallback
             </LinkButton>
@@ -117,12 +162,40 @@ export default function WalletSettingsPage() {
 
       <ConfirmDialog
         open={resetOpen}
-        title="Reset wallet"
-        description="This deletes your wallet and every credential on this device. This cannot be undone."
-        confirmWord="DELETE"
-        confirmLabel="Reset wallet"
+        title={synced ? "Remove from this device" : "Reset wallet"}
+        description={
+          !synced
+            ? "This deletes your wallet and every credential on this device. This cannot be undone."
+            : isSafe
+              ? "This removes the wallet from this browser only. The encrypted copy on the server stays, and so does the wallet on your other devices. You can log in again at any time."
+              : "The server does not have your latest changes yet. They are deleted together with the wallet in this browser. This cannot be undone. The older encrypted copy on the server stays."
+        }
+        confirmWord={synced && isSafe ? undefined : "DELETE"}
+        confirmLabel={synced ? "Remove wallet" : "Reset wallet"}
         onCancel={() => setResetOpen(false)}
         onConfirm={() => void handleReset()}
+      />
+      <ConfirmDialog
+        open={deleteOpen}
+        title="Delete wallet everywhere"
+        description="This deletes the encrypted copy on the server and the wallet in this browser, with every credential. Nobody can log in to it again. A copy on another device can no longer sync, and stays there until you remove it. This cannot be undone."
+        confirmWord="DELETE"
+        confirmLabel="Delete everywhere"
+        loading={deleting}
+        onCancel={() => !deleting && closeDelete()}
+        onConfirm={() => void handleDeleteEverywhere()}
+        extraFields={
+          <>
+            <Field
+              label="Passphrase"
+              type="password"
+              autoComplete="off"
+              value={passphrase}
+              onChange={(e) => setPassphrase(e.target.value)}
+            />
+            {error && <Banner tone="bad">{error}</Banner>}
+          </>
+        }
       />
     </WalletShell>
   );

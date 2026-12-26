@@ -19,6 +19,7 @@ import { formatDateTime, formatShortDate } from "@/lib/types";
 import { useInbox } from "@/lib/wallet/inbox";
 import { inboxOfferPath } from "@/lib/wallet/links";
 import { useWalletStore } from "@/lib/wallet/store";
+import { useIsSynced } from "@/lib/wallet/sync";
 import { claimLabel } from "@/lib/wallet/view";
 
 type ActivityTab = "inbox" | "history";
@@ -26,6 +27,7 @@ type ActivityTab = "inbox" | "history";
 export default function WalletActivityPage() {
   const { requests: activeRequests, offers: activeOffers } = useInbox();
   const receipts = useWalletStore((s) => s.receipts);
+  const synced = useIsSynced();
   const removeReceipt = useWalletStore((s) => s.removeReceipt);
   const clearReceipts = useWalletStore((s) => s.clearReceipts);
   const showToast = useWalletStore((s) => s.showToast);
@@ -209,7 +211,11 @@ export default function WalletActivityPage() {
           <EmptyState
             icon={<InboxIcon size={22} />}
             title="No sharing history yet"
-            description="When you approve or decline a verification request, a receipt is stored only on this device."
+            description={
+              synced
+                ? "When you approve or decline a verification request, a receipt is stored. Encrypted, and synced to your devices."
+                : "When you approve or decline a verification request, a receipt is stored only on this device."
+            }
           />
         ) : (
           <div className="flex flex-col gap-4">
@@ -323,8 +329,9 @@ export default function WalletActivityPage() {
             <p className="flex items-start gap-2 rounded-[10px] bg-card/90 px-4 py-3.5 text-[13px] leading-[19px] text-muted">
               <LockIcon size={15} className="mt-0.5 text-ink/70" />
               <span>
-                Stored only on this device. ProofPass servers do not keep a list of what you
-                shared. Deleting a record here does not delete what a verifier already received.
+                {synced
+                  ? "Encrypted, and synced to your devices. ProofPass cannot read what you shared. Deleting a record deletes it on all your devices, but not what a verifier already received."
+                  : "Stored only on this device. ProofPass servers do not keep a list of what you shared. Deleting a record here does not delete what a verifier already received."}
               </span>
             </p>
           </div>
@@ -334,13 +341,17 @@ export default function WalletActivityPage() {
       <ConfirmDialog
         open={confirmClearOpen}
         title="Delete all receipts"
-        description="Delete every local sharing receipt on this device? This does not delete what a verifier already received."
+        description={
+          synced
+            ? "Delete every sharing receipt on all your devices? This does not delete what a verifier already received."
+            : "Delete every local sharing receipt on this device? This does not delete what a verifier already received."
+        }
         confirmLabel="Delete all"
         onCancel={() => setConfirmClearOpen(false)}
         onConfirm={() => {
           void clearReceipts();
           setConfirmClearOpen(false);
-          showToast("All local receipts deleted");
+          showToast(synced ? "All receipts deleted" : "All local receipts deleted");
         }}
       />
     </WalletShell>

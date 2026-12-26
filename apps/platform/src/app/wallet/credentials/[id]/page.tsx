@@ -18,6 +18,7 @@ import {
 } from "@/components/ui";
 import { formatDisclosedValue } from "@/lib/share-summary";
 import { useCredentials, useWalletStore } from "@/lib/wallet/store";
+import { useIsSynced } from "@/lib/wallet/sync";
 import { claimLabel, credentialView, SOURCE_LABELS } from "@/lib/wallet/view";
 import type { VaultCredential } from "@/lib/wallet/vault";
 import { formatShortDate, isCredentialExpired } from "@/lib/types";
@@ -38,6 +39,7 @@ export default function CredentialDetailPage() {
   const router = useRouter();
   const credentials = useCredentials();
   const removeCredential = useWalletStore((s) => s.removeCredential);
+  const synced = useIsSynced();
   const showToast = useWalletStore((s) => s.showToast);
 
   const [showValues, setShowValues] = useState(false);
@@ -72,7 +74,7 @@ export default function CredentialDetailPage() {
     setRemoving(true);
     await removeCredential(credential.id);
     setConfirmOpen(false);
-    showToast("Credential removed from this device");
+    showToast(synced ? "Credential removed from all your devices" : "Credential removed from this device");
     router.replace("/wallet");
   }
 
@@ -200,7 +202,7 @@ export default function CredentialDetailPage() {
             fullWidth
             onClick={() => setConfirmOpen(true)}
           >
-            Remove from this device
+            {synced ? "Remove from all your devices" : "Remove from this device"}
           </Button>
         </div>
       </Card>
@@ -208,7 +210,11 @@ export default function CredentialDetailPage() {
       <ConfirmDialog
         open={confirmOpen}
         title="Remove credential"
-        description={`Remove "${credential.title}" from ${credential.issuerName} on this device? Removing it here does not cancel it with the issuer.`}
+        description={
+          synced
+            ? `Remove "${credential.title}" from ${credential.issuerName} from all your devices? It is deleted from this wallet everywhere, not only here. This does not cancel it with the issuer.`
+            : `Remove "${credential.title}" from ${credential.issuerName} on this device? Removing it here does not cancel it with the issuer.`
+        }
         confirmLabel="Remove"
         loading={removing}
         onCancel={() => setConfirmOpen(false)}

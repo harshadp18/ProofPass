@@ -50,13 +50,15 @@ export const act = (page: Page, action: "lock" | "signOut" | "reset" | "clearRec
 export const addCredential = (page: Page, id: string = crypto.randomUUID()) =>
   page.evaluate(async (credentialId) => {
     const { privateKey } = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign"]);
+    const part = (value: object) => btoa(JSON.stringify(value)).replace(/=+$/, "");
+    const jwt = [part({ kid: "test" }), part({ iat: 1_700_000_000, status: { status_list: { idx: 1 } } }), "test"].join(".");
     const { x, y, d } = await crypto.subtle.exportKey("jwk", privateKey);
     await (window as unknown as Hooked).proofpassTest.wallet.getState().addCredential({
       id: credentialId,
       iss: "https://college.example",
       issuerName: "Test College",
       vct: "urn:proofpass:vct:student-enrolment:v1",
-      sdJwt: "test~",
+      sdJwt: `${jwt}~`,
       holderPrivateJwk: { kty: "EC", crv: "P-256", x: x!, y: y!, d: d! },
       claims: { institutionName: "Zebra Test College" },
       expiresAt: "2030-01-01T00:00:00.000Z",

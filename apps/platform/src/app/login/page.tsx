@@ -1,3 +1,4 @@
+import { isWalletSyncEnabled } from "@/lib/features";
 import type { Metadata } from "next";
 import { AuthFrame } from "@/components/AuthFrame";
 import { Card, LinkButton } from "@/components/ui";
@@ -75,7 +76,9 @@ export default function LoginHubPage() {
           </h2>
           <p className="mt-2 font-display text-[20px] font-semibold text-ink">Your wallet</p>
           <p className="mt-1 text-[14px] text-muted">
-            For everybody who holds credentials. It is encrypted and stays on your device.
+            {isWalletSyncEnabled()
+              ? "For everybody who holds credentials. Encrypted with your passphrase. ProofPass cannot read it."
+              : "For everybody who holds credentials. It is encrypted and stays on your device."}
           </p>
           <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>

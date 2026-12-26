@@ -9,6 +9,7 @@ import {
   device,
   dump,
   expectSync,
+  finishRequest,
   look,
   openWalletPage,
   pullNow,
@@ -319,6 +320,108 @@ for (const arrives of [true, false])
     await expect.poll(async () => (await look(page)).status).toBe("UNLOCKED");
     await page.context().close();
   });
+
+test("TE-60 the texts tell a synced wallet from one that is only here", async ({ browser }) => {
+  const [mac, demo] = [await device(browser), await device(browser)];
+  expect(await create(mac, uniqueName())).toBe("ok");
+  const id = await addCredential(mac);
+  await expectSync(mac, "SYNCED");
+  expect(await create(demo, `${uniqueName()}@demo.proofpass`, PASSPHRASE, {})).toBe("ok");
+  const demoId = await addCredential(demo);
+  for (const [page, credential, here, there] of [
+    [mac, id, /only on this device/i, "Encrypted, and synced to your devices."],
+    [demo, demoId, /synced to your devices|all your devices/i, "only on this device"],
+  ] as const) {
+    await go(page, "/wallet/activity");
+    await page.getByText("History", { exact: true }).click();
+    await expect(page.getByText(there)).toBeVisible();
+    await expect(page.getByText(here)).toHaveCount(0);
+    await finishRequest(page, "R".repeat(22));
+    await expect(page.getByText(there)).toBeVisible();
+    await expect(page.getByText(here)).toHaveCount(0);
+    await go(page, `/wallet/credentials/${credential}`);
+    const own = page === mac ? "Remove from all your devices" : "Remove from this device";
+    await page.getByRole("button", { name: own }).click();
+    await expect(page.getByRole("dialog")).toContainText(page === mac ? "from all your devices" : "on this device");
+    await page.getByRole("button", { name: "Cancel" }).click();
+    await toSettings(page);
+    await expect(page.getByRole("button", { name: "Reset wallet" })).toHaveCount(page === mac ? 0 : 1);
+    await expect(page.getByRole("button", { name: "Delete wallet everywhere" })).toHaveCount(page === mac ? 1 : 0);
+  }
+  for (const path of ["/", "/login"]) {
+    await demo.goto(path);
+    await expect(demo.getByText("Encrypted with your passphrase. ProofPass cannot read it.")).toBeVisible();
+    await expect(demo.getByText(/on your (own )?device/)).toHaveCount(0);
+  }
+  for (const page of [mac, demo]) await page.context().close();
+});
+
+test("TE-60 removing here keeps the server copy, deleting everywhere does not", async ({ browser }) => {
+  const [mac, phone] = [await device(browser), await device(browser)];
+  const name = uniqueName();
+  expect(await create(mac, name)).toBe("ok");
+  const id = await addCredential(mac);
+  await expectSync(mac, "SYNCED");
+  expect(await unlockAs(phone, name)).toBe("ok");
+  await expectSync(phone, "SYNCED");
+  const dialog = (page: Page) => page.getByRole("dialog");
+
+  await toSettings(mac);
+  await mac.getByRole("button", { name: "Remove from this device" }).click();
+  await expect(dialog(mac)).toContainText("The encrypted copy on the server stays");
+  await dialog(mac).getByRole("button", { name: "Remove wallet" }).click();
+  await expect(mac).toHaveURL(/\/wallet\/setup/);
+  expect(await wallets(mac)).toBe(0);
+  await mac.goto("/wallet/setup?mode=login");
+  await logIn(mac, name);
+  await home(mac);
+  await openWalletPage(mac);
+  await expect.poll(async () => (await look(mac)).credentials).toEqual([id]);
+
+  // What the server does not have yet would be lost, so that needs the word.
+  await expectSync(mac, "SYNCED");
+  await setOffline(mac, true);
+  await addCredential(mac);
+  await toSettings(mac);
+  await mac.getByRole("button", { name: "Remove from this device" }).click();
+  await expect(dialog(mac)).toContainText("The server does not have your latest changes yet.");
+  await expect(dialog(mac).getByRole("button", { name: "Remove wallet" })).toBeDisabled();
+  await dialog(mac).getByRole("button", { name: "Cancel" }).click();
+
+  const remove = async (passphrase: string) => {
+    await dialog(mac).getByLabel("Passphrase").fill(passphrase);
+    await dialog(mac).getByLabel("Type DELETE to confirm").fill("DELETE");
+    await dialog(mac).getByRole("button", { name: "Delete everywhere" }).click();
+  };
+  await mac.getByRole("button", { name: "Delete wallet everywhere" }).click();
+  await expect(dialog(mac).getByRole("button", { name: "Delete everywhere" })).toBeDisabled();
+  // Neither a wrong passphrase nor a missing network deletes anything.
+  await remove(NEW);
+  await expect(dialog(mac).getByText("The passphrase is wrong.")).toBeVisible();
+  await remove(PASSPHRASE);
+  await expect(dialog(mac).getByText("Could not reach the server")).toBeVisible();
+  expect(await wallets(mac)).toBe(1);
+  await setOffline(mac, false);
+  await pullNow(mac);
+  await expectSync(mac, "SYNCED");
+  // The question is lost on its way: this device keeps its wallet.
+  await mac.context().route("**/api/v1/vault", (route) => (route.request().method() === "DELETE" ? route.abort() : route.continue()));
+  await remove(PASSPHRASE);
+  await expect(dialog(mac).getByText("we can't tell whether the copy on the server was deleted")).toBeVisible();
+  expect(await wallets(mac)).toBe(1);
+  await mac.context().unroute("**/api/v1/vault");
+  await remove(PASSPHRASE);
+  await expect(mac).toHaveURL(/\/wallet\/setup/);
+  expect(await wallets(mac)).toBe(0);
+  await mac.goto("/wallet/setup?mode=login");
+  await logIn(mac, name);
+  await expect(mac.getByText("Username or passphrase is wrong.")).toBeVisible();
+  // The other device is logged out, and its own copy is not touched.
+  await pullNow(phone);
+  await expect.poll(async () => (await look(phone)).status).toBe("LOCKED");
+  expect(await wallets(phone)).toBe(1);
+  for (const page of [mac, phone]) await page.context().close();
+});
 
 test("TE-60 another account beside this one, and removing a wallet from this browser", async ({ browser }) => {
   const page = await device(browser);
