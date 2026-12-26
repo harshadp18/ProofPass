@@ -139,6 +139,10 @@ async function createEnv() {
     NEXT_PUBLIC_BRIDGE_ORIGIN: originOf('bridge'),
     NEXT_PUBLIC_DEMO_FIXTURES: 'true',
     NEXT_PUBLIC_IMAGE_SCAN_ENABLED: 'true',
+    // Kept once it is there: switched on by hand in the file (DV-80).
+    NEXT_PUBLIC_WALLET_SYNC_ENABLED: () => 'false',
+    // Must never change: every synced wallet is found with it.
+    VAULT_INDEX_SECRET: base64,
     NEXT_PUBLIC_E2E_HOOKS: 'false',
     ALLOW_INSECURE_LOCALHOST: 'false',
     CHAIN_CACHE_SECONDS: '30',

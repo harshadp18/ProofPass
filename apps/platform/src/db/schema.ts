@@ -1,9 +1,11 @@
 /**
  * Schema `platform` (SPEC §7.2). Mirrors the DDL exactly. The only holder identifiers are the demo
- * wallet accounts; a request points to one only while it is open (D-09, DV-52).
+ * wallet accounts; a request points to one only while it is open (D-09, DV-52). The encrypted
+ * wallets (DV-80) point to nothing else and nothing else points to them.
  */
 import { sql } from "drizzle-orm";
 import {
+  bigint,
   boolean,
   check,
   foreignKey,
@@ -293,6 +295,60 @@ export const verifierApiKeys = platform.table(
   },
   (t) => [index("vak_verifier_idx").on(t.verifierId)],
 );
+
+/** Encrypted wallets (DV-80). The server can't open them; no column may ever name a holder. */
+export const holderVaults = platform.table(
+  "holder_vaults",
+  {
+    vaultId: uuid("vault_id").primaryKey(),
+    /** HMAC of the username with `VAULT_INDEX_SECRET`, hex. */
+    usernameHash: text("username_hash").notNull().unique(),
+    suite: integer("suite").$type<1>().notNull(),
+    salt: text("salt").notNull(),
+    /** SHA-256 of the auth key, hex. */
+    authHash: text("auth_hash").notNull(),
+    keyEpoch: integer("key_epoch").notNull().default(1),
+    wrappedIv: text("wrapped_iv").notNull(),
+    wrappedKey: text("wrapped_key").notNull(),
+    version: bigint("version", { mode: "number" }).notNull().default(1),
+    iv: text("iv").notNull(),
+    ciphertext: text("ciphertext").notNull(),
+    createdAt: createdAt(),
+    updatedAt: ts("updated_at").notNull().defaultNow(),
+  },
+  (t) => [
+    check("holder_vaults_suite_check", sql`${t.suite} = 1`),
+    check("holder_vaults_salt_check", sql`length(${t.salt}) = 22`),
+    check("holder_vaults_auth_hash_check", sql`length(${t.authHash}) = 64`),
+    check("holder_vaults_wrapped_iv_check", sql`length(${t.wrappedIv}) = 16`),
+    check("holder_vaults_wrapped_key_check", sql`length(${t.wrappedKey}) = 64`),
+    check("holder_vaults_iv_check", sql`length(${t.iv}) = 16`),
+    check("holder_vaults_ciphertext_check", sql`length(${t.ciphertext}) <= 2796203`),
+  ],
+);
+
+/** The last five versions, against a mistake of a client. */
+export const holderVaultHistory = platform.table(
+  "holder_vault_history",
+  {
+    vaultId: uuid("vault_id")
+      .notNull()
+      .references(() => holderVaults.vaultId, { onDelete: "cascade" }),
+    version: bigint("version", { mode: "number" }).notNull(),
+    iv: text("iv").notNull(),
+    ciphertext: text("ciphertext").notNull(),
+    savedAt: ts("saved_at").notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.vaultId, t.version] })],
+);
+
+export const holderSessions = platform.table("holder_sessions", {
+  tokenHash: text("token_hash").primaryKey(),
+  vaultId: uuid("vault_id")
+    .notNull()
+    .references(() => holderVaults.vaultId, { onDelete: "cascade" }),
+  expiresAt: ts("expires_at").notNull(),
+});
 
 export const rateLimits = platform.table(
   "rate_limits",

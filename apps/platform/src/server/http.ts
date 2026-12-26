@@ -109,10 +109,14 @@ export async function readBody(req: Request, limit = MAX_JSON_BYTES): Promise<Ui
   return new Uint8Array(Buffer.concat(chunks));
 }
 
-export async function readJson<T extends z.ZodType>(req: Request, schema: T): Promise<z.output<T>> {
+export async function readJson<T extends z.ZodType>(
+  req: Request,
+  schema: T,
+  limit = MAX_JSON_BYTES,
+): Promise<z.output<T>> {
   const type = (req.headers.get("content-type") ?? "").split(";")[0]!.trim().toLowerCase();
   if (type !== "application/json") throw new ApiError("UNSUPPORTED_MEDIA_TYPE");
-  const bytes = await readBody(req);
+  const bytes = await readBody(req, limit);
   let value: unknown;
   try {
     value = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));

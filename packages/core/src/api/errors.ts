@@ -44,6 +44,7 @@ export const ERROR_CODES = [
   'EXT_SITE_NOT_ALLOWED',
   'BAD_RETURN_URL',
   'METHOD_NOT_ALLOWED',
+  'VERSION_CONFLICT',
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];
 export const ErrorCodeSchema = z.enum(ERROR_CODES);
@@ -105,6 +106,7 @@ export const ERROR_HTTP_STATUS: Record<ErrorCode, number> = {
   WALLET_NOT_LINKED: 409,
   API_KEY_LIMIT: 409,
   INVALID_TRANSITION: 409,
+  VERSION_CONFLICT: 409,
   REQUEST_EXPIRED: 410,
   OFFER_EXPIRED: 410,
   PAYLOAD_TOO_LARGE: 413,
@@ -170,4 +172,5 @@ export const ERROR_MESSAGES: Record<ErrorCode, string> = {
   EXT_SITE_NOT_ALLOWED: 'This site is not supported.',
   BAD_RETURN_URL: 'The return address is not allowed.',
   METHOD_NOT_ALLOWED: 'Method not allowed.',
+  VERSION_CONFLICT: 'This was changed on another device.',
 };

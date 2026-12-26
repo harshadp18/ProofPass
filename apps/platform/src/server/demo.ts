@@ -1,4 +1,4 @@
-/** Guarded demo reset (SPEC §9.20). Keeps users, verifiers, issuers, policies and the audit log. */
+/** Guarded demo reset (SPEC §9.20). Keeps users, verifiers, issuers, policies, encrypted wallets and the audit log. */
 import { db } from "@/db/client";
 import { verificationEvents, verificationRequests } from "@/db/schema";
 import { audit } from "./audit";

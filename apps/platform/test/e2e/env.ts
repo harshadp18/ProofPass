@@ -63,6 +63,8 @@ export const platformEnv = (): Record<string, string> => ({
   NEXT_PUBLIC_BRIDGE_ORIGIN: BRIDGE,
   NEXT_PUBLIC_DEMO_FIXTURES: "true",
   NEXT_PUBLIC_IMAGE_SCAN_ENABLED: "true",
+  NEXT_PUBLIC_WALLET_SYNC_ENABLED: process.env.E2E_WALLET_SYNC === "true" ? "true" : "false",
+  VAULT_INDEX_SECRET: shared("E2E_VAULT_INDEX_SECRET", b64),
   ADMIN_SIGNUP_SECRET: accessCode(),
   PARTNER_ORIGIN: PARTNER,
   PLATFORM_RECEIPT_PRIVATE_JWK: receiptJwk(),

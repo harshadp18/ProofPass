@@ -1,7 +1,7 @@
 /** Daily clean-up (SPEC §7.3). Correct behaviour never depends on it. */
 import { and, eq, inArray, isNotNull, lt, or, sql } from "drizzle-orm";
 import { db } from "@/db/client";
-import { rateLimits, sessions, verificationRequests as r } from "@/db/schema";
+import { holderSessions, rateLimits, sessions, verificationRequests as r } from "@/db/schema";
 import { audit } from "./audit";
 import { expireRequests } from "./requests";
 
@@ -39,6 +39,7 @@ export async function housekeeping(): Promise<Record<string, number>> {
         lt(sessions.lastSeenAt, sql`now() - interval '30 minutes'`),
       ),
     );
+  await db().delete(holderSessions).where(lt(holderSessions.expiresAt, sql`now()`));
   await db().delete(rateLimits).where(lt(rateLimits.windowStart, sql`now() - interval '1 day'`));
   const summary = { released: released.length, expired, deleted: deleted.length };
   await audit({ actorId: null, action: "HOUSEKEEPING", details: summary });

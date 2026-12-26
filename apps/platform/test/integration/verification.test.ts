@@ -331,7 +331,16 @@ describe("TP-20 no holder identifier in the platform database", () => {
       sql`SELECT table_name || '.' || column_name AS name FROM information_schema.columns WHERE table_schema = 'platform'`,
     );
     expect(columns.length).toBeGreaterThan(50);
-    expect(columns.map((c) => c.name).filter((n) => /holder|thumbprint|credential|presentation|cnf|status_idx/.test(n))).toEqual([]);
+    // The encrypted wallets (DV-80) are the one place for a holder: exactly these columns, none readable.
+    const isVault = (n: string) => /^holder_(?:vaults|vault_history|sessions)\./.test(n);
+    const names = columns.map((c) => c.name);
+    expect(names.filter(isVault).sort()).toEqual([
+      ...["expires_at", "token_hash", "vault_id"].map((c) => `holder_sessions.${c}`),
+      ...["ciphertext", "iv", "saved_at", "vault_id", "version"].map((c) => `holder_vault_history.${c}`),
+      ...["auth_hash", "ciphertext", "created_at", "iv", "key_epoch", "salt", "suite", "updated_at"].map((c) => `holder_vaults.${c}`),
+      ...["username_hash", "vault_id", "version", "wrapped_iv", "wrapped_key"].map((c) => `holder_vaults.${c}`),
+    ]);
+    expect(names.filter((n) => !isVault(n)).filter((n) => /holder|thumbprint|credential|presentation|cnf|status_idx/.test(n))).toEqual([]);
 
     const issued = await student();
     const request = await newRequest();

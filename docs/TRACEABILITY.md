@@ -133,6 +133,8 @@ Status: `not started`, `in progress`, `done`, `deferred`. A feature is `done` on
 | TA-38 (source DigiLocker), TA-39 (licence), TA-40 (degree) | `packages/attest/test/digilocker.test.ts` |
 | TA-41 (content of a PDF), TA-42 (saved again), TA-43 (name on the document) | `packages/attest/test/forwarded.test.ts` |
 | TI-35 (same bytes under other names and types) | `apps/issuer/test/integration/attest.test.ts` |
+| TI-36 (encrypted wallets: routes, limits, races, switch) | `apps/platform/test/integration/holder-vaults.test.ts` |
+| TC-32 (one form of a username, vault schemas) | `packages/core/test/vault.test.ts` |
 | Names compared in the wallet | `tests/names.test.ts` |
 | TE-50 (request for a signed document), TE-51 (forwarded files, saved again), TE-52 (another name) | `apps/platform/test/e2e/documents.spec.ts` |
 | TE-46 (picture becomes an unverified card, nothing sent), TE-47 (it answers no request), TE-48 (identity numbers), TE-49 (policy of `/ocr`), TE-53 (turned, tilted, large and forwarded photos), TE-54 (unknown page, HEIC, unsigned code), TE-55 (PDF of someone else), TE-56 (original PDF replaces the card) | `apps/platform/test/e2e/scan.spec.ts` |

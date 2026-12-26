@@ -15,6 +15,13 @@
       "when": 1797972973297,
       "tag": "0001_wallet_accounts",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798277061592,
+      "tag": "0002_holder_vaults",
+      "breakpoints": true
     }
   ]
 }

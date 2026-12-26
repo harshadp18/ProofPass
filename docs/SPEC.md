@@ -1895,7 +1895,7 @@ CREATE TABLE platform.rate_limits (
 | `DEMO_RESET` | both | `{}` |
 | `HOUSEKEEPING` | both | counts per step, for example `{ expiredRequests: 3 }` |
 
-No platform table stores a holder identifier, holder key, mailbox value, credential or presentation (D-09, D-09a). The platform does see that *someone* used the extension on a listed site at a certain time; `site_origin` is nulled after a day. Network metadata is limited to hashed IPs in `rate_limits`, deleted after 1 day; see §11.2 for what remains observable.
+No platform table stores a holder identifier, holder key, mailbox value, credential or presentation (D-09, D-09a). The one exception (DV-80) is `holder_vaults`, `holder_vault_history` and `holder_sessions`: a keyed hash of a username, a hash of an auth key, hashed session tokens and encrypted wallets that the server can't open. No column connects them to `wallet_accounts` or `verification_requests`, and no vault call writes an audit row. The platform does see that *someone* used the extension on a listed site at a certain time; `site_origin` is nulled after a day. Network metadata is limited to hashed IPs in `rate_limits`, deleted after 1 day; see §11.2 for what remains observable.
 
 ## 7.3 Housekeeping
 
@@ -1907,7 +1907,7 @@ Platform:
 3. `UPDATE verification_requests SET nonce=NULL WHERE state IN ('COMPLETED','DECLINED','CANCELLED','EXPIRED') AND nonce IS NOT NULL`.
 4. Retention: `DELETE FROM verification_requests WHERE created_at < now() - interval '30 days'` (events cascade).
 5. `UPDATE verification_requests SET site_origin=NULL, client_state=NULL WHERE created_at < now() - interval '24 hours' AND (site_origin IS NOT NULL OR client_state IS NOT NULL)` (v5.0).
-6. Delete sessions where `expires_at < now()` or `last_seen_at < now() - interval '30 minutes'`; delete `rate_limits` rows older than 1 day.
+6. Delete sessions where `expires_at < now()` or `last_seen_at < now() - interval '30 minutes'`; delete `rate_limits` rows older than 1 day. Delete `holder_sessions` where `expires_at < now()` (DV-80).
 
 Issuer:
 1. `UPDATE offers SET state='EXPIRED', c_nonce=NULL WHERE state='OPEN' AND expires_at < now()` and set the linked credential `state='OFFER_EXPIRED'`.
@@ -2178,9 +2178,25 @@ No CORS headers are sent on these routes, so web pages cannot read them. The ext
 
 `GET /.well-known/proofpass-receipt-jwks.json` → `{ "keys": [ <public JWK with kid, use "sig", alg "ES256"> ] }`, `Cache-Control: public, max-age=300`, `Access-Control-Allow-Origin: *` (public key only).
 
+### 8.2.8 Encrypted wallets (own Origin, own cookie; DV-80)
+
+`docs/WALLET_SYNC_PLAN.md` holds the design. All routes answer 404 while `NEXT_PUBLIC_WALLET_SYNC_ENABLED` is not `true`. Schemas: `packages/core/src/api/vault.ts`; tables `holder_vaults`, `holder_vault_history`, `holder_sessions` (migration `0002`).
+
+| Route under `/api/v1/vault` | Result |
+|---|---|
+| `POST /params` | `{suite, salt}`; an unknown name gets a stable invented salt |
+| `POST /signup` | 201 and cookie, or 409 `ALREADY_EXISTS` |
+| `POST /login` | vault and cookie, or 401 `INVALID_CREDENTIALS` |
+| `GET /` | vault, or 304 for the same version in `If-None-Match` |
+| `PUT /` | `{version}`, or 409 `VERSION_CONFLICT` |
+| `POST /rekey` | `{keyEpoch}`; ends all other sessions |
+| `POST /logout`, `DELETE /` | 204 |
+
+Cookie: `__Secure-pp_vault`, `Path=/api/v1/vault`, `HttpOnly`, `Secure`, `SameSite=Strict`, one hour.
+
 ## 8.3 Error code catalogue (`packages/core/src/api/errors.ts`)
 
-`VALIDATION_FAILED, UNAUTHENTICATED, INVALID_CREDENTIALS, FORBIDDEN, ORIGIN_NOT_ALLOWED, NOT_FOUND, ALREADY_EXISTS, ALREADY_REDEEMED, REQUEST_ALREADY_USED, REQUEST_BUSY, REQUEST_ATTEMPTS_EXHAUSTED, REQUEST_EXPIRED, OFFER_EXPIRED, PAYLOAD_TOO_LARGE, UNSUPPORTED_MEDIA_TYPE, LOCKED, RATE_LIMITED, INTERNAL, UPSTREAM_UNAVAILABLE, CHAIN_UNAVAILABLE, CHAIN_TX_REVERTED, BAD_OFFER_CODE, BAD_CLAIM_CODE, BAD_PROOF, BAD_MAILBOX, NO_CURRENT_KEY, MEMBER_NOT_ACTIVE, NO_DEGREE, VCT_NOT_ALLOWED, WALLET_NOT_LINKED, API_KEY_LIMIT, INVALID_TRANSITION, ISSUER_METADATA_UNAVAILABLE, BAD_METADATA, DOMAIN_CHALLENGE_NOT_FOUND, POLICY_NOT_FOUND, POLICY_VIOLATION, VERIFIER_NOT_ACTIVE, STATUS_LIST_FULL, EXT_SITE_NOT_ALLOWED, BAD_RETURN_URL, METHOD_NOT_ALLOWED`.
+`VALIDATION_FAILED, UNAUTHENTICATED, INVALID_CREDENTIALS, FORBIDDEN, ORIGIN_NOT_ALLOWED, NOT_FOUND, ALREADY_EXISTS, ALREADY_REDEEMED, REQUEST_ALREADY_USED, REQUEST_BUSY, REQUEST_ATTEMPTS_EXHAUSTED, REQUEST_EXPIRED, OFFER_EXPIRED, PAYLOAD_TOO_LARGE, UNSUPPORTED_MEDIA_TYPE, LOCKED, RATE_LIMITED, INTERNAL, UPSTREAM_UNAVAILABLE, CHAIN_UNAVAILABLE, CHAIN_TX_REVERTED, BAD_OFFER_CODE, BAD_CLAIM_CODE, BAD_PROOF, BAD_MAILBOX, NO_CURRENT_KEY, MEMBER_NOT_ACTIVE, NO_DEGREE, VCT_NOT_ALLOWED, WALLET_NOT_LINKED, API_KEY_LIMIT, INVALID_TRANSITION, ISSUER_METADATA_UNAVAILABLE, BAD_METADATA, DOMAIN_CHALLENGE_NOT_FOUND, POLICY_NOT_FOUND, POLICY_VIOLATION, VERIFIER_NOT_ACTIVE, STATUS_LIST_FULL, EXT_SITE_NOT_ALLOWED, BAD_RETURN_URL, METHOD_NOT_ALLOWED, VERSION_CONFLICT`.
 
 Wallet-local error codes (`packages/core/src/api/errors.ts`, never sent over the network): `WRONG_PASSPHRASE, VAULT_LOCKED, DISCLOSURE_NOT_AVAILABLE, IDB_UNAVAILABLE, LINK_NOT_ALLOWED, NO_QR_IN_IMAGE, IMAGE_TOO_LARGE, PDF_TOO_LARGE`. Extension-local: `BAD_RECEIPT`. Document reason codes are in §5.14.1. Server-internal safeFetch codes (§4.6) are mapped before leaving the server: `SAFE_FETCH_BLOCKED, SAFE_FETCH_REDIRECT, SAFE_FETCH_TOO_LARGE, SAFE_FETCH_BAD_TYPE, SAFE_FETCH_UNAVAILABLE`.
 
@@ -3613,6 +3629,8 @@ Validated at startup with Zod in each app's `src/env.ts`; missing or invalid →
 | `NEXT_PUBLIC_BRIDGE_ORIGIN` (v5.0) | platform | `https://proofpass-bridge.vercel.app` | must be one of `ISSUER_ORIGINS`; used by `/wallet/document` |
 | `NEXT_PUBLIC_DEMO_FIXTURES` (v5.0) | platform | `true` / `false` | shows "Use a test document"; requires `DEMO_MODE=true` |
 | `NEXT_PUBLIC_IMAGE_SCAN_ENABLED` (DV-75) | platform | `true` / `false` | reads a picture without a signed QR code on the device, for an unverified card; `false` refuses it |
+| `NEXT_PUBLIC_WALLET_SYNC_ENABLED` (DV-80) | platform | `true` / `false` | encrypted copies of wallets on the server; needs `VAULT_INDEX_SECRET` |
+| `VAULT_INDEX_SECRET` (DV-80) | platform | base64 of 32 random bytes | HMAC key for usernames; must never change |
 | `NEXT_PUBLIC_TIER2_ENABLED` (v5.0) | platform, issuer | `false` | D-35 |
 | `EXTENSION_ID` (v5.0) | platform | 32 letters `a`–`p` | from the manifest `key`; the only `Origin` allowed on `/ext/*` |
 | `PLATFORM_RECEIPT_PRIVATE_JWK` (v5.0) | platform | P-256 private JWK (JSON) | signs receipts; its public part is pinned in the extension build |

@@ -41,6 +41,8 @@ export const testEnv = (): Record<string, string> => ({
   DEMO_MODE: "true",
   PLATFORM_RECEIPT_PRIVATE_JWK: receiptKey(),
   EXTENSION_ID: TEST_EXTENSION_ID,
+  NEXT_PUBLIC_WALLET_SYNC_ENABLED: "true",
+  VAULT_INDEX_SECRET: b64(),
   ADMIN_SIGNUP_SECRET: randomBytes(24).toString("hex"),
   // Hardhat account 0, from its public test mnemonic.
   PLATFORM_ADMIN_PRIVATE_KEY: hardhatKey(0),

@@ -24,6 +24,12 @@ export const LIMITS = {
   "ext-create": { limit: 10, windowSeconds: MINUTE },
   "ext-result": { limit: 30, windowSeconds: MINUTE },
   "ext-global": { limit: 300, windowSeconds: MINUTE },
+  "vault-params": { limit: 30, windowSeconds: MINUTE },
+  "vault-signup": { limit: 5, windowSeconds: 60 * MINUTE },
+  /** Failures for one name from one address. */
+  "vault-login": { limit: 10, windowSeconds: 15 * MINUTE },
+  /** Failures for one name from everywhere. */
+  "vault-login-name": { limit: 100, windowSeconds: 60 * MINUTE },
 } as const;
 export type RateLimitRoute = keyof typeof LIMITS;
 
@@ -62,6 +68,20 @@ function limited(windowSeconds: number): ApiError {
 
 export async function rateLimit(route: RateLimitRoute, subject: string): Promise<void> {
   if ((await count(route, subject)) > LIMITS[route].limit) throw limited(LIMITS[route].windowSeconds);
+}
+
+/** Takes one hit back, for limits that count only failures. */
+export async function forgive(route: RateLimitRoute, subject: string): Promise<void> {
+  const { windowSeconds } = LIMITS[route];
+  await db()
+    .update(rateLimits)
+    .set({ count: sql`greatest(${rateLimits.count} - 1, 0)` })
+    .where(
+      and(
+        eq(rateLimits.key, `${route}:${subject}`),
+        gt(rateLimits.windowStart, sql`now() - make_interval(secs => ${windowSeconds})`),
+      ),
+    );
 }
 
 export const rateLimitIp = (route: RateLimitRoute, req: Request) => rateLimit(route, ipHash(req));

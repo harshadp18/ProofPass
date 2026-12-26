@@ -62,6 +62,10 @@ const Schema = z
     NEXT_PUBLIC_BRIDGE_ORIGIN: blank(origin.optional()),
     /** Text recognition of pictures for unverified cards (DV-75). */
     NEXT_PUBLIC_IMAGE_SCAN_ENABLED: flag(),
+    /** Encrypted copies of wallets on the server (DV-80). Off: the vault routes answer 404. */
+    NEXT_PUBLIC_WALLET_SYNC_ENABLED: flag(),
+    /** Must never change: every username is stored only as a hash with it. */
+    VAULT_INDEX_SECRET: blank(base64Bytes32.optional()),
     /** The `/ext/*` routes stay closed without it. */
     EXTENSION_ID: blank(z.string().regex(/^[a-p]{32}$/).optional()),
     /** Access code for a new platform admin. Without it admin sign-up is closed. */
@@ -87,6 +91,8 @@ const Schema = z
         fail(key, "must be a public https origin on Vercel");
     if (v.NEXT_PUBLIC_DEMO_FIXTURES && !v.DEMO_MODE)
       fail("NEXT_PUBLIC_DEMO_FIXTURES", "requires DEMO_MODE=true");
+    if (v.NEXT_PUBLIC_WALLET_SYNC_ENABLED && !v.VAULT_INDEX_SECRET)
+      fail("VAULT_INDEX_SECRET", "is required by NEXT_PUBLIC_WALLET_SYNC_ENABLED=true");
     if (v.NEXT_PUBLIC_PLATFORM_ORIGIN !== v.PLATFORM_ORIGIN)
       fail("NEXT_PUBLIC_PLATFORM_ORIGIN", "must equal PLATFORM_ORIGIN");
     if (v.NEXT_PUBLIC_BRIDGE_ORIGIN && !v.ISSUER_ORIGINS.includes(v.NEXT_PUBLIC_BRIDGE_ORIGIN))
