@@ -78,12 +78,12 @@ describe("the format", () => {
     const box = await core.seal(core.emptyVault(), key, meta);
     expect(await core.open(box, again, meta)).toEqual(core.emptyVault());
     for (const attempt of [
-      core.openAfterReload(half, randomB64u(32), "account"),
-      core.openAfterReload(half, secret, "another"),
-      core.openAfterReload(changed(half), secret, "account"),
-      core.sealForReload(raw, randomB64u(16), "account"),
+      () => core.openAfterReload(half, randomB64u(32), "account"),
+      () => core.openAfterReload(half, secret, "another"),
+      () => core.openAfterReload(changed(half), secret, "account"),
+      () => core.sealForReload(raw, randomB64u(16), "account"),
     ])
-      await expect(attempt).rejects.toThrow();
+      await expect(attempt()).rejects.toThrow();
   });
 
   it("opens a vault only unchanged, for its own id, version and place", async () => {

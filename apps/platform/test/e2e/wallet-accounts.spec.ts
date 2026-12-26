@@ -299,7 +299,7 @@ test("TE-58 one person and two students use one browser, and each finds only the
   await openStudent(page, other);
   await read;
   await page.getByRole("link", { name: /^Activity/ }).first().click();
-  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Activity", level: 1 })).toBeVisible();
   await inbox();
   await expect(page.getByText("Acme Internships")).toHaveCount(0);
   await signOutOfWallet(page);
