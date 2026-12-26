@@ -4,7 +4,7 @@
 
 You buy a movie ticket, ask for a student discount or prove your age, and the website wants your whole ID. ProofPass shares only the one answer it needs, such as "Over 18: yes".
 
-[**Live demo**](https://proofpass-platform.vercel.app) · [**Demo video**](https://youtu.be/-8PKcGf0PeI) · [**Contract on Base Sepolia**](https://sepolia.basescan.org/address/0xf9a4941d36F72ead76b6ab007D6379Eb756cD2F3#code) · [**Chrome extension**](#chrome-extension)
+[**Live demo**](https://proofpass-platform.vercel.app) · [**Demo video**](https://youtu.be/gXURATJgh_U) · [**Contract on Base Sepolia**](https://sepolia.basescan.org/address/0xf9a4941d36F72ead76b6ab007D6379Eb756cD2F3#code) · [**Chrome extension**](#chrome-extension)
 
 Built by Team HASTA for **ChainShift 2026**, problem statement **PS-04: Identity, Privacy and Credentials**.
 
