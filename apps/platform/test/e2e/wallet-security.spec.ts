@@ -11,6 +11,7 @@ import {
   signInIssuer,
   signInVerifier,
   submitPassphrase,
+  SYNC,
   unlock,
 } from "./helpers";
 
@@ -128,9 +129,13 @@ test("TE-13 a changed vault cannot be unlocked and nothing is decrypted", async 
       const read = store.openCursor();
       read.onsuccess = () => {
         const cursor = read.result!;
-        const record = cursor.value as { ciphertext: string };
-        const first = record.ciphertext[0] === "A" ? "B" : "A";
-        const write = cursor.update({ ...record, ciphertext: first + record.ciphertext.slice(1) });
+        const changed = (text: string) => (text[0] === "A" ? "B" : "A") + text.slice(1);
+        const record = cursor.value as { ciphertext: string; box?: { ct: string } };
+        const write = cursor.update(
+          record.box
+            ? { ...record, box: { ...record.box, ct: changed(record.box.ct) } }
+            : { ...record, ciphertext: changed(record.ciphertext) },
+        );
         write.onsuccess = () => resolve();
         write.onerror = () => reject(write.error);
       };
@@ -139,7 +144,12 @@ test("TE-13 a changed vault cannot be unlocked and nothing is decrypted", async 
   });
   await submitPassphrase(holder);
   await expect(
-    holder.getByText("Wrong passphrase, or the wallet data has been changed."),
+    // A synced wallet knows that the passphrase is right and only the data is not.
+    holder.getByText(
+      SYNC
+        ? "Your wallet data could not be read."
+        : "Wrong passphrase, or the wallet data has been changed.",
+    ),
   ).toBeVisible();
   await expect(holder.getByText("Student enrolment")).toHaveCount(0);
   await expect(holder.getByRole("button", { name: "Unlock" })).toBeVisible();

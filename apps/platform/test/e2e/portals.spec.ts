@@ -1,7 +1,7 @@
 /** TE-37 to TE-39 and TE-43: one page to log in or sign up, and links that stay in this deployment (DV-63). */
 import { expect, test } from "@playwright/test";
 import { BRIDGE, ISSUER, issuerPassword, PARTNER, PLATFORM } from "./env";
-import { createWallet, logIn, openPage, signIn } from "./helpers";
+import { createWallet, holderName, lockWallet, logIn, openPage, signIn, SYNC } from "./helpers";
 
 test("TE-43 Open Wallet and Wallet open only the log in and sign up of the holder", async ({ browser }) => {
   const page = await openPage(browser);
@@ -94,18 +94,27 @@ test("TE-38 log in and sign up of the wallet", async ({ browser }) => {
   const page = await openPage(browser);
   await page.goto("/login");
   await page.getByRole("link", { name: "Log in: Wallet" }).click();
-  // This browser has no wallet: only an account of an institution can be opened here.
+  // This browser has no wallet. Without sync only an account of an institution can be opened here;
+  // with sync the server is asked, and it does not know the name.
   await expect(page.getByRole("heading", { name: "Log in to your wallet" })).toBeVisible();
   await page.getByLabel("Wallet email").fill("alex");
   await page.getByLabel("Passphrase", { exact: true }).fill("correct horse orbit lantern");
   await page.getByRole("button", { name: "Log in" }).click();
-  await expect(page.getByText("Enter the wallet email that your institution gave you.")).toBeVisible();
+  await expect(
+    page.getByText(
+      SYNC
+        ? "Username or passphrase is wrong."
+        : "Enter the wallet email that your institution gave you.",
+    ),
+  ).toBeVisible();
 
   await page.getByRole("link", { name: "Sign up" }).click();
   await expect(page.getByRole("heading", { name: "Create your wallet" })).toBeVisible();
   await createWallet(page);
   await expect(page.getByRole("heading", { name: "My credentials" })).toBeVisible();
 
+  // An open wallet stays open on this way (DV-81), so it is locked first.
+  await lockWallet(page);
   // Now "Log in" unlocks it, and "Sign up" makes one more wallet beside it.
   await page.goto("/login");
   await page.getByRole("link", { name: "Log in: Wallet" }).click();
@@ -113,9 +122,10 @@ test("TE-38 log in and sign up of the wallet", async ({ browser }) => {
   await page.goto("/login");
   await page.getByRole("link", { name: "Sign up: Wallet" }).click();
   await expect(page.getByRole("heading", { name: "Create your wallet" })).toBeVisible();
-  await createWallet(page, "sam");
+  const second = `${holderName(page)}-2`;
+  await createWallet(page, second);
   await expect(page.getByRole("heading", { name: "My credentials" })).toBeVisible();
-  for (const name of ["alex", "sam"]) {
+  for (const name of [holderName(page), second]) {
     await page.getByLabel("Account menu").locator("visible=true").click();
     await page.getByRole("button", { name: "Sign out" }).click();
     await expect(page).toHaveURL(`${PLATFORM}/`);

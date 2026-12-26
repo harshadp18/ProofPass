@@ -5,12 +5,15 @@ import {
   createInvite,
   createRequest,
   createWallet,
+  holderName,
   openInWallet,
   openPage,
   revokeCredential,
   signInIssuer,
   signInVerifier,
+  logIn,
   submitPassphrase,
+  SYNC,
   type Invite,
 } from "./helpers";
 
@@ -53,12 +56,17 @@ test("TE-01 lock, wrong passphrase, unlock", async () => {
   await expect(holder).toHaveURL(/\/wallet\/unlock/);
   await expect(holder.getByText("Student enrolment")).toHaveCount(0);
 
-  await holder.getByLabel("Username").fill("alex");
+  await holder.getByLabel("Username").fill(holderName(holder));
   await holder.getByLabel("Passphrase", { exact: true }).fill("correct horse orbit lanterns");
   await holder.getByRole("button", { name: "Unlock" }).click();
   await expect(
     holder.getByText("Wrong passphrase, or the wallet data has been changed."),
   ).toBeVisible();
+  if (SYNC) {
+    // The server was asked too: the passphrase could have been changed elsewhere. The browser logs its 401.
+    expect(consoleErrors).toEqual([expect.stringContaining("status of 401")]);
+    consoleErrors.length = 0;
+  }
 
   await submitPassphrase(holder);
   await expect(holder.getByText("Student enrolment").first()).toBeVisible();
@@ -100,7 +108,7 @@ test("TE-12 Activity shows what happened, without the values", async () => {
   expect(text).not.toMatch(/Demo College|Demo Student|DEMO-003|2025-26|\btrue\b|\bYes\b/);
 });
 
-test("TE-15 a deleted database means a new wallet, and the credentials are gone", async () => {
+test("TE-15 a deleted database means a new wallet, and only a synced one can come back", async () => {
   // The site is closed first: an open page keeps the database in use.
   await holder.goto("about:blank");
   await holder.goto(`${PLATFORM}/offline`);
@@ -115,7 +123,14 @@ test("TE-15 a deleted database means a new wallet, and the credentials are gone"
   );
   await holder.goto("/wallet");
   await expect(holder).toHaveURL(/\/wallet\/setup/);
-  await createWallet(holder);
-  await expect(holder.getByText("No credentials yet").first()).toBeVisible();
+  if (SYNC) {
+    // The encrypted copy on the server still has everything.
+    await holder.getByRole("link", { name: "Log in" }).click();
+    await logIn(holder);
+    await expect(holder.getByText("Student enrolment").first()).toBeVisible();
+  } else {
+    await createWallet(holder);
+    await expect(holder.getByText("No credentials yet").first()).toBeVisible();
+  }
   expect(consoleErrors).toEqual([]);
 });

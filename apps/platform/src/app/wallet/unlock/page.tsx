@@ -103,6 +103,8 @@ function WalletUnlockInner() {
   }
 
   if (status === "UNAVAILABLE") return <StorageBlocked />;
+  // A reloaded tab may open by itself (DV-81), so the form waits until that is known.
+  if (status === "LOADING") return <div className="min-h-dvh bg-bg" />;
 
   return (
     <div className="relative min-h-dvh flex flex-col text-ink">

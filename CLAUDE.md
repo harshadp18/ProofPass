@@ -29,7 +29,7 @@ Authoritative spec: docs/SPEC.md (v5.0). **Order of work, tests to write and pro
 - Extension: pnpm --filter @proofpass/extension test ; pnpm --filter @proofpass/extension build
 - Integration: pnpm --filter @proofpass/issuer test:int ; pnpm --filter @proofpass/platform test:int
 - E2E: pnpm --filter @proofpass/platform e2e
-- Dev: pnpm dev (platform on :3000, College issuer on :3001, partner on :3002); extra issuers: pnpm --filter @proofpass/issuer dev:bridge (:3005); T2: dev:corp (:3003), dev:club (:3004)
+- Dev: pnpm dev (platform on :3000, College issuer on :3001, partner on :3002, and with .env.bridge the bridge on :3005; alone: pnpm --filter @proofpass/issuer dev:bridge); T2: dev:corp (:3003), dev:club (:3004)
 
 ## Task size
 Do one endpoint, one screen or one core module per task, with its tests.

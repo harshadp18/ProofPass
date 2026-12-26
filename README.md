@@ -116,7 +116,7 @@ pnpm --filter @proofpass/platform register:issuer --origin http://localhost:3001
 pnpm --filter @proofpass/platform register:issuer --origin http://localhost:3005 --name "ProofPass Document Bridge" --kind BRIDGE
 ```
 
-4. Start the platform (3000), the college (3001) and the cinema (3002) with `pnpm dev`, and the bridge (3005) with `pnpm --filter @proofpass/issuer dev:bridge`.
+4. Start the platform (3000), the college (3001) and the cinema (3002) with `pnpm dev`. It also starts the bridge (3005) when `.env.bridge` exists.
 5. The extension for your local platform: see "Build" in [`apps/extension/README.md`](apps/extension/README.md).
 
 Test documents for the wallet are in `apps/platform/public/demo`.

@@ -86,7 +86,7 @@ export default function WalletSettingsPage() {
 
           <SyncNotice detailed />
           <Banner tone="info" animate={false}>
-            Auto-locks automatically after 5 minutes idle or 60 seconds in a hidden tab.
+            Locks after 5 minutes without activity, also in a hidden tab. Reloading the page does not lock it; closing the tab does.
           </Banner>
           {persisted === false && (
             <Banner tone="warn" animate={false}>

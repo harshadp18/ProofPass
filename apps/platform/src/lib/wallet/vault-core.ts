@@ -87,10 +87,44 @@ const decrypt = (box: Box, key: CryptoKey, additionalData: BufferSource): Promis
 export const wrapVaultKey = (rawKey: Uint8Array, wrapKey: CryptoKey, meta: KeyMeta): Promise<Box> =>
   encrypt(rawKey, wrapKey, keyAad(meta));
 
+/** `raw` is only for the half that survives a reload. Whoever takes it overwrites it. */
+export interface RawKey {
+  key: CryptoKey;
+  raw: Uint8Array;
+}
+/** The key that is used can't be exported. */
+export const importRaw = async (raw: Uint8Array): Promise<RawKey> => ({
+  key: await crypto.subtle.importKey("raw", raw as BufferSource, "AES-GCM", false, ["encrypt", "decrypt"]),
+  raw,
+});
+export const unwrapRaw = async (box: Box, wrapKey: CryptoKey, meta: KeyMeta): Promise<RawKey> =>
+  importRaw(new Uint8Array(await decrypt(box, wrapKey, keyAad(meta))));
 export async function unwrapVaultKey(box: Box, wrapKey: CryptoKey, meta: KeyMeta): Promise<CryptoKey> {
-  const raw = await decrypt(box, wrapKey, keyAad(meta));
-  const key = await crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["encrypt", "decrypt"]);
-  new Uint8Array(raw).fill(0);
+  const { key, raw } = await unwrapRaw(box, wrapKey, meta);
+  raw.fill(0);
+  return key;
+}
+
+const reloadAad = (accountId: string) => bytes(`proofpass/reload/v1|${accountId}`);
+async function reloadKey(secret: string): Promise<CryptoKey> {
+  if (b64uDecode(secret).length !== 32) throw new Error("BAD_SECRET");
+  const hkdf = await crypto.subtle.importKey("raw", unb64(secret), "HKDF", false, ["deriveKey"]);
+  return crypto.subtle.deriveKey(
+    { name: "HKDF", hash: "SHA-256", salt: new Uint8Array(32), info: bytes("proofpass/reload/v1") },
+    hkdf,
+    { name: "AES-GCM", length: 256 },
+    false,
+    ["encrypt", "decrypt"],
+  );
+}
+/** The key of an open wallet for the next load of the same tab (DV-81). */
+export const sealForReload = async (raw: Uint8Array, secret: string, accountId: string): Promise<Box> =>
+  encrypt(raw, await reloadKey(secret), reloadAad(accountId));
+export async function openAfterReload(box: Box, secret: string, accountId: string): Promise<CryptoKey> {
+  const { key, raw } = await importRaw(
+    new Uint8Array(await decrypt(box, await reloadKey(secret), reloadAad(accountId))),
+  );
+  raw.fill(0);
   return key;
 }
 

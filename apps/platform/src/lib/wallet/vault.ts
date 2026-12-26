@@ -8,6 +8,8 @@ import { VaultSuite, WrappedKey, type VaultResponse } from "@proofpass/core/api/
 import { VctIdSchema } from "@proofpass/core/vct";
 import { openDB, type IDBPDatabase } from "idb";
 import { z } from "zod";
+import { AUTO_LOCK_IDLE_MS } from "@/lib/store-constants";
+import type { TabSecret } from "./reload";
 import * as core from "./vault-core";
 
 export const KDF_ITERATIONS = 600_000;
@@ -149,6 +151,8 @@ const DB_NAME = "proofpass-wallet";
 const ACTIVE = "active";
 /** Whose receipts the plain store `receipts` still holds, until that wallet is opened. */
 const RECEIPTS_OF = "receiptsOf";
+/** The encrypted halves that let open tabs survive a reload (DV-81). */
+const RELOAD = "reload";
 /** The only wallet of a browser before DV-80, and its username (DV-30). */
 const OLD_VAULT = "vault";
 const OLD_PROFILE = "profile";
@@ -225,26 +229,21 @@ async function adoptOldWallet(db: IDBPDatabase): Promise<void> {
   if (profile.success) await moveOldWallet(db, old, profile.data.username);
 }
 
-async function deriveKey(passphrase: string, kdf: LocalRecord["kdf"]): Promise<CryptoKey> {
+async function deriveKey(passphrase: string, kdf: LocalRecord["kdf"]): Promise<core.RawKey> {
   const base = await crypto.subtle.importKey(
     "raw",
     utf8Encode(passphrase) as BufferSource,
     "PBKDF2",
     false,
-    ["deriveKey"],
+    ["deriveBits"],
   );
-  return crypto.subtle.deriveKey(
-    {
-      name: "PBKDF2",
-      hash: "SHA-256",
-      iterations: kdf.iterations,
-      salt: b64uDecode(kdf.salt) as BufferSource,
-    },
+  const salt = b64uDecode(kdf.salt) as BufferSource;
+  const bits = await crypto.subtle.deriveBits(
+    { name: "PBKDF2", hash: "SHA-256", iterations: kdf.iterations, salt },
     base,
-    { name: "AES-GCM", length: 256 },
-    false,
-    ["encrypt", "decrypt"],
+    256,
   );
+  return core.importRaw(new Uint8Array(bits));
 }
 
 const newKdf = (): LocalRecord["kdf"] => ({
@@ -287,29 +286,34 @@ export interface OpenWallet {
   name: string;
   vault: VaultPlain;
   key: CryptoKey;
-  /** Only for a synced wallet. `authKey` is for one login right after the unlock and is not kept. */
-  synced?: { vaultId: string; authKey?: string };
+  /** The bytes of `key`, right after an unlock. The store overwrites them at once. */
+  raw?: Uint8Array;
+  /**
+   * Only for a synced wallet. `authKey` is for one login right after the unlock and is not kept.
+   * `hadSession`: opened by a reload; did the server know this tab before it?
+   */
+  synced?: { vaultId: string; authKey?: string; hadSession?: boolean };
 }
 
 async function unlockRecord(record: WalletRecord, name: string, passphrase: string) {
   if (record.v === 1) {
-    const key = await deriveKey(passphrase, record.kdf);
+    const { key, raw } = await deriveKey(passphrase, record.kdf);
     const vault = await openBox(record, key).catch(() => {
       throw new VaultError("WRONG_PASSPHRASE");
     });
-    if (record.kdf.iterations >= KDF_ITERATIONS) return { record, vault, key };
+    if (record.kdf.iterations >= KDF_ITERATIONS) return { record, vault, key, raw };
     const kdf = newKdf();
     const stronger = await deriveKey(passphrase, kdf);
-    return { record: await sealed({ ...record, kdf }, vault, stronger), vault, key: stronger };
+    return { record: await sealed({ ...record, kdf }, vault, stronger.key), vault, ...stronger };
   }
   const { authKey, wrapKey } = await core.deriveKeys(name, passphrase, record.salt, record.suite);
-  const key = await core.unwrapVaultKey(record.wrapped, wrapKey, record).catch(() => {
+  const { key, raw } = await core.unwrapRaw(record.wrapped, wrapKey, record).catch(() => {
     throw new VaultError("WRONG_PASSPHRASE");
   });
   const vault = await openBox(record, key).catch(() => {
     throw new VaultError("UNREADABLE");
   });
-  return { record, vault, key, synced: { vaultId: record.vaultId, authKey } };
+  return { record, vault, key, raw, synced: { vaultId: record.vaultId, authKey } };
 }
 
 /** Which account the unlock page belongs to, and whether this browser has any wallet. */
@@ -321,6 +325,8 @@ export const readDevice = (): Promise<{
     const active = z
       .object({ id: z.string(), username: z.string() })
       .safeParse(await db.get("meta", ACTIVE)).data;
+    const halves = await readReload(db);
+    if (halves) await writeReload(db, halves.id, halves.tabs);
     return {
       exists: (await db.count("wallets")) > 0 || (await db.getKey("meta", OLD_VAULT)) !== undefined,
       active: active && (await db.getKey("wallets", active.id)) !== undefined ? active : null,
@@ -328,7 +334,78 @@ export const readDevice = (): Promise<{
   });
 
 /** After signing out nothing in plain text says who used this browser. */
-export const forgetActive = (): Promise<void> => onDisk((db) => db.delete("meta", ACTIVE));
+export const forgetActive = (): Promise<void> =>
+  onDisk(async (db) => {
+    const { store: meta, done } = db.transaction("meta", "readwrite");
+    await Promise.all([meta.delete(ACTIVE), meta.delete(RELOAD), done]);
+  });
+
+/** Of one account: opening another one replaces it, so its tabs start locked. */
+const ReloadRecord = z.object({
+  id: z.string(),
+  tabs: z.record(
+    z.string(),
+    z.object({
+      box: z.object({ iv: z.string(), ct: z.string() }),
+      lastActivity: z.number(),
+      hadSession: z.boolean(),
+    }),
+  ),
+});
+type ReloadRecord = z.infer<typeof ReloadRecord>;
+const isRecent = (time: number): boolean => time <= Date.now() && Date.now() - time < AUTO_LOCK_IDLE_MS;
+/** Halves of tabs that were closed or left alone for too long go with every write. */
+async function writeReload(db: IDBPDatabase, id: string, tabs: ReloadRecord["tabs"]): Promise<void> {
+  const recent = Object.entries(tabs).filter(([, tab]) => isRecent(tab.lastActivity));
+  if (recent.length === 0) await db.delete("meta", RELOAD);
+  else await db.put("meta", { id, tabs: Object.fromEntries(recent) } satisfies ReloadRecord, RELOAD);
+}
+const readReload = async (db: IDBPDatabase): Promise<ReloadRecord | undefined> =>
+  ReloadRecord.safeParse(await db.get("meta", RELOAD)).data;
+
+/** Lets this tab open the wallet again after a reload. `alone`: the key is new, so no other tab may. */
+export const keepForReload = (id: string, raw: Uint8Array, by: TabSecret, alone: boolean): Promise<void> =>
+  onDisk(async (db) => {
+    const known = await readReload(db);
+    const others = known?.id === id && !alone ? known.tabs : {};
+    const box = await core.sealForReload(raw, by.secret, id);
+    await writeReload(db, id, { ...others, [by.tab]: { box, lastActivity: Date.now(), hadSession: false } });
+  });
+/** Never brings a half back: a lock in another tab may have deleted it. */
+export const noteActivity = (tab: string, lastActivity: number, hadSession: boolean): Promise<void> =>
+  onDisk(async (db) => {
+    const known = await readReload(db);
+    const mine = known?.tabs[tab];
+    if (known && mine)
+      await writeReload(db, known.id, { ...known.tabs, [tab]: { ...mine, lastActivity, hadSession } });
+  });
+/** Of every tab: a lock in one of them counts for the next reload of the others. */
+export const forgetReload = (): Promise<void> => onDisk((db) => db.delete("meta", RELOAD));
+
+/** Opens the active wallet for a tab that was reloaded, or deletes its half and returns null. */
+export const reopen = (by: TabSecret): Promise<{ wallet: OpenWallet; lastActivity: number } | null> =>
+  onDisk(async (db) => {
+    const known = await readReload(db);
+    const mine = known?.tabs[by.tab];
+    try {
+      const active = z
+        .object({ id: z.string(), username: z.string() })
+        .parse(await db.get("meta", ACTIVE));
+      if (!mine || known.id !== active.id || !isRecent(mine.lastActivity)) throw new VaultError("VAULT_LOCKED");
+      const { id, username: name } = active;
+      const key = await core.openAfterReload(mine.box, by.secret, id);
+      const record = await readWallet(db, id);
+      const vault = await openBox(record, key);
+      const synced = record.v === 2 ? { vaultId: record.vaultId, hadSession: mine.hadSession } : undefined;
+      return { wallet: { id, name, vault, key, synced }, lastActivity: mine.lastActivity };
+    } catch {
+      if (known && mine) {
+        const others = Object.fromEntries(Object.entries(known.tabs).filter(([tab]) => tab !== by.tab));
+        await writeReload(db, known.id, others);
+      }
+      return null;
+    }
+  });
 
 /** What this browser has under a name. `dirty`: it holds something that the server does not have. */
 export const findWallet = (name: string): Promise<{ synced: boolean; dirty: boolean } | null> =>
@@ -349,11 +426,11 @@ export const createVault = (
     const id = await accountId(name);
     if ((await db.getKey("wallets", id)) !== undefined) throw new VaultError("OTHER_WALLET");
     const kdf = newKdf();
-    const key = await deriveKey(passphrase, kdf);
+    const { key, raw } = await deriveKey(passphrase, kdf);
     const vault: VaultPlain = { ...core.emptyVault(), mailboxes };
     const empty: LocalRecord = { v: 1, kdf, iv: "", ciphertext: "", createdAt: new Date().toISOString() };
     await store(db, { id, username: name }, await sealed(empty, vault, key));
-    return { id, name, vault, key };
+    return { id, name, vault, key, raw };
   });
 
 /** Writes a wallet and makes it the active one, in one transaction. */
@@ -396,7 +473,7 @@ export const openVault = (name: string, passphrase: string): Promise<OpenWallet>
       record = await sealed(record, vault, opened.key);
     }
     await store(db, { id, username: name }, record, receiptsWaiting);
-    return { id, name, vault, key: opened.key, synced: opened.synced };
+    return { id, name, vault, key: opened.key, raw: opened.raw, synced: opened.synced };
   });
 
 async function readWallet(db: IDBPDatabase, id: string): Promise<WalletRecord> {
@@ -517,7 +594,7 @@ const newRecord = ({ vaultId, suite, salt, keyEpoch, wrapped, version }: VaultRe
 export const replaceWithSynced = (
   local: { id: string; key: CryptoKey },
   name: string,
-  key: CryptoKey,
+  { key, raw }: core.RawKey,
   remote: VaultResponse,
 ): Promise<OpenWallet> =>
   onDisk(async (db) => {
@@ -538,11 +615,11 @@ export const replaceWithSynced = (
       ...(active?.id === local.id ? [tx.objectStore("meta").put({ id, username: name }, ACTIVE)] : []),
       tx.done,
     ]);
-    return { id, name, vault, key, synced: { vaultId: remote.vaultId } };
+    return { id, name, vault, key, raw, synced: { vaultId: remote.vaultId } };
   });
 
 /** Saves a vault after a login that unwrapped `key`, and merges it with a copy that is here already. */
-export const saveLogin = (name: string, key: CryptoKey, remote: VaultResponse): Promise<OpenWallet> =>
+export const saveLogin = (name: string, { key, raw }: core.RawKey, remote: VaultResponse): Promise<OpenWallet> =>
   onDisk(async (db) => {
     const id = await accountId(name);
     const { vaultId, suite, salt, keyEpoch, wrapped } = remote;
@@ -560,7 +637,7 @@ export const saveLogin = (name: string, key: CryptoKey, remote: VaultResponse): 
       record = { ...merged.record, suite, salt, keyEpoch, wrapped };
     }
     await store(db, { id, username: name }, await sealed(record, vault, key));
-    return { id, name, vault, key, synced: { vaultId } };
+    return { id, name, vault, key, raw, synced: { vaultId } };
   });
 
 /**
@@ -580,7 +657,7 @@ export const removeWallet = (id: string | null): Promise<void> =>
     await Promise.all([
       ...(target === null ? [] : [tx.objectStore("wallets").delete(target)]),
       ...(oldOnly ? [meta.delete(OLD_VAULT), meta.delete(OLD_PROFILE)] : []),
-      ...(isActive ? [meta.delete(ACTIVE)] : []),
+      ...(isActive ? [meta.delete(ACTIVE), meta.delete(RELOAD)] : []),
       ...(withReceipts ? [tx.objectStore("receipts").clear(), meta.delete(RECEIPTS_OF)] : []),
       tx.done,
     ]);

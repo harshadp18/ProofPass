@@ -8,6 +8,8 @@ From SPEC §11.5, as built. Every deviation from the specification is in `DEVIAT
 - There is no recovery. If the password is forgotten or the browser storage is cleared, the credentials must be issued again. Password change and reset are not built.
 - A person with a copy of the browser storage can try passwords offline. The key derivation makes each guess slow; a weak password stays weak.
 - While the wallet is unlocked, a script that runs on the platform's own pages could use it. The enforced content security policy, and the absence of raw HTML in the code, are the protection against that.
+- A page reload keeps the wallet open for up to 5 minutes after the last activity (DV-81). Until it is locked, a full copy of the browser profile may open it without the passphrase. On a shared computer, lock the wallet or sign out.
+- With the same wallet open in two tabs, a lock in one of them, also the automatic one, means that the other asks for the passphrase after its next reload.
 - Two verifiers can recognise that they saw the same credential: its public key, dates and status index are always visible.
 
 ## Wallet sync (DV-80, not switched on yet)

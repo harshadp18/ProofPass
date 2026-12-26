@@ -8,7 +8,7 @@ import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { ISSUER as I, issuerPassword, PLATFORM as P, verifierPassword } from "./env";
-import { openPage, PASSPHRASE as PASS } from "./helpers";
+import { lockWallet, openPage, PASSPHRASE as PASS } from "./helpers";
 
 const out = resolve(process.env.UI_SHOTS ?? "test-results/ui-shots");
 
@@ -175,7 +175,7 @@ test("screenshots of every page of the M1 flow", async ({ browser }) => {
     await holder.getByRole("link", { name: "Scan" }).first().click();
     await shot(holder, "wallet-scan");
     await holder.goto(`${P}/wallet`);
-    await holder.getByRole("button", { name: "Unlock", exact: true }).waitFor();
+    await lockWallet(holder);
     await shot(holder, "wallet-unlock");
     const unlock = async () => {
       await holder.getByLabel("Passphrase", { exact: true }).fill(PASS);
@@ -188,8 +188,8 @@ test("screenshots of every page of the M1 flow", async ({ browser }) => {
       .click();
     await holder.waitForURL("**/wallet/credentials/**");
     await shot(holder, "wallet-credential");
+    // The wallet stays open (DV-81).
     await holder.goto(`${P}/wallet/settings`);
-    await unlock();
     await holder.getByRole("heading", { name: "Settings" }).first().waitFor();
     await shot(holder, "wallet-settings");
   };

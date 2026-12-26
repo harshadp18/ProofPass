@@ -8,7 +8,7 @@ import { resolve } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { BRIDGE, PLATFORM } from "./env";
 import QRCode from "qrcode";
-import { createWallet, openInWallet, openPage, signInVerifier, unlock } from "./helpers";
+import { createWallet, lockWallet, openInWallet, openPage, signInVerifier, unlock } from "./helpers";
 
 test.describe.configure({ mode: "serial" });
 
@@ -148,8 +148,10 @@ test("TE-24 a checked document is stored and shares only one age fact", async ()
   await holder.getByRole("heading", { name: "Verified ID (Aadhaar)" }).click();
   await expect(holder.getByText(LABEL)).toBeVisible();
   await expect(holder.getByText("Test document")).toBeVisible();
-  // It is in the encrypted vault: a new page load needs the passphrase.
+  // It is in the encrypted vault: after a lock a new page load needs the passphrase.
+  await lockWallet(holder);
   await holder.reload();
+  await expect(holder.getByRole("heading", { name: "Unlock your wallet" })).toBeVisible();
   await unlock(holder);
 
   await signInVerifier(verifier);

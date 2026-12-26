@@ -2334,7 +2334,7 @@ type VaultPlain = {
 - `signWithHolderKey(credentialId, data)`: throws `VAULT_LOCKED` if the store is not `UNLOCKED`; otherwise imports that credential's private JWK with `crypto.subtle.importKey(..., false, ["sign"])` (non-extractable copy), signs, and drops the reference. It is the only function that touches private keys.
 - `save(vault)`: re-encrypt with a fresh IV and write.
 - `lock()`: clear the store (set `vault = null`, `key = null`).
-- Auto-lock: after 5 minutes without pointer or key events, and on `visibilitychange` to hidden for longer than 60 s.
+- Auto-lock: after 5 minutes without pointer or key events, and on `visibilitychange` to hidden for longer than 5 minutes (60 s before DV-81). A page reload within these 5 minutes keeps the wallet open (DV-81).
 - `resetWallet()`: delete the IndexedDB database after the user types `DELETE` in a confirmation field.
 
 **Zustand store** (`lib/wallet/store.ts`): `{ status: 'NO_VAULT' | 'LOCKED' | 'UNLOCKED', vault: VaultPlain | null, key: CryptoKey | null, persisted: boolean | null, lastActivity: number }` with actions `init()`, `create()`, `unlock()`, `lock()`, `addCredential()`, `removeCredential()`, and (v4.2) `setMailbox(origin, secret)`, `addOpenRequest()`, `removeOpenRequest(requestId)`.

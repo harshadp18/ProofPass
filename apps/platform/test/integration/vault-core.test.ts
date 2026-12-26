@@ -69,6 +69,23 @@ describe("the format", () => {
     await expect(core.rewrapVaultKey(wrapped, { wrapKey: next.wrapKey, meta }, to)).rejects.toThrow();
   });
 
+  it("opens the half for a reload only with its secret, for its own account, and never as an exportable key", async () => {
+    const { key, raw } = await core.importRaw(randomBytes(32));
+    const secret = randomB64u(32);
+    const half = await core.sealForReload(raw, secret, "account");
+    const again = await core.openAfterReload(half, secret, "account");
+    expect(again.extractable).toBe(false);
+    const box = await core.seal(core.emptyVault(), key, meta);
+    expect(await core.open(box, again, meta)).toEqual(core.emptyVault());
+    for (const attempt of [
+      core.openAfterReload(half, randomB64u(32), "account"),
+      core.openAfterReload(half, secret, "another"),
+      core.openAfterReload(changed(half), secret, "account"),
+      core.sealForReload(raw, randomB64u(16), "account"),
+    ])
+      await expect(attempt).rejects.toThrow();
+  });
+
   it("opens a vault only unchanged, for its own id, version and place", async () => {
     const { key } = await newVault();
     const plain = { ...core.emptyVault(), mailboxes: { a: "b" } };

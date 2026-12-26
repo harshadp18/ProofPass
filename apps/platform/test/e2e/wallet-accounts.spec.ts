@@ -227,6 +227,7 @@ test("TE-58 a wallet from before without a name is kept until someone opens it w
   expect(await look(page)).toMatchObject({ username: name, receipts: [REQUEST], credentials: ["11111111-1111-4111-8111-111111111111"] });
   const after = await dump(page);
   expect([after.stores.wallets!.length, after.stores.receipts]).toEqual([1, []]);
-  expect(after.stores.meta!.map((m) => m.key)).toEqual(["active"]);
+  // It is open now, so it survives a reload (DV-81).
+  expect(after.stores.meta!.map((m) => m.key)).toEqual(["active", "reload"]);
   await context.close();
 });

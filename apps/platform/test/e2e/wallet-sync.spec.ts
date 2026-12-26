@@ -5,7 +5,7 @@ import postgres from "postgres";
 import * as core from "../../src/lib/wallet/vault-core";
 import { urlFor } from "../integration/test-env";
 import { PLATFORM } from "./env";
-import { PASSPHRASE } from "./helpers";
+import { PASSPHRASE, SYNC } from "./helpers";
 import {
   act,
   addCredential,
@@ -22,7 +22,7 @@ import {
   unlockAs,
 } from "./wallet-hooks";
 
-test.skip(process.env.E2E_WALLET_SYNC !== "true", "E2E_WALLET_SYNC is not set");
+test.skip(!SYNC, "E2E_WALLET_SYNC is not set");
 
 const VAULT = "**/api/v1/vault";
 const NEW = `${PASSPHRASE} new`;

@@ -9,7 +9,7 @@
     "build": "pnpm --recursive --if-present build",
     "lint": "pnpm -r --if-present lint",
     "typecheck": "pnpm -r --if-present typecheck",
-    "dev": "pnpm -r --parallel dev",
+    "dev": "node scripts/dev.mjs",
     "test": "pnpm -r --if-present test",
     "test:frontend": "node --test tests/*.test.ts"
   },

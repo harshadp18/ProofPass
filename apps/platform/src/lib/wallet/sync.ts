@@ -105,8 +105,7 @@ const serial = <T>(work: () => Promise<T>): Promise<T> =>
   navigator.locks.request("proofpass-sync", work) as Promise<T>;
 
 /** A vault of the server, with the keys that open it. */
-interface Account {
-  key: CryptoKey;
+interface Account extends core.RawKey {
   wrapKey: CryptoKey;
   remote: VaultResponse;
 }
@@ -116,15 +115,13 @@ async function register(username: string, passphrase: string, vault: VaultPlain)
   const meta = { vaultId: crypto.randomUUID() as string, suite: core.SUITE, keyEpoch: 1, version: 1 } as const;
   const salt = randomB64u(16);
   const { authKey, wrapKey } = await core.deriveKeys(username, passphrase, salt, meta.suite);
-  const raw = randomBytes(32);
+  const { key, raw } = await core.importRaw(randomBytes(32));
   const wrapped = await core.wrapVaultKey(raw, wrapKey, meta);
-  raw.fill(0);
-  const key = await core.unwrapVaultKey(wrapped, wrapKey, meta);
   const box = await core.seal(vault, key, meta);
   if (box.ct.length > MAX_VAULT_CHARS) throw new TooLargeError();
   const { version, ...account } = meta;
   await vaultFetch.signup({ username, salt, authKey, wrapped, box, ...account });
-  return { key, wrapKey, remote: { ...account, version, salt, wrapped, box } };
+  return { key, raw, wrapKey, remote: { ...account, version, salt, wrapped, box } };
 }
 async function enterAccount(username: string, passphrase: string): Promise<Account> {
   const { suite, salt } = await vaultFetch.params(username);
@@ -133,12 +130,12 @@ async function enterAccount(username: string, passphrase: string): Promise<Accou
     throw e instanceof ApiError && e.code === "INVALID_CREDENTIALS" ? new VaultError("WRONG_PASSPHRASE") : e;
   });
   // The salt is stored with the wrapped key, so it must be the one that made this wrap key.
-  const key =
+  const opened =
     remote.salt === salt && remote.suite === suite
-      ? await core.unwrapVaultKey(remote.wrapped, wrapKey, remote).catch(() => null)
+      ? await core.unwrapRaw(remote.wrapped, wrapKey, remote).catch(() => null)
       : null;
-  if (!key) throw new VaultError("UNREADABLE");
-  return { key, wrapKey, remote };
+  if (!opened) throw new VaultError("UNREADABLE");
+  return { ...opened, wrapKey, remote };
 }
 
 /** Creates an account: first on the server, then here. When the server says no, nothing is created. */
@@ -147,16 +144,16 @@ export async function signUp(name: string, passphrase: string): Promise<OpenWall
   if (!username) throw new Error("BAD_USERNAME");
   if (await disk.findWallet(username)) throw new VaultError("OTHER_WALLET");
   return serial(async () => {
-    const { key, remote } = await register(username, passphrase, core.emptyVault());
-    return disk.saveLogin(username, key, remote);
+    const { remote, ...keys } = await register(username, passphrase, core.emptyVault());
+    return disk.saveLogin(username, keys, remote);
   });
 }
 
 /** Opens an account of the server on this device. A failed login leaves nothing here. */
 const logIn = (username: string, passphrase: string): Promise<OpenWallet> =>
   serial(async () => {
-    const { key, remote } = await enterAccount(username, passphrase);
-    return disk.saveLogin(username, key, remote);
+    const { remote, ...keys } = await enterAccount(username, passphrase);
+    return disk.saveLogin(username, keys, remote);
   });
 
 /**
@@ -168,20 +165,23 @@ export const uploadLocalWallet = (
   local: { id: string; key: CryptoKey },
   username: string,
   passphrase: string,
-): Promise<{ key: CryptoKey; remote: VaultResponse }> =>
+): Promise<core.RawKey & { remote: VaultResponse }> =>
   serial(async () => {
     const mine = await disk.readVault(local.id, local.key);
-    const { wrapKey, remote: found } = await register(username, passphrase, mine).catch((e: unknown) => {
+    const { wrapKey, raw: first, remote: found } = await register(username, passphrase, mine).catch((e: unknown) => {
       if (e instanceof ApiError && e.code === "ALREADY_EXISTS") return enterAccount(username, passphrase);
       throw e;
     });
+    first.fill(0);
     for (let round = 0; round <= MAX_CONFLICTS; round++) {
       const remote = await vaultFetch.read(found.vaultId, 0);
-      const key = remote && (await core.unwrapVaultKey(remote.wrapped, wrapKey, remote).catch(() => null));
-      if (!key) throw new VaultError("UNREADABLE");
+      const opened = remote && (await core.unwrapRaw(remote.wrapped, wrapKey, remote).catch(() => null));
+      if (!opened) throw new VaultError("UNREADABLE");
+      const { key, raw } = opened;
       const theirs = await disk.readRemote(key, remote);
       const both = core.merge(theirs, mine);
-      if (core.sameVault(both, theirs)) return { key, remote };
+      if (core.sameVault(both, theirs)) return { key, raw, remote };
+      raw.fill(0);
       const { vaultId, version } = remote;
       const box = await core.seal(both, key, { vaultId, version: version + 1 });
       if (box.ct.length > MAX_VAULT_CHARS) throw new TooLargeError();
@@ -372,11 +372,13 @@ export function followWallet(wallet: OpenWallet | null): void {
     return;
   }
   const { id, key, name } = wallet;
-  const { vaultId, authKey } = synced;
-  const c: Current = { id, key, vaultId, session: !authKey, refused: false, queued: false, pull: false, shown: "" };
+  const { vaultId, authKey, hadSession } = synced;
+  const session = hadSession ?? !authKey;
+  const c: Current = { id, key, vaultId, session, refused: false, queued: false, pull: false, shown: "" };
   current = c;
   useSyncStore.setState({ state: "WAITING" });
-  if (!authKey) return request(c, false);
+  // After a reload nothing was read from the server yet.
+  if (!authKey) return request(c, hadSession !== undefined);
   void attempt(c, async () => {
     const remote = await vaultFetch.login(normalUsername(name)!, authKey);
     still(c);
@@ -385,6 +387,9 @@ export function followWallet(wallet: OpenWallet | null): void {
     await exchange(c, false);
   });
 }
+
+/** Has the server accepted this tab since the wallet was opened? */
+export const hasSession = (): boolean => current?.session ?? false;
 
 /** After every change of the wallet. */
 export function pushChanges(): void {

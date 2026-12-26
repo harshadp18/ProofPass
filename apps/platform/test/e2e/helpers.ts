@@ -1,8 +1,18 @@
 /** The steps that several E2E files share. */
-import { expect, type Browser, type Page } from "@playwright/test";
+import { expect, type Browser, type BrowserContext, type Page } from "@playwright/test";
 import { ISSUER, issuerPassword, PLATFORM, verifierPassword } from "./env";
 
 export const PASSPHRASE = "correct horse orbit lantern";
+/** Do wallets with a username have an encrypted copy on the server in this run (DV-80)? */
+export const SYNC = process.env.E2E_WALLET_SYNC === "true";
+
+const names = new WeakMap<BrowserContext, string>();
+/** Every browser context is another person, so no test meets the wallet of another one on the server. */
+export function holderName(page: Page): string {
+  const context = page.context();
+  if (!names.has(context)) names.set(context, `alex-${crypto.randomUUID().slice(0, 8)}`);
+  return names.get(context)!;
+}
 
 /** One context per person: cookies on localhost do not depend on the port. */
 export async function openPage(browser: Browser, consoleErrors: string[] = []): Promise<Page> {
@@ -62,7 +72,7 @@ export async function revokeCredential(issuer: Page, credentialId: string): Prom
 }
 
 /** Fills the wallet setup form that is on the screen. */
-export async function createWallet(holder: Page, username = "alex"): Promise<void> {
+export async function createWallet(holder: Page, username = holderName(holder)): Promise<void> {
   await holder.getByLabel("Username").fill(username);
   await holder.getByLabel("Passphrase", { exact: true }).fill(PASSPHRASE);
   await holder.getByLabel("Repeat passphrase").fill(PASSPHRASE);
@@ -92,20 +102,28 @@ export async function openInWallet(holder: Page, link: string): Promise<void> {
 }
 
 export async function submitPassphrase(page: Page): Promise<void> {
-  await page.getByLabel("Username").fill("alex");
+  await page.getByLabel("Username").fill(holderName(page));
   await page.getByLabel("Passphrase", { exact: true }).fill(PASSPHRASE);
   await page.getByRole("button", { name: "Unlock" }).click();
 }
 /** After "Sign out" the wallet pages show the one login form for every account. */
-export async function logIn(page: Page, username = "alex", passphrase = PASSPHRASE): Promise<void> {
+export async function logIn(page: Page, username = holderName(page), passphrase = PASSPHRASE): Promise<void> {
   await expect(page.getByRole("heading", { name: "Log in to your wallet" })).toBeVisible();
   await page.getByLabel("Username or wallet email").fill(username);
   await page.getByLabel("Passphrase", { exact: true }).fill(passphrase);
   await page.getByRole("button", { name: "Log in" }).click();
 }
-/** A page load always starts locked. */
+/** For a tab that must be locked, whatever happened before: only then the passphrase is needed. */
+export async function lockWallet(page: Page): Promise<void> {
+  await page.getByLabel("Account menu").locator("visible=true").click();
+  await page.getByRole("button", { name: "Lock wallet" }).locator("visible=true").click();
+  await expect(page.getByRole("heading", { name: "Unlock your wallet" })).toBeVisible();
+}
+/** After a page load the wallet may be open (DV-81) or locked. Afterwards it is open. */
 export async function unlock(page: Page): Promise<void> {
-  await submitPassphrase(page);
+  // While the wallet is being opened no page has a heading.
+  await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
+  if (await page.getByRole("heading", { name: "Unlock your wallet" }).isVisible()) await submitPassphrase(page);
   await expect(page.getByRole("button", { name: "Unlock" })).toHaveCount(0);
 }
 
@@ -118,7 +136,7 @@ export async function receiveCredential(
   const invite = await createInvite(issuer, member);
   await holder.goto(invite.link);
   const isNew = holder.getByRole("heading", { name: "Create your wallet" });
-  await expect(isNew.or(holder.getByRole("button", { name: "Unlock" }))).toBeVisible();
+  await expect(holder.getByRole("heading", { level: 1 }).first()).toBeVisible();
   if (await isNew.isVisible()) await createWallet(holder);
   else await unlock(holder);
   await holder.getByRole("button", { name: "Add to my wallet" }).click();

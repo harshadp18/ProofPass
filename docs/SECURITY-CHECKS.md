@@ -14,7 +14,7 @@ Requirements of SPEC §11.1 and the tests that prove them (§12.3). `(T2)` marks
 | S-08 | No personal data onchain; IPs stored only as HMAC hashes; birth dates never leave the issuer (only `ageOver*` facts are issued). The platform knows the wallet email of the five demo students and which open request is for which of them; the link is removed when the request closes (DV-52). | TI-18, TP-20, TP-26; wallet-accounts.test.ts |
 | S-09 | Secrets never logged; redacting logger. | TP-21, TI-25, logger unit test; both `security.test.ts` |
 | S-10 | Offer and claim codes hashed; attempt limits and locks. | TI-04, TI-12 (T2) |
-| S-11 | Wallet vault encrypted; private keys usable only while unlocked; auto-lock; tampered vault data rejected. | TE-01, TE-13, TE-14 |
+| S-11 | Wallet vault encrypted; private keys usable only while unlocked; auto-lock; tampered vault data rejected. | TE-01, TE-13, TE-14, TE-61 |
 | S-12 | Service worker never caches API responses or credentials. | TE-11 (T2) |
 | S-13 | CSRF: Origin checks; SameSite=Lax cookies; CORS exact origins only. | TI-13, TP-40, origin-check unit test |
 | S-14 | Rate limits per §4.5; body size limits; account lockout. | TP-19, TP-30, TI-26 |

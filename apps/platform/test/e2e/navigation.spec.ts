@@ -9,7 +9,7 @@ import {
   PLATFORM,
   verifierPassword,
 } from "./env";
-import { createWallet, logIn, openPage, PASSPHRASE, signIn, unlock } from "./helpers";
+import { createWallet, holderName, logIn, openPage, PASSPHRASE, SYNC, signIn, unlock } from "./helpers";
 
 const ISSUER_BRAND = /^ProofPass Issuer · /;
 
@@ -180,28 +180,31 @@ test("TE-36 signing out of the wallet keeps it on the device, and another accoun
   await logIn(page);
   await expect(page.getByRole("heading", { name: "My credentials" })).toBeVisible();
 
-  // Only after a confirmation is this wallet deleted.
+  // Only after a confirmation is this wallet removed. Without a copy on the server it needs the word.
   await openMenu(page);
   await page.getByRole("button", { name: "Lock wallet" }).locator("visible=true").click();
   const removal = page.getByRole("button", { name: "Remove this wallet from this browser" });
   await removal.click();
   const dialog = page.getByRole("dialog");
-  await expect(dialog).toContainText("are deleted from this device");
+  await expect(dialog).toContainText(SYNC ? "You can log in again at any time." : "are deleted from this device");
   const confirm = dialog.getByRole("button", { name: "Remove wallet" });
-  await expect(confirm).toBeDisabled();
+  if (!SYNC) await expect(confirm).toBeDisabled();
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await expect(page.getByRole("button", { name: "Unlock" })).toBeVisible();
   await removal.click();
-  await dialog.getByRole("textbox").fill("DELETE");
+  if (!SYNC) await dialog.getByRole("textbox").fill("DELETE");
   await confirm.click();
-  await expect(page).toHaveURL(/\/wallet\/setup\?mode=signup/);
-  await page.getByLabel("Username").fill("sam");
+  await expect(page).toHaveURL(SYNC ? /\/wallet\/setup\?mode=login/ : /\/wallet\/setup\?mode=signup/);
+  if (SYNC) await page.getByRole("link", { name: "Sign up" }).click();
+  await expect(page.getByRole("heading", { name: "Create your wallet" })).toBeVisible();
+  const second = `${holderName(page)}-2`;
+  await page.getByLabel("Username").fill(second);
   await page.getByLabel("Passphrase", { exact: true }).fill(PASSPHRASE);
   await page.getByLabel("Repeat passphrase").fill(PASSPHRASE);
   await page.getByRole("button", { name: "Create wallet" }).click();
   await expect(page.getByRole("heading", { name: "My credentials" })).toBeVisible();
   await openMenu(page);
-  await expect(page.getByText("@sam").locator("visible=true")).toBeVisible();
+  await expect(page.getByText(`@${second}`).locator("visible=true")).toBeVisible();
   expect(consoleErrors).toEqual([]);
   await page.context().close();
 });
@@ -231,7 +234,7 @@ test("TE-57 after signing out the wallet form is empty, and Backspace is never u
   await expect(page.getByRole("button", { name: "Log in" })).toBeEnabled();
   await page.waitForTimeout(1_000);
   await expect(page.getByLabel("Passphrase")).toHaveValue("");
-  await typesAndDeletes(page, page.getByLabel("Username"), "alex", "sam");
+  await typesAndDeletes(page, page.getByLabel("Username"), holderName(page), "sam");
   // The name decides: another name does not open the wallet, the right one does.
   await page.getByLabel("Passphrase").fill(PASSPHRASE);
   await page.getByRole("button", { name: "Log in" }).click();

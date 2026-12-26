@@ -1,6 +1,9 @@
 "use client";
 
-/** Wallet state (SPEC §9.4). The key and the decrypted vault live only here, in memory. */
+/**
+ * Wallet state (SPEC §9.4). The decrypted vault lives only here, in memory. The key does too, apart
+ * from the encrypted half that survives a reload (DV-81).
+ */
 import { createPresentation } from "@proofpass/core";
 import { create } from "zustand";
 import {
@@ -13,11 +16,13 @@ import { normalUsername } from "@proofpass/core/username";
 import { ApiError, messageOf } from "@/lib/api-client";
 import { isWalletSyncEnabled } from "@/lib/features";
 import { clearPendingOffer } from "./links";
+import { forgetTabSecret, newTabSecret, readTabSecret } from "./reload";
 import {
   changePassphrase,
   connectSync,
   endSession,
   followWallet,
+  hasSession,
   openWallet,
   pushChanges,
   signUp,
@@ -167,13 +172,37 @@ export const useWalletStore = create<WalletState>((set, get) => {
   };
   const lockFor = (lockReason: LockReason | null) => {
     if (get().status !== "UNLOCKED") return;
+    dropReload();
     followWallet(null);
     set({ ...CLOSED, status: "LOCKED", lockReason });
   };
   connectSync({ show, lock: lockFor });
 
-  /** One account is open at a time: this replaces everything that belonged to another one. */
-  function enter(wallet: OpenWallet, replaced = false): void {
+  /** After this no reload opens the wallet, in no tab. */
+  function dropReload(): void {
+    forgetTabSecret();
+    void disk.forgetReload().catch(() => undefined);
+  }
+  /** Lets this tab open the wallet again after a reload. Without it a reload only locks. */
+  async function keepForReload({ id, raw }: OpenWallet, alone: boolean): Promise<void> {
+    if (!raw) return;
+    const by = newTabSecret();
+    if (by) await disk.keepForReload(id, raw, by, alone).catch(forgetTabSecret);
+    raw.fill(0);
+  }
+
+  /**
+   * One account is open at a time: this replaces everything that belonged to another one. The wallet
+   * is open at once; the promise ends when it would survive a reload.
+   */
+  function enter(wallet: OpenWallet, replaced = false): Promise<void> {
+    const kept = keepForReload(wallet, replaced);
+    open(wallet, Date.now());
+    announce(wallet.id, replaced);
+    followWallet(wallet);
+    return kept;
+  }
+  function open(wallet: OpenWallet, lastActivity: number): void {
     const before = get().key && get().accountId;
     if (before && before !== wallet.id) clearPendingOffer();
     set({
@@ -185,12 +214,10 @@ export const useWalletStore = create<WalletState>((set, get) => {
       accountId: wallet.id,
       username: wallet.name,
       lockReason: null,
-      lastActivity: Date.now(),
+      lastActivity,
       failedAttempts: 0,
       cooldownUntil: null,
     });
-    announce(wallet.id, replaced);
-    followWallet(wallet);
   }
   const failed = (error: string) => {
     const failedAttempts = get().failedAttempts + 1;
@@ -217,11 +244,20 @@ export const useWalletStore = create<WalletState>((set, get) => {
       const read = ++reads;
       const isLast = () => read === reads && get().status === "LOADING";
       try {
-        const [{ exists, active }, persisted] = await Promise.all([
+        const [{ exists, active }, persisted, by] = await Promise.all([
           disk.readDevice(),
           navigator.storage?.persisted().catch(() => null) ?? null,
+          readTabSecret(),
         ]);
-        if (isLast())
+        // Without a reload there is no secret, and the wallet starts locked.
+        const again = by && (await disk.reopen(by).catch(() => null));
+        if (!isLast()) return;
+        if (by && !again) forgetTabSecret();
+        if (again) {
+          set({ persisted });
+          open(again.wallet, again.lastActivity);
+          followWallet(again.wallet);
+        } else
           set({
             status: exists ? "LOCKED" : "NO_VAULT",
             accountId: active?.id ?? null,
@@ -240,7 +276,7 @@ export const useWalletStore = create<WalletState>((set, get) => {
           : await disk.createVault(username, passphrase, mailboxes);
       const persisted = (await navigator.storage?.persist().catch(() => false)) ?? false;
       set({ persisted });
-      enter(wallet);
+      await enter(wallet);
     },
 
     unlock: async (passphrase, username) => {
@@ -252,7 +288,7 @@ export const useWalletStore = create<WalletState>((set, get) => {
       const name = locked ?? username;
       if (!name) return failed(WRONG_ACCOUNT);
       try {
-        enter(await openWallet(name, passphrase));
+        await enter(await openWallet(name, passphrase));
         return { ok: true };
       } catch (e) {
         // The server was asked only because this browser does not have the wallet.
@@ -292,10 +328,11 @@ export const useWalletStore = create<WalletState>((set, get) => {
       try {
         if (!disk.sameAccount(name, present) && (await disk.findWallet(name))) return { ok: false, error: taken };
         const account = await uploadLocalWallet(local, name, passphrase);
-        const replaced = disk.replaceWithSynced(local, name, account.key, account.remote).then((wallet) => {
-          if (get().key === key) enter(wallet, true);
+        const replaced = disk.replaceWithSynced(local, name, account, account.remote).then((wallet) => {
+          if (get().key === key) return enter(wallet, true);
+          account.raw.fill(0);
           // Locked meanwhile: the name on the unlock page may be another one now.
-          else if (get().accountId === local.id && get().status === "LOCKED") set({ accountId: wallet.id, username: name });
+          if (get().accountId === local.id && get().status === "LOCKED") set({ accountId: wallet.id, username: name });
         });
         replacing = replaced.catch(() => undefined);
         await replaced;
@@ -313,6 +350,8 @@ export const useWalletStore = create<WalletState>((set, get) => {
       if (!key || !accountId || !username) throw new VaultError("VAULT_LOCKED");
       try {
         const result = await changePassphrase({ id: accountId, name: username }, present, next);
+        // The next page load asks for the new one.
+        dropReload();
         return { ok: true, known: result === "CHANGED" };
       } catch (e) {
         if (e instanceof VaultError)
@@ -328,6 +367,7 @@ export const useWalletStore = create<WalletState>((set, get) => {
 
     signOut: async () => {
       clearPendingOffer();
+      forgetTabSecret();
       followWallet(null);
       // Not LOCKED: that sends the open page to the unlock screen. The next wallet page reads the
       // device again and finds the locked wallets.
@@ -340,6 +380,7 @@ export const useWalletStore = create<WalletState>((set, get) => {
     },
 
     reset: async () => {
+      forgetTabSecret();
       followWallet(null);
       await disk.removeWallet(get().accountId);
       clearPendingOffer();
@@ -440,8 +481,18 @@ function startAccountChannel(): void {
   };
 }
 
-/** Locks after 5 idle minutes or 60 seconds in a hidden tab, on whichever page the user is. */
+/** Locks after 5 idle minutes or 5 minutes in a hidden tab, on whichever page the user is. */
 function startAutoLock(): void {
+  let noted = "";
+  /** For the next load of this page (DV-81). At most 5 seconds late, so it can only lock earlier. */
+  const note = async () => {
+    const { status, lastActivity } = useWalletStore.getState();
+    const now = `${lastActivity}.${hasSession()}`;
+    if (status !== "UNLOCKED" || now === noted) return;
+    noted = now;
+    const by = await readTabSecret();
+    if (by) await disk.noteActivity(by.tab, lastActivity, hasSession());
+  };
   const check = () => {
     const { status, lastActivity, hiddenSince, lock } = useWalletStore.getState();
     if (status !== "UNLOCKED") return;
@@ -453,7 +504,10 @@ function startAutoLock(): void {
     check();
     useWalletStore.setState({ lastActivity: Date.now() });
   };
-  window.setInterval(check, 5_000);
+  window.setInterval(() => {
+    check();
+    void note().catch(() => undefined);
+  }, 5_000);
   window.addEventListener("pointerdown", touch, { passive: true, capture: true });
   window.addEventListener("keydown", touch, { passive: true, capture: true });
   document.addEventListener("visibilitychange", () => {

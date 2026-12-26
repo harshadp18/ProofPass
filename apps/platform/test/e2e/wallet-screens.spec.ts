@@ -1,7 +1,7 @@
 /** TE-60: the screens of a synced wallet (DV-80). Only with `E2E_WALLET_SYNC=true`. */
 import { expect, test, type Page } from "@playwright/test";
 import { PLATFORM } from "./env";
-import { createWallet, logIn, PASSPHRASE } from "./helpers";
+import { createWallet, logIn, PASSPHRASE, SYNC } from "./helpers";
 import {
   act,
   addCredential,
@@ -16,7 +16,7 @@ import {
   unlockAs,
 } from "./wallet-hooks";
 
-test.skip(process.env.E2E_WALLET_SYNC !== "true", "E2E_WALLET_SYNC is not set");
+test.skip(!SYNC, "E2E_WALLET_SYNC is not set");
 
 const NEW = `${PASSPHRASE} new`;
 const API = "**/api/v1/vault{,/**}";
@@ -256,6 +256,10 @@ test("TE-60 a new passphrase counts on every device, and the old one locks the o
   await setOffline(mac, false);
   await change(mac, PASSPHRASE, NEW);
   await expect(mac.getByText("Passphrase changed.")).toBeVisible();
+  // The next page load asks for the new one (DV-81).
+  const kept = async () => ((await dump(mac)).stores.meta ?? []).some((m) => m.key === "reload");
+  await expect.poll(kept).toBe(false);
+  expect(await mac.evaluate(() => sessionStorage.getItem("pp_reload"))).toBeNull();
 
   // The other device opens its copy with the old one, asks the server, and locks.
   await act(phone, "lock");
@@ -266,7 +270,8 @@ test("TE-60 a new passphrase counts on every device, and the old one locks the o
   expect((await look(phone)).credentials).toEqual([id]);
   // This device stored the new one: it opens without the network.
   await setOffline(mac, true);
-  await lockIt(mac);
+  await openWalletPage(mac);
+  await expect(mac.getByRole("heading", { name: "Unlock your wallet" })).toBeVisible();
   await submitPassphraseOf(mac, name);
   await expect(mac.getByText("Wrong passphrase, or the wallet data has been changed.")).toBeVisible();
   await submitPassphraseOf(mac, name, NEW);
