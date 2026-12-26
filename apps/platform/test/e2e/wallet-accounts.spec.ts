@@ -16,7 +16,8 @@ import {
 } from "./wallet-hooks";
 
 const REQUEST = "R".repeat(22);
-const wrongAccount = "Incorrect username or passphrase. Try again.";
+const wrongAccount = "Username or passphrase is wrong.";
+const otherAccount = "Incorrect username or passphrase. Try again.";
 
 /** Writes a wallet exactly as the version before DV-80 did, in a database of version 1. */
 async function oldWallet(page: Page, username: string | null): Promise<void> {
@@ -119,7 +120,7 @@ test("TE-58 two accounts live beside each other, and none sees anything of the o
   // "Lock" keeps the account: only its own name fits.
   await act(page, "lock");
   expect(await look(page)).toMatchObject({ status: "LOCKED", hasKey: false, credentials: [], receipts: [] });
-  expect(await unlockAs(page, two, `${PASSPHRASE} two`)).toBe(wrongAccount);
+  expect(await unlockAs(page, two, `${PASSPHRASE} two`)).toBe(otherAccount);
   expect(await unlockAs(page, "")).toBe("ok");
 
   // Removing one leaves the other as it is.

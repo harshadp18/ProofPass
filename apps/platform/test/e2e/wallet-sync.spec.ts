@@ -26,7 +26,7 @@ test.skip(process.env.E2E_WALLET_SYNC !== "true", "E2E_WALLET_SYNC is not set");
 
 const VAULT = "**/api/v1/vault";
 const NEW = `${PASSPHRASE} new`;
-const wrongAccount = "Incorrect username or passphrase. Try again.";
+const wrongAccount = "Username or passphrase is wrong.";
 const sql = postgres(urlFor("pp_platform"), { max: 1 });
 test.afterAll(() => sql.end());
 const vaultCount = async () => Number((await sql`select count(*) from platform.holder_vaults`)[0]!.count);
@@ -51,7 +51,7 @@ async function twoDevices(browser: Parameters<typeof device>[0]) {
   await expectSync(phone, "SYNCED");
   return { mac, phone, name, first };
 }
-/** Another device changes the passphrase. There is no screen for it yet, so the API is called. */
+/** Another device changes the passphrase. It calls the API itself, so no wallet store takes part. */
 async function changePassphrase(page: Page, name: string): Promise<void> {
   const post = async (path: string, data: object) => {
     const res = await page.request.post(`/api/v1/vault/${path}`, { data, headers: { origin: PLATFORM } });
@@ -167,7 +167,7 @@ test("TE-59 a login that fails creates nothing, here or on the server", async ({
   // The same name again.
   expect(await create(phone, name.toUpperCase(), NEW)).toBe("ALREADY_EXISTS");
   await setOffline(phone, true);
-  expect(await unlockAs(phone, name)).toContain("Could not reach the server");
+  expect(await unlockAs(phone, name)).toBe("Connect to the internet to open your wallet here for the first time.");
   expect(await create(phone, uniqueName())).toBe("NETWORK");
   expect((await dump(phone)).stores.wallets).toEqual([]);
   expect(await vaultCount()).toBe(before);
@@ -255,7 +255,7 @@ test("TE-59 the session is renewed while it is used, and its end locks the walle
   const offline = await addCredential(phone);
   await setOffline(phone, false);
   await pullNow(phone);
-  await expectSync(phone, "LOGIN_NEEDED");
+  await expectSync(phone, "PAUSED");
   await has(phone, [first, offline]);
   await act(phone, "lock");
   expect(await unlockAs(phone, "")).toBe("ok");

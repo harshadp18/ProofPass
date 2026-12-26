@@ -7,6 +7,7 @@ import { CredentialCard } from "@/components/CredentialCard";
 import { DocumentAssurance } from "@/components/DocumentAssurance";
 import { ScannedCard } from "@/components/ScannedCard";
 import { WalletShell } from "@/components/WalletShell";
+import { SyncNotice } from "@/components/WalletSync";
 import { Banner, EmptyState, LinkButton, Pill } from "@/components/ui";
 import { WalletIcon } from "@/components/ui/icons";
 import { cn } from "@/lib/cn";
@@ -70,6 +71,8 @@ export default function WalletHomePage() {
             Paste request link
           </LinkButton>
         </div>
+
+        <SyncNotice />
 
         {/* Search + filter chips */}
         {credentials.length > 0 && (

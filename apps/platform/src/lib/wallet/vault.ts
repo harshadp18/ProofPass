@@ -330,12 +330,13 @@ export const readDevice = (): Promise<{
 /** After signing out nothing in plain text says who used this browser. */
 export const forgetActive = (): Promise<void> => onDisk((db) => db.delete("meta", ACTIVE));
 
-/** `LOCAL` is only on this device. */
-export const walletKind = (name: string): Promise<"LOCAL" | "SYNCED" | null> =>
+/** What this browser has under a name. `dirty`: it holds something that the server does not have. */
+export const findWallet = (name: string): Promise<{ synced: boolean; dirty: boolean } | null> =>
   onDisk(async (db) => {
     const record: unknown = await db.get("wallets", await accountId(name));
     if (record === undefined) return null;
-    return SyncedRecord.safeParse(record).success ? "SYNCED" : "LOCAL";
+    const synced = SyncedRecord.safeParse(record).data;
+    return { synced: synced !== undefined, dirty: synced?.dirty ?? false };
   });
 
 /** A wallet that exists only on this device. */
@@ -421,6 +422,27 @@ export const updateVault = (
     return next;
   });
 
+/** Is this the passphrase of a wallet that is only on this device? */
+export const checkPassphraseOf = (id: string, name: string, passphrase: string): Promise<void> =>
+  onDisk(async (db) => void (await unlockRecord(await readWallet(db, id), name, passphrase)));
+
+/** How the vault key of a synced wallet is wrapped. */
+export type WrappedVaultKey = Pick<SyncedRecord, "vaultId" | "suite" | "salt" | "keyEpoch" | "wrapped">;
+export const readWrappedKey = (id: string): Promise<WrappedVaultKey> =>
+  onDisk(async (db) => {
+    const record = await readWallet(db, id);
+    if (record.v !== 2) throw new VaultError("OTHER_WALLET");
+    const { vaultId, suite, salt, keyEpoch, wrapped } = record;
+    return { vaultId, suite, salt, keyEpoch, wrapped };
+  });
+/** Only after the server took the new passphrase. The vault key and the data stay the same. */
+export const saveWrappedKey = (id: string, next: WrappedVaultKey): Promise<void> =>
+  onDisk(async (db) => {
+    const record = await readWallet(db, id);
+    if (record.v !== 2 || record.vaultId !== next.vaultId) throw new VaultError("OTHER_WALLET");
+    if (next.keyEpoch > record.keyEpoch) await db.put("wallets", { ...record, ...next }, id);
+  });
+
 /** What the server does not have yet, or null. */
 export interface Upload {
   vault: VaultPlain;
@@ -464,7 +486,7 @@ async function mergeRemote(record: SyncedRecord, key: CryptoKey, remote: VaultRe
   const next = { ...record, seen: remote.version, dirty: !core.sameVault(vault, theirs) };
   return { vault, record: next };
 }
-const readRemote = (key: CryptoKey, remote: VaultResponse): Promise<VaultPlain> =>
+export const readRemote = (key: CryptoKey, remote: VaultResponse): Promise<VaultPlain> =>
   core
     .open(remote.box, key, remote)
     .then((plain) => VaultPlain.parse(plain))
@@ -483,6 +505,42 @@ export const takeRemote = (id: string, key: CryptoKey, remote: VaultResponse): P
     return merged.vault;
   });
 
+const newRecord = ({ vaultId, suite, salt, keyEpoch, wrapped, version }: VaultResponse): SyncedRecord => ({
+  ...{ v: 2, vaultId, suite, salt, keyEpoch, wrapped },
+  ...{ seen: version, rev: 0, dirty: false, box: { iv: "", ct: "" } },
+});
+
+/**
+ * Turns a wallet of this device into the copy of a synced one, in one transaction. What was changed
+ * here since the upload is merged and stays `dirty`. `name` may be a new username.
+ */
+export const replaceWithSynced = (
+  local: { id: string; key: CryptoKey },
+  name: string,
+  key: CryptoKey,
+  remote: VaultResponse,
+): Promise<OpenWallet> =>
+  onDisk(async (db) => {
+    const id = await accountId(name);
+    const old = await readWallet(db, local.id);
+    if (old.v !== 1) throw new VaultError("OTHER_WALLET");
+    if (id !== local.id && (await db.getKey("wallets", id)) !== undefined) throw new VaultError("OTHER_WALLET");
+    const theirs = await readRemote(key, remote);
+    const vault = core.merge(await openBox(old, local.key).catch(unreadable), theirs);
+    const dirty = !core.sameVault(vault, theirs);
+    const record = await sealed({ ...newRecord(remote), dirty }, vault, key);
+    // Whoever signed out meanwhile stays signed out.
+    const active = z.object({ id: z.string() }).safeParse(await db.get("meta", ACTIVE)).data;
+    const tx = db.transaction(["wallets", "meta"], "readwrite");
+    await Promise.all([
+      ...(id === local.id ? [] : [tx.objectStore("wallets").delete(local.id)]),
+      tx.objectStore("wallets").put(record, id),
+      ...(active?.id === local.id ? [tx.objectStore("meta").put({ id, username: name }, ACTIVE)] : []),
+      tx.done,
+    ]);
+    return { id, name, vault, key, synced: { vaultId: remote.vaultId } };
+  });
+
 /** Saves a vault after a login that unwrapped `key`, and merges it with a copy that is here already. */
 export const saveLogin = (name: string, key: CryptoKey, remote: VaultResponse): Promise<OpenWallet> =>
   onDisk(async (db) => {
@@ -493,8 +551,7 @@ export const saveLogin = (name: string, key: CryptoKey, remote: VaultResponse): 
     let vault: VaultPlain;
     if (here === undefined) {
       vault = await readRemote(key, remote);
-      const box = { iv: "", ct: "" };
-      record = { v: 2, vaultId, suite, salt, keyEpoch, wrapped, seen: remote.version, rev: 0, dirty: false, box };
+      record = newRecord(remote);
     } else {
       const known = SyncedRecord.safeParse(here);
       if (!known.success) throw new VaultError("OTHER_WALLET");

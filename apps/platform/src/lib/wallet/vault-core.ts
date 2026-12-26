@@ -94,6 +94,20 @@ export async function unwrapVaultKey(box: Box, wrapKey: CryptoKey, meta: KeyMeta
   return key;
 }
 
+/** A new passphrase wraps the same vault key again, so the vault itself does not change. */
+export async function rewrapVaultKey(
+  box: Box,
+  from: { wrapKey: CryptoKey; meta: KeyMeta },
+  to: { wrapKey: CryptoKey; meta: KeyMeta },
+): Promise<Box> {
+  const raw = new Uint8Array(await decrypt(box, from.wrapKey, keyAad(from.meta)));
+  try {
+    return await wrapVaultKey(raw, to.wrapKey, to.meta);
+  } finally {
+    raw.fill(0);
+  }
+}
+
 /** Padding hides the exact number of credentials. */
 const BLOCK = 4096;
 

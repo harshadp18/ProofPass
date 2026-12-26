@@ -3,33 +3,31 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
-import { checkPassphrase, type PassphraseError } from "@proofpass/core";
+import { checkPassphrase } from "@proofpass/core";
+import { normalUsername } from "@proofpass/core/username";
 import { AuthTabs } from "@/components/AuthTabs";
 import { Backdrop } from "@/components/Backdrop";
 import { PendingOfferCard, usePendingIssuer } from "@/components/PendingOfferCard";
 import { StorageBlocked } from "@/components/StorageBlocked";
 import { Banner, Button, Card, Field } from "@/components/ui";
 import { BrandMark } from "@/components/ui/icons";
-import { evaluatePassphrase } from "@/lib/passphrase";
+import { isWalletSyncEnabled } from "@/lib/features";
+import { evaluatePassphrase, PASSPHRASE_ERRORS } from "@/lib/passphrase";
 import { safeNextPath } from "@/lib/safe-next";
 import { ApiError } from "@/lib/api-client";
 import { isAccountEmail, openAccount } from "@/lib/wallet/inbox";
 import { readPendingOffer } from "@/lib/wallet/links";
-import { useWalletStore } from "@/lib/wallet/store";
+import { BAD_USERNAME, NAME_TAKEN, useWalletStore, WRONG_ACCOUNT } from "@/lib/wallet/store";
+import { findWallet, VaultError } from "@/lib/wallet/vault";
 import { cn } from "@/lib/cn";
-
-const PASSPHRASE_ERRORS: Record<PassphraseError, string> = {
-  TOO_SHORT: "Use at least 12 characters. A short sentence works well.",
-  TOO_LONG: "Use 128 characters or fewer.",
-  TOO_COMMON: "That passphrase is too common. Try a short personal sentence.",
-  TOO_SIMPLE: "Under 16 characters, include at least 3 of: lowercase, uppercase, number, symbol.",
-};
 
 function WalletSetupInner() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const status = useWalletStore((s) => s.status);
+  const accountId = useWalletStore((s) => s.accountId);
   const init = useWalletStore((s) => s.init);
+  const unlock = useWalletStore((s) => s.unlock);
   const createWallet = useWalletStore((s) => s.create);
   const pendingIssuer = usePendingIssuer();
 
@@ -42,8 +40,11 @@ function WalletSetupInner() {
 
   const nextTarget = safeNextPath(searchParams.get("next"), "/wallet");
   const mode = searchParams.get("mode");
-  /** This device has no wallet: only a wallet account of an institution can be opened here. */
+  /** The one form for every account: of this browser, of the server, or of an institution. */
   const isLogin = mode === "login";
+  const syncs = isWalletSyncEnabled();
+  /** Without sync and without a wallet here, only an account of an institution can be opened. */
+  const onlyAccounts = !syncs && status !== "LOCKED";
 
   useEffect(() => {
     setInsecureHttp(!globalThis.crypto?.subtle);
@@ -53,11 +54,13 @@ function WalletSetupInner() {
   useEffect(() => {
     if (status === "UNLOCKED") {
       router.replace(readPendingOffer() ? "/wallet/offer" : nextTarget);
-    } else if (status === "LOCKED") {
-      const change = mode === "signup" ? "switch=1&" : "";
-      router.replace(`/wallet/unlock?${change}next=${encodeURIComponent(nextTarget)}`);
+    } else if (status === "LOCKED" && mode !== "signup") {
+      // "Sign up" makes one more wallet beside those that are here.
+      const next = `next=${encodeURIComponent(nextTarget)}`;
+      if (accountId) router.replace(`/wallet/unlock?${next}`);
+      else if (mode !== "login") router.replace(`/wallet/setup?mode=login&${next}`);
     }
-  }, [status, mode, nextTarget, router]);
+  }, [status, accountId, mode, nextTarget, router]);
 
   const hasAccount = isAccountEmail(username.trim().replace(/^@/, ""));
   const strength = evaluatePassphrase(passphrase);
@@ -68,17 +71,29 @@ function WalletSetupInner() {
   async function openWithAccount(email: string) {
     setSubmitting(true);
     try {
+      if (await findWallet(email)) return await logIn(email);
       await createWallet(passphrase, email, await openAccount(email, passphrase));
     } catch (e) {
       setError(
         !(e instanceof ApiError)
           ? "Could not create your wallet on this browser."
-          : e.code === "BAD_MAILBOX"
-            ? "The wallet email or the passphrase is not right."
-            : e.message,
+          : e.code !== "BAD_MAILBOX"
+            ? e.message
+            : isLogin
+              ? WRONG_ACCOUNT
+              : "The wallet email or the passphrase is not right.",
       );
       setSubmitting(false);
     }
+  }
+  /** Looks in this browser first, then on the server. Nothing is created when it fails. */
+  async function logIn(name: string) {
+    setSubmitting(true);
+    const result = await unlock(passphrase, name);
+    // The effect above moves on when the wallet is open.
+    if (result.ok) return;
+    setError(result.error);
+    setSubmitting(false);
   }
 
   async function handleSubmit(e: React.FormEvent) {
@@ -87,10 +102,15 @@ function WalletSetupInner() {
     const cleanUsername = username.trim().replace(/^@/, "");
     if (hasAccount) return openWithAccount(cleanUsername.toLowerCase());
     if (isLogin) {
+      if (!onlyAccounts) return logIn(cleanUsername);
       setError("Enter the wallet email that your institution gave you.");
       return;
     }
-    if (!/^[a-zA-Z0-9._-]{3,32}$/.test(cleanUsername)) {
+    if (syncs && !normalUsername(cleanUsername)) {
+      setError(BAD_USERNAME);
+      return;
+    }
+    if (!syncs && !/^[a-zA-Z0-9._-]{3,32}$/.test(cleanUsername)) {
       setError("Choose a username (3–32 characters: letters, numbers, . _ -).");
       return;
     }
@@ -108,8 +128,17 @@ function WalletSetupInner() {
     try {
       // The effect above moves on when the wallet is open.
       await createWallet(passphrase, cleanUsername);
-    } catch {
-      setError("Could not create your wallet on this browser.");
+    } catch (e) {
+      const taken =
+        (e instanceof ApiError && e.code === "ALREADY_EXISTS") ||
+        (e instanceof VaultError && e.code === "OTHER_WALLET");
+      setError(
+        taken
+          ? NAME_TAKEN
+          : e instanceof ApiError
+            ? e.message
+            : "Could not create your wallet on this browser.",
+      );
       setSubmitting(false);
     }
   }
@@ -151,7 +180,9 @@ function WalletSetupInner() {
 
           <p className="mt-4 text-[14px] leading-[20px] text-ink/85">
             {isLogin
-              ? "There is no wallet in this browser yet. Log in with the wallet email and passphrase from your institution."
+              ? onlyAccounts
+                ? "There is no wallet in this browser yet. Log in with the wallet email and passphrase from your institution."
+                : "Log in with your username, or with the wallet email from your institution."
               : "This passphrase is the only key to your wallet. Nobody can recover it."}
           </p>
 
@@ -170,7 +201,7 @@ function WalletSetupInner() {
 
           <form onSubmit={handleSubmit} autoComplete="off" className="mt-5 flex flex-col gap-4">
             <Field
-              label={isLogin ? "Wallet email" : "Username"}
+              label={!isLogin ? "Username" : onlyAccounts ? "Wallet email" : "Username or wallet email"}
               type="text"
 autoComplete="off"
               autoCorrect="off"
@@ -178,11 +209,13 @@ autoComplete="off"
               spellCheck={false}
               value={username}
               onChange={(e) => setUsername(e.target.value)}
-              placeholder={isLogin ? "student@college.example" : "alex"}
+              placeholder={isLogin && onlyAccounts ? "student@college.example" : "alex"}
               helper={
                 isLogin
                   ? undefined
-                  : "Shown only on this device. If your college gave you a wallet email, enter it here."
+                  : syncs
+                    ? "You log in with it on every device. If your college gave you a wallet email, enter it here."
+                    : "Shown only on this device. If your college gave you a wallet email, enter it here."
               }
               required
             />
@@ -235,7 +268,12 @@ autoComplete="off"
             )}
 
             <div className="rounded-[10px] border border-dashed border-ink/25 bg-card/90 p-3.5 text-[13px] leading-[19px] text-ink/90">
-              {isLogin ? (
+              {syncs ? (
+                <>
+                  <strong className="font-semibold">No recovery.</strong> ProofPass stores an
+                  encrypted copy that it cannot read. Nobody can recover a forgotten passphrase.
+                </>
+              ) : isLogin ? (
                 <>
                   <strong className="font-semibold">Made your own wallet?</strong> It exists only in
                   the browser where you created it. Open ProofPass there, or sign up for a new one.

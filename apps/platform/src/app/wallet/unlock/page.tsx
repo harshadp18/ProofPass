@@ -9,9 +9,11 @@ import { PendingOfferCard, usePendingIssuer } from "@/components/PendingOfferCar
 import { StorageBlocked } from "@/components/StorageBlocked";
 import { Banner, Button, Card, ConfirmDialog, Field } from "@/components/ui";
 import { BrandMark } from "@/components/ui/icons";
+import { isWalletSyncEnabled } from "@/lib/features";
 import { safeNextPath } from "@/lib/safe-next";
 import { readPendingOffer } from "@/lib/wallet/links";
 import { useWalletStore } from "@/lib/wallet/store";
+import { findWallet } from "@/lib/wallet/vault";
 
 function WalletUnlockInner() {
   const router = useRouter();
@@ -20,6 +22,10 @@ function WalletUnlockInner() {
   const cooldownUntil = useWalletStore((s) => s.cooldownUntil);
   const init = useWalletStore((s) => s.init);
   const unlock = useWalletStore((s) => s.unlock);
+  const accountId = useWalletStore((s) => s.accountId);
+  const account = useWalletStore((s) => s.username);
+  const lockReason = useWalletStore((s) => s.lockReason);
+  const signOut = useWalletStore((s) => s.signOut);
   const reset = useWalletStore((s) => s.reset);
   const pendingIssuer = usePendingIssuer();
 
@@ -27,9 +33,11 @@ function WalletUnlockInner() {
   const [passphrase, setPassphrase] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  // "Sign up" on a device that has a wallet: the old one has to go first, and only with a clear yes.
-  const [resetOpen, setResetOpen] = useState(searchParams.get("switch") === "1");
-  const wasReset = useRef(false);
+  const [removeOpen, setRemoveOpen] = useState(false);
+  /** The server has everything, so removing the wallet here loses nothing. */
+  const [isSafe, setIsSafe] = useState(false);
+  /** After the last wallet was deleted for good there is nothing to log in to. */
+  const formWhenEmpty = useRef<"login" | "signup">("login");
   const [cooldownSeconds, setCooldownSeconds] = useState(0);
 
   const nextTarget = safeNextPath(searchParams.get("next"), "/wallet");
@@ -39,13 +47,14 @@ function WalletUnlockInner() {
   }, [init]);
 
   useEffect(() => {
-    if (status === "NO_VAULT") {
-      const mode = wasReset.current ? "signup" : "login";
+    // No account is chosen: the login form takes any.
+    if (status === "NO_VAULT" || (status === "LOCKED" && !accountId)) {
+      const mode = status === "NO_VAULT" ? formWhenEmpty.current : "login";
       router.replace(`/wallet/setup?mode=${mode}&next=${encodeURIComponent(nextTarget)}`);
     } else if (status === "UNLOCKED") {
       router.replace(readPendingOffer() ? "/wallet/offer" : nextTarget);
     }
-  }, [status, nextTarget, router]);
+  }, [status, accountId, nextTarget, router]);
 
   useEffect(() => {
     if (!cooldownUntil) {
@@ -76,11 +85,21 @@ function WalletUnlockInner() {
     else setError(result.error);
   }
 
-  async function handleReset() {
-    wasReset.current = true;
+  /** Deletes nothing: the wallet stays here, and its owner can log in again. */
+  function handleOther() {
+    void signOut().catch(() => undefined);
+    router.replace(`/wallet/setup?mode=login&next=${encodeURIComponent(nextTarget)}`);
+  }
+  async function askToRemove() {
+    const wallet = account ? await findWallet(account).catch(() => null) : null;
+    setIsSafe(isWalletSyncEnabled() && wallet !== null && wallet.synced && !wallet.dirty);
+    setRemoveOpen(true);
+  }
+  async function handleRemove() {
+    formWhenEmpty.current = isSafe ? "login" : "signup";
     // The effect above moves on when the wallet is gone.
     await reset();
-    setResetOpen(false);
+    setRemoveOpen(false);
   }
 
   if (status === "UNAVAILABLE") return <StorageBlocked />;
@@ -123,6 +142,12 @@ function WalletUnlockInner() {
             login={`/wallet/unlock?next=${encodeURIComponent(nextTarget)}`}
             signup={`/wallet/setup?mode=signup&next=${encodeURIComponent(nextTarget)}`}
           />
+
+          {lockReason === "PASSPHRASE_CHANGED" && (
+            <Banner tone="warn" className="mt-4">
+              Your passphrase was changed on another device. Enter the new one.
+            </Banner>
+          )}
 
           <form onSubmit={handleUnlock} autoComplete="off" className="mt-5 flex flex-col gap-4">
             <Field
@@ -170,23 +195,34 @@ autoComplete="off"
             <span className="text-muted">Forgot it? Nobody can recover it.</span>
             <button
               type="button"
-              onClick={() => setResetOpen(true)}
+              onClick={handleOther}
               className="inline-flex min-h-[44px] cursor-pointer items-center font-semibold text-accent hover:underline"
             >
-              Switch account or reset
+              Use another account
+            </button>
+            <button
+              type="button"
+              onClick={() => void askToRemove()}
+              className="inline-flex min-h-[44px] cursor-pointer items-center font-semibold text-accent hover:underline"
+            >
+              Remove this wallet from this browser
             </button>
           </div>
         </Card>
       </main>
 
       <ConfirmDialog
-        open={resetOpen}
-        title="Switch account or reset"
-        description="This browser holds one wallet. To use another account, this wallet and every credential in it are deleted from this device. This cannot be undone."
-        confirmWord="DELETE"
-        confirmLabel="Reset wallet"
-        onCancel={() => setResetOpen(false)}
-        onConfirm={() => void handleReset()}
+        open={removeOpen}
+        title="Remove this wallet from this browser"
+        description={
+          isSafe
+            ? "You can log in again at any time."
+            : "This wallet and every credential in it are deleted from this device. This cannot be undone."
+        }
+        confirmWord={isSafe ? undefined : "DELETE"}
+        confirmLabel="Remove wallet"
+        onCancel={() => setRemoveOpen(false)}
+        onConfirm={() => void handleRemove()}
       />
     </div>
   );

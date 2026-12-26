@@ -62,8 +62,8 @@ export async function revokeCredential(issuer: Page, credentialId: string): Prom
 }
 
 /** Fills the wallet setup form that is on the screen. */
-export async function createWallet(holder: Page): Promise<void> {
-  await holder.getByLabel("Username").fill("alex");
+export async function createWallet(holder: Page, username = "alex"): Promise<void> {
+  await holder.getByLabel("Username").fill(username);
   await holder.getByLabel("Passphrase", { exact: true }).fill(PASSPHRASE);
   await holder.getByLabel("Repeat passphrase").fill(PASSPHRASE);
   await holder.getByRole("button", { name: "Create wallet" }).click();
@@ -95,6 +95,13 @@ export async function submitPassphrase(page: Page): Promise<void> {
   await page.getByLabel("Username").fill("alex");
   await page.getByLabel("Passphrase", { exact: true }).fill(PASSPHRASE);
   await page.getByRole("button", { name: "Unlock" }).click();
+}
+/** After "Sign out" the wallet pages show the one login form for every account. */
+export async function logIn(page: Page, username = "alex", passphrase = PASSPHRASE): Promise<void> {
+  await expect(page.getByRole("heading", { name: "Log in to your wallet" })).toBeVisible();
+  await page.getByLabel("Username or wallet email").fill(username);
+  await page.getByLabel("Passphrase", { exact: true }).fill(passphrase);
+  await page.getByRole("button", { name: "Log in" }).click();
 }
 /** A page load always starts locked. */
 export async function unlock(page: Page): Promise<void> {

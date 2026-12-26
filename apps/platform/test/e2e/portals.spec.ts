@@ -1,7 +1,7 @@
 /** TE-37 to TE-39 and TE-43: one page to log in or sign up, and links that stay in this deployment (DV-63). */
 import { expect, test } from "@playwright/test";
 import { BRIDGE, ISSUER, issuerPassword, PARTNER, PLATFORM } from "./env";
-import { createWallet, openPage, signIn } from "./helpers";
+import { createWallet, logIn, openPage, signIn } from "./helpers";
 
 test("TE-43 Open Wallet and Wallet open only the log in and sign up of the holder", async ({ browser }) => {
   const page = await openPage(browser);
@@ -106,17 +106,23 @@ test("TE-38 log in and sign up of the wallet", async ({ browser }) => {
   await createWallet(page);
   await expect(page.getByRole("heading", { name: "My credentials" })).toBeVisible();
 
-  // Now "Log in" unlocks it, and "Sign up" deletes nothing without a clear yes.
+  // Now "Log in" unlocks it, and "Sign up" makes one more wallet beside it.
   await page.goto("/login");
   await page.getByRole("link", { name: "Log in: Wallet" }).click();
   await expect(page.getByRole("heading", { name: "Unlock your wallet" })).toBeVisible();
   await page.goto("/login");
   await page.getByRole("link", { name: "Sign up: Wallet" }).click();
-  const dialog = page.getByRole("dialog");
-  await expect(dialog).toContainText("This browser holds one wallet.");
-  await expect(dialog.getByRole("button", { name: "Reset wallet" })).toBeDisabled();
-  await dialog.getByRole("button", { name: "Cancel" }).click();
-  await expect(page.getByRole("button", { name: "Unlock" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Create your wallet" })).toBeVisible();
+  await createWallet(page, "sam");
+  await expect(page.getByRole("heading", { name: "My credentials" })).toBeVisible();
+  for (const name of ["alex", "sam"]) {
+    await page.getByLabel("Account menu").locator("visible=true").click();
+    await page.getByRole("button", { name: "Sign out" }).click();
+    await expect(page).toHaveURL(`${PLATFORM}/`);
+    await page.goto("/wallet");
+    await logIn(page, name);
+    await expect(page.getByRole("heading", { name: "My credentials" })).toBeVisible();
+  }
   await page.context().close();
 });
 

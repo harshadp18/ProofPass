@@ -14,7 +14,13 @@ From SPEC §11.5, as built. Every deviation from the specification is in `DEVIAT
 
 - After 100 failed logins in an hour a username is blocked at the server for the rest of that hour, wherever they come from. Someone who knows a username and has many addresses can cause this on purpose. A device that already has the wallet still opens it and works, but does not sync until the hour is over; a new device can't log in.
 - After 50 failed logins in 15 minutes from one address, nobody behind that address can log in to the server for the rest of the 15 minutes. A college network can be one address.
-- A wallet that was opened without the server syncs again only after the next unlock, unless its last session is still valid: the passphrase is not kept.
+- A wallet that was opened without the server syncs again only after the next unlock, unless its last session is still valid: the passphrase is not kept. The wallet then says "Sync paused. Lock and unlock to sync again."
+- **Offline:** a wallet opens without the internet only in a tab where the wallet page is already loaded. ProofPass does not store its pages for offline use, so after a reload, or in a new tab, the browser needs the internet to load the page. The encrypted wallet itself stays in the browser.
+- **To go back, use the switch, not an old deployment.** Set `NEXT_PUBLIC_WALLET_SYNC_ENABLED` to `false` and deploy again. Wallets then stay usable on the devices that have them, and nothing is sent. A deployment from before the sync cannot open the new storage of a browser that has used it: the wallet page says that storage is blocked. The wallet is not lost, and opens again with a newer deployment.
+- If the connection drops while the passphrase is being changed, the wallet can't tell which passphrase is right now. It stays open. At the next login one of the two works. Without the internet the old one opens the copy on this device, also when the server has the new one already.
+- After a change of passphrase, a device that is offline still opens its own copy with the old one, until it reaches the server.
+- The passphrase can be changed only for a synced wallet. A wallet email, or a wallet without sync, keeps its passphrase.
+- Turning on sync can end between the two steps: the account exists on the server, but this browser did not hear of it. Trying again with the same username and passphrase continues where it stopped.
 
 ## Wallet email and Inbox
 
@@ -22,7 +28,7 @@ From SPEC §11.5, as built. Every deviation from the specification is in `DEVIAT
 - New items appear while the wallet is open and unlocked: every 5 seconds, and at once when the tab gets the focus. There is no push notification.
 - The platform knows for which demo account an open request is. This link is removed when the request closes (DV-52).
 - An offer can be redeemed once. If the same student account is open in two browsers, the one that accepts first gets the credential.
-- A wallet that was created without a wallet email must be reset before it can use one.
+- A wallet that was created without a wallet email can't get one later. Log in with the wallet email beside it ("Use another account").
 - The demo reset sets the status lists back to zero, as §9.20 says. A revoked credential that is still in a wallet is then valid again until it expires. Reset the wallets together with the demo.
 
 ## Documents

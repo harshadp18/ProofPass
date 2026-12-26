@@ -1,3 +1,13 @@
+import type { PassphraseError } from "@proofpass/core";
+
+/** What a person reads when `checkPassphrase` says no. */
+export const PASSPHRASE_ERRORS: Record<PassphraseError, string> = {
+  TOO_SHORT: "Use at least 12 characters. A short sentence works well.",
+  TOO_LONG: "Use 128 characters or fewer.",
+  TOO_COMMON: "That passphrase is too common. Try a short personal sentence.",
+  TOO_SIMPLE: "Under 16 characters, include at least 3 of: lowercase, uppercase, number, symbol.",
+};
+
 const COMMON_PASSWORDS = new Set([
   "password1234",
   "password12345",

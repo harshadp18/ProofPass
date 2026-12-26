@@ -9,7 +9,7 @@ import {
   PLATFORM,
   verifierPassword,
 } from "./env";
-import { createWallet, openPage, PASSPHRASE, signIn, submitPassphrase, unlock } from "./helpers";
+import { createWallet, logIn, openPage, PASSPHRASE, signIn, unlock } from "./helpers";
 
 const ISSUER_BRAND = /^ProofPass Issuer · /;
 
@@ -140,19 +140,20 @@ test("TE-36 signing out of the wallet keeps it on the device, and another accoun
   // No page of the wallet pulls the person back to the unlock screen.
   await page.waitForTimeout(1_500);
   await expect(page).toHaveURL(`${PLATFORM}/`);
-  await expect(other).toHaveURL(/\/wallet\/unlock/);
+  await expect(other).toHaveURL(/\/wallet\/setup\?mode=login/);
   await other.close();
 
   // The wallet is locked and not deleted: the same passphrase still opens it.
   await page.getByRole("link", { name: /wallet/i }).locator("visible=true").first().click();
-  await expect(page).toHaveURL(/\/wallet\/unlock/);
-  await submitPassphrase(page);
+  await expect(page).toHaveURL(/\/wallet\/setup\?mode=login/);
+  await logIn(page);
   await expect(page.getByRole("heading", { name: "My credentials" })).toBeVisible();
+  await signOutOfWallet(page);
 
-  // These pages have their own redirect for a locked wallet.
+  // These pages have their own redirect for a closed wallet.
   for (const path of ["/wallet/document", "/wallet/settings"]) {
     await page.goto(path);
-    await unlock(page);
+    await logIn(page);
     await expect(page).toHaveURL(PLATFORM + path);
     await signOutOfWallet(page);
     await page.waitForTimeout(1_000);
@@ -162,25 +163,38 @@ test("TE-36 signing out of the wallet keeps it on the device, and another accoun
   // Phone: the brand and the menu are in another header.
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/wallet");
-  await unlock(page);
+  await logIn(page);
+  // The login page has the same link, so the wallet must be open first.
+  await expect(page.getByRole("heading", { name: "My credentials" })).toBeVisible();
   await page.getByRole("link", { name: "ProofPass", exact: true }).click();
   await expect(page).toHaveURL(`${PLATFORM}/`);
   await page.goBack();
   await signOutOfWallet(page);
 
-  // Another account: only after a confirmation is the old wallet deleted.
+  // "Use another account" deletes nothing and asks nothing.
   await page.goto("/wallet");
-  await page.getByRole("button", { name: "Switch account or reset" }).click();
+  await logIn(page);
+  await openMenu(page);
+  await page.getByRole("button", { name: "Lock wallet" }).locator("visible=true").click();
+  await page.getByRole("button", { name: "Use another account" }).click();
+  await logIn(page);
+  await expect(page.getByRole("heading", { name: "My credentials" })).toBeVisible();
+
+  // Only after a confirmation is this wallet deleted.
+  await openMenu(page);
+  await page.getByRole("button", { name: "Lock wallet" }).locator("visible=true").click();
+  const removal = page.getByRole("button", { name: "Remove this wallet from this browser" });
+  await removal.click();
   const dialog = page.getByRole("dialog");
   await expect(dialog).toContainText("are deleted from this device");
-  const confirm = dialog.getByRole("button", { name: "Reset wallet" });
+  const confirm = dialog.getByRole("button", { name: "Remove wallet" });
   await expect(confirm).toBeDisabled();
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await expect(page.getByRole("button", { name: "Unlock" })).toBeVisible();
-  await page.getByRole("button", { name: "Switch account or reset" }).click();
+  await removal.click();
   await dialog.getByRole("textbox").fill("DELETE");
   await confirm.click();
-  await expect(page).toHaveURL(/\/wallet\/setup/);
+  await expect(page).toHaveURL(/\/wallet\/setup\?mode=signup/);
   await page.getByLabel("Username").fill("sam");
   await page.getByLabel("Passphrase", { exact: true }).fill(PASSPHRASE);
   await page.getByLabel("Repeat passphrase").fill(PASSPHRASE);
@@ -213,17 +227,16 @@ test("TE-57 after signing out the wallet form is empty, and Backspace is never u
 
   await page.goto("/wallet/unlock");
   // Give the page time to read the wallet on this device: the stored name must not appear.
-  await expect(page.getByRole("button", { name: "Unlock" })).toBeEnabled();
+  await expect(page).toHaveURL(/\/wallet\/setup\?mode=login/);
+  await expect(page.getByRole("button", { name: "Log in" })).toBeEnabled();
   await page.waitForTimeout(1_000);
   await expect(page.getByLabel("Passphrase")).toHaveValue("");
   await typesAndDeletes(page, page.getByLabel("Username"), "alex", "sam");
-  // The stored name still decides: another name does not open the wallet, the right one does.
+  // The name decides: another name does not open the wallet, the right one does.
   await page.getByLabel("Passphrase").fill(PASSPHRASE);
-  await page.getByRole("button", { name: "Unlock" }).click();
-  await expect(page.getByText("Incorrect username or passphrase. Try again.")).toBeVisible();
-  await page.getByLabel("Username").fill("alex");
-  await page.getByLabel("Passphrase").fill(PASSPHRASE);
-  await page.getByRole("button", { name: "Unlock" }).click();
+  await page.getByRole("button", { name: "Log in" }).click();
+  await expect(page.getByText("Username or passphrase is wrong.")).toBeVisible();
+  await logIn(page);
   await expect(page.getByRole("heading", { name: "My credentials" })).toBeVisible();
   await page.context().close();
 });

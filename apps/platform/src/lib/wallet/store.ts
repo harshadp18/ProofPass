@@ -9,10 +9,22 @@ import {
   LOCKOUT_COOLDOWN_MS,
   MAX_FAILED_ATTEMPTS,
 } from "@/lib/store-constants";
-import { ApiError } from "@/lib/api-client";
+import { normalUsername } from "@proofpass/core/username";
+import { ApiError, messageOf } from "@/lib/api-client";
 import { isWalletSyncEnabled } from "@/lib/features";
 import { clearPendingOffer } from "./links";
-import { connectSync, endSession, followWallet, openWallet, pushChanges, signUp, type LockReason } from "./sync";
+import {
+  changePassphrase,
+  connectSync,
+  endSession,
+  followWallet,
+  openWallet,
+  pushChanges,
+  signUp,
+  TooLargeError,
+  uploadLocalWallet,
+  type LockReason,
+} from "./sync";
 import * as disk from "./vault";
 import {
   VaultError,
@@ -26,8 +38,14 @@ import {
 
 const MAX_OPEN_REQUESTS = 20;
 const WRONG_PASSPHRASE = "Wrong passphrase, or the wallet data has been changed.";
-const WRONG_ACCOUNT = "Incorrect username or passphrase. Try again.";
+const OTHER_ACCOUNT = "Incorrect username or passphrase. Try again.";
+export const WRONG_ACCOUNT = "Username or passphrase is wrong.";
+export const NAME_TAKEN = "This username is taken. If it is yours, log in instead.";
+export const BAD_USERNAME =
+  "Choose a username (3–32 characters: letters, numbers, . _ -). Start and end with a letter or number.";
+const UNREADABLE = "Your wallet data could not be read.";
 
+export type Result = { ok: true } | { ok: false; error: string };
 export type WalletStatus = "LOADING" | "UNAVAILABLE" | "NO_VAULT" | "LOCKED" | "UNLOCKED";
 
 interface WalletState {
@@ -52,7 +70,12 @@ interface WalletState {
   init: () => Promise<void>;
   /** `mailboxes` come with a wallet account (DV-52), which is never synced. */
   create: (passphrase: string, username: string, mailboxes?: Record<string, string>) => Promise<void>;
-  unlock: (passphrase: string, username: string) => Promise<{ ok: true } | { ok: false; error: string }>;
+  /** After "Lock" only for the same account; after "Sign out" for any, here or on the server. */
+  unlock: (passphrase: string, username: string) => Promise<Result>;
+  /** Gives a wallet that is only on this device its encrypted copy on the server. */
+  turnOnSync: (username: string, passphrase: string) => Promise<Result>;
+  /** Only for a synced wallet. `known: false`: the connection dropped, and either may be right now. */
+  changePassphrase: (present: string, next: string) => Promise<{ ok: true; known: boolean } | { ok: false; error: string }>;
   lock: () => void;
   /**
    * Forgets the account and everything decrypted, in every tab. The encrypted wallet stays here. The
@@ -100,7 +123,15 @@ const NOBODY = { ...CLOSED, accountId: null, username: null, lockReason: null };
 
 /** Tells the other tabs which account is open now; null: none. */
 let accountChannel: BroadcastChannel | null = null;
-const announce = (accountId: string | null) => accountChannel?.postMessage({ accountId });
+interface AccountNews {
+  accountId: string | null;
+  /** The wallet has a new key: another tab with the same account must open it again. */
+  replaced: boolean;
+}
+const announce = (accountId: string | null, replaced = false) =>
+  accountChannel?.postMessage({ accountId, replaced } satisfies AccountNews);
+/** While a wallet gets a new key, a change waits for it instead of failing with the old one. */
+let replacing: Promise<unknown> = Promise.resolve();
 let reads = 0;
 
 /** Takes ids out of the wallet for good, on every device. */
@@ -120,6 +151,7 @@ const remove = (vault: VaultPlain, ids: string[]): VaultPlain => {
 export const useWalletStore = create<WalletState>((set, get) => {
   /** Changes the stored vault; the wallet locks when its data can no longer be opened. */
   async function update(change: (vault: VaultPlain) => VaultPlain): Promise<void> {
+    await replacing;
     const { key, accountId } = get();
     if (!key || !accountId) throw new VaultError("VAULT_LOCKED");
     try {
@@ -141,7 +173,7 @@ export const useWalletStore = create<WalletState>((set, get) => {
   connectSync({ show, lock: lockFor });
 
   /** One account is open at a time: this replaces everything that belonged to another one. */
-  function enter(wallet: OpenWallet): void {
+  function enter(wallet: OpenWallet, replaced = false): void {
     const before = get().key && get().accountId;
     if (before && before !== wallet.id) clearPendingOffer();
     set({
@@ -157,7 +189,7 @@ export const useWalletStore = create<WalletState>((set, get) => {
       failedAttempts: 0,
       cooldownUntil: null,
     });
-    announce(wallet.id);
+    announce(wallet.id, replaced);
     followWallet(wallet);
   }
   const failed = (error: string) => {
@@ -216,20 +248,79 @@ export const useWalletStore = create<WalletState>((set, get) => {
       if (cooldownUntil && Date.now() < cooldownUntil)
         return { ok: false, error: "Too many wrong attempts. Wait 30 seconds before trying again." };
       const locked = get().username;
-      if (locked && username && !disk.sameAccount(username, locked)) return failed(WRONG_ACCOUNT);
+      if (locked && username && !disk.sameAccount(username, locked)) return failed(OTHER_ACCOUNT);
       const name = locked ?? username;
       if (!name) return failed(WRONG_ACCOUNT);
       try {
         enter(await openWallet(name, passphrase));
         return { ok: true };
       } catch (e) {
-        if (e instanceof ApiError) return { ok: false, error: e.message };
+        // The server was asked only because this browser does not have the wallet.
+        if (e instanceof ApiError)
+          return {
+            ok: false,
+            error:
+              e.code === "NETWORK"
+                ? "Connect to the internet to open your wallet here for the first time."
+                : e.message,
+          };
         const code = e instanceof VaultError ? e.code : null;
         if (code === "NO_WALLET") return failed(WRONG_ACCOUNT);
         if (code === "WRONG_PASSPHRASE") return failed(locked ? WRONG_PASSPHRASE : WRONG_ACCOUNT);
-        if (code && code !== "IDB_UNAVAILABLE")
-          return { ok: false, error: "Your wallet data could not be read. Nothing was changed." };
+        if (code === "OTHER_WALLET")
+          return {
+            ok: false,
+            error: "This browser has another wallet with this username. Open it with its own passphrase.",
+          };
+        if (code && code !== "IDB_UNAVAILABLE") return { ok: false, error: UNREADABLE };
         return { ok: false, error: "This browser blocks wallet storage. Use a normal browser window." };
+      }
+    },
+
+    turnOnSync: async (username, passphrase) => {
+      const { key, accountId, username: present } = get();
+      if (!key || !accountId || !present) throw new VaultError("VAULT_LOCKED");
+      const local = { id: accountId, key };
+      const name = normalUsername(username);
+      if (!name) return { ok: false, error: BAD_USERNAME };
+      const taken = "This username is taken. Choose another one.";
+      try {
+        await disk.checkPassphraseOf(accountId, present, passphrase);
+      } catch {
+        return { ok: false, error: WRONG_PASSPHRASE };
+      }
+      try {
+        if (!disk.sameAccount(name, present) && (await disk.findWallet(name))) return { ok: false, error: taken };
+        const account = await uploadLocalWallet(local, name, passphrase);
+        const replaced = disk.replaceWithSynced(local, name, account.key, account.remote).then((wallet) => {
+          if (get().key === key) enter(wallet, true);
+          // Locked meanwhile: the name on the unlock page may be another one now.
+          else if (get().accountId === local.id && get().status === "LOCKED") set({ accountId: wallet.id, username: name });
+        });
+        replacing = replaced.catch(() => undefined);
+        await replaced;
+        return { ok: true };
+      } catch (e) {
+        if (e instanceof TooLargeError) return { ok: false, error: "This wallet is too large to sync." };
+        if (e instanceof VaultError)
+          return { ok: false, error: e.code === "WRONG_PASSPHRASE" || e.code === "OTHER_WALLET" ? taken : UNREADABLE };
+        return { ok: false, error: messageOf(e) };
+      }
+    },
+
+    changePassphrase: async (present, next) => {
+      const { accountId, username, key } = get();
+      if (!key || !accountId || !username) throw new VaultError("VAULT_LOCKED");
+      try {
+        const result = await changePassphrase({ id: accountId, name: username }, present, next);
+        return { ok: true, known: result === "CHANGED" };
+      } catch (e) {
+        if (e instanceof VaultError)
+          return { ok: false, error: e.code === "WRONG_PASSPHRASE" ? "The current passphrase is wrong." : UNREADABLE };
+        // It opened the copy here, but not the account.
+        if (e instanceof ApiError && e.code === "INVALID_CREDENTIALS" && get().key === key)
+          lockFor("PASSPHRASE_CHANGED");
+        return { ok: false, error: messageOf(e) };
       }
     },
 
@@ -252,7 +343,8 @@ export const useWalletStore = create<WalletState>((set, get) => {
       followWallet(null);
       await disk.removeWallet(get().accountId);
       clearPendingOffer();
-      set({ ...NOBODY, status: "NO_VAULT", failedAttempts: 0, cooldownUntil: null });
+      const { exists } = await disk.readDevice();
+      set({ ...NOBODY, status: exists ? "LOCKED" : "NO_VAULT", failedAttempts: 0, cooldownUntil: null });
       announce(null);
       endSession();
     },
@@ -338,9 +430,9 @@ export const useScans = () => useWalletStore((s) => s.vault?.scans ?? NO_SCANS);
 /** Another tab opened another account, or signed out: this one forgets its own and reads the device. */
 function startAccountChannel(): void {
   accountChannel = new BroadcastChannel("proofpass-wallet");
-  accountChannel.onmessage = ({ data }: MessageEvent<{ accountId: string | null }>) => {
+  accountChannel.onmessage = ({ data }: MessageEvent<AccountNews>) => {
     const { accountId, init } = useWalletStore.getState();
-    if (data.accountId !== null && data.accountId === accountId) return;
+    if (!data.replaced && data.accountId !== null && data.accountId === accountId) return;
     clearPendingOffer();
     followWallet(null);
     useWalletStore.setState({ ...NOBODY, status: "LOADING" });

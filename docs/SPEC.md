@@ -2296,7 +2296,7 @@ Each feature lists: flow, frontend (routes, components, state), backend (endpoin
 
 ## 9.4 F-04 Wallet vault
 
-> DV-80 changes this section: the IndexedDB database has version 2 with one record for each account in the store `wallets`; the plaintext has version 3 with `removed` and `receipts`; a wallet with a username can be a copy of an encrypted vault on the server. `docs/WALLET_SYNC_PLAN.md` holds the design until this section is rewritten.
+> DV-80 changes this section: the IndexedDB database has version 2 with one record for each account in the store `wallets`; the plaintext has version 3 with `removed` and `receipts`; a wallet with a username can be a copy of an encrypted vault on the server; the setup page has one login form for every account; the unlock page has "Use another account" and "Remove this wallet from this browser"; the passphrase of a synced wallet can be changed in Settings. `docs/WALLET_SYNC_PLAN.md` holds the design until this section is rewritten.
 
 **Storage** (`lib/wallet/vault.ts`), IndexedDB database `proofpass-wallet`, version 1, object stores:
 - `meta` (key `"vault"`): `{ v: 1, kdf: { name: "PBKDF2", hash: "SHA-256", iterations: 600000, salt: base64url(16 bytes) }, iv: base64url(12 bytes), ciphertext: base64url, createdAt: Iso }`.

@@ -53,6 +53,22 @@ describe("the format", () => {
     await expect(derive("student001@demo.proofpass", PASSPHRASE, salt)).rejects.toThrow("BAD_USERNAME");
   });
 
+  it("wraps the same vault key again for a new passphrase, and the old one opens nothing any more", async () => {
+    const { wrapKey, wrapped, key } = await newVault();
+    const box = await core.seal(core.emptyVault(), key, meta);
+    const next = await derive("alex", `${PASSPHRASE} new`, randomB64u(16));
+    const nextMeta = { ...meta, keyEpoch: 2 };
+    const from = { wrapKey, meta };
+    const to = { wrapKey: next.wrapKey, meta: nextMeta };
+    const again = await core.rewrapVaultKey(wrapped, from, to);
+    const same = await core.unwrapVaultKey(again, next.wrapKey, nextMeta);
+    expect(await core.open(box, same, meta)).toEqual(core.emptyVault());
+    await expect(core.unwrapVaultKey(again, wrapKey, nextMeta)).rejects.toThrow();
+    await expect(core.unwrapVaultKey(again, next.wrapKey, meta)).rejects.toThrow();
+    // A wrong present passphrase gives no key that could be stored.
+    await expect(core.rewrapVaultKey(wrapped, { wrapKey: next.wrapKey, meta }, to)).rejects.toThrow();
+  });
+
   it("opens a vault only unchanged, for its own id, version and place", async () => {
     const { key } = await newVault();
     const plain = { ...core.emptyVault(), mailboxes: { a: "b" } };

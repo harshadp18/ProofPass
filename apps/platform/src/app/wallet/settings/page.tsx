@@ -3,15 +3,18 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { WalletShell } from "@/components/WalletShell";
+import { ChangePassphrase, SyncNotice } from "@/components/WalletSync";
 import { Banner, Button, Card, ConfirmDialog, LinkButton } from "@/components/ui";
 import { LockIcon, SettingsIcon } from "@/components/ui/icons";
 import { useCredentials, useWalletStore } from "@/lib/wallet/store";
+import { useSyncStore } from "@/lib/wallet/sync";
 
 export default function WalletSettingsPage() {
   const router = useRouter();
   const credentials = useCredentials();
   const receipts = useWalletStore((s) => s.receipts);
   const mailboxes = useWalletStore((s) => s.vault?.mailboxes) ?? {};
+  const synced = useSyncStore((s) => s.state !== "OFF");
   const persisted = useWalletStore((s) => s.persisted);
   const lock = useWalletStore((s) => s.lock);
   const reset = useWalletStore((s) => s.reset);
@@ -45,10 +48,12 @@ export default function WalletSettingsPage() {
               This device
             </p>
             <h2 className="mt-1 font-display text-[17px] font-semibold text-ink">
-              Browser-local encrypted vault
+              {synced ? "End-to-end encrypted vault" : "Browser-local encrypted vault"}
             </h2>
             <p className="mt-1 text-[14px] leading-[21px] text-muted">
-              Your credentials are encrypted in this browser&apos;s IndexedDB using AES-256-GCM and a PBKDF2-SHA-256 (600,000 rounds) key derived from your passphrase. ProofPass servers never hold your passphrase or credentials.
+              {synced
+                ? "Your credentials are encrypted in this browser using AES-256-GCM. The key is protected by your passphrase (PBKDF2-SHA-256, 1,000,000 rounds). ProofPass stores an encrypted copy that it cannot read. Nobody can recover a forgotten passphrase."
+                : "Your credentials are encrypted in this browser's IndexedDB using AES-256-GCM and a PBKDF2-SHA-256 (600,000 rounds) key derived from your passphrase. ProofPass servers never hold your passphrase or credentials."}
             </p>
           </div>
 
@@ -79,6 +84,7 @@ export default function WalletSettingsPage() {
             </div>
           </dl>
 
+          <SyncNotice detailed />
           <Banner tone="info" animate={false}>
             Auto-locks automatically after 5 minutes idle or 60 seconds in a hidden tab.
           </Banner>
@@ -88,6 +94,8 @@ export default function WalletSettingsPage() {
             </Banner>
           )}
         </Card>
+
+        <ChangePassphrase />
 
         <Card surface="solid" padded="lg" className="flex flex-col gap-3">
           <h2 className="font-display text-[17px] font-semibold text-ink">
