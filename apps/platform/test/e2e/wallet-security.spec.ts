@@ -122,13 +122,15 @@ test("TE-13 a changed vault cannot be unlocked and nothing is decrypted", async 
       open.onsuccess = () => resolve(open.result);
       open.onerror = () => reject(open.error);
     });
-    const store = db.transaction("meta", "readwrite").objectStore("meta");
+    const store = db.transaction("wallets", "readwrite").objectStore("wallets");
     await new Promise<void>((resolve, reject) => {
-      const read = store.get("vault");
+      // The only wallet of this browser.
+      const read = store.openCursor();
       read.onsuccess = () => {
-        const record = read.result as { ciphertext: string };
+        const cursor = read.result!;
+        const record = cursor.value as { ciphertext: string };
         const first = record.ciphertext[0] === "A" ? "B" : "A";
-        const write = store.put({ ...record, ciphertext: first + record.ciphertext.slice(1) }, "vault");
+        const write = cursor.update({ ...record, ciphertext: first + record.ciphertext.slice(1) });
         write.onsuccess = () => resolve();
         write.onerror = () => reject(write.error);
       };

@@ -1,0 +1,312 @@
+/** TE-59: one wallet on two devices (DV-80). Only with `E2E_WALLET_SYNC=true`. */
+import { randomBytes } from "node:crypto";
+import { expect, test, type Page, type Route } from "@playwright/test";
+import postgres from "postgres";
+import * as core from "../../src/lib/wallet/vault-core";
+import { urlFor } from "../integration/test-env";
+import { PLATFORM } from "./env";
+import { PASSPHRASE } from "./helpers";
+import {
+  act,
+  addCredential,
+  create,
+  device,
+  dump,
+  expectSync,
+  finishRequest,
+  look,
+  openWalletPage,
+  pullNow,
+  removeCredential,
+  uniqueName,
+  unlockAs,
+} from "./wallet-hooks";
+
+test.skip(process.env.E2E_WALLET_SYNC !== "true", "E2E_WALLET_SYNC is not set");
+
+const VAULT = "**/api/v1/vault";
+const NEW = `${PASSPHRASE} new`;
+const wrongAccount = "Incorrect username or passphrase. Try again.";
+const sql = postgres(urlFor("pp_platform"), { max: 1 });
+test.afterAll(() => sql.end());
+const vaultCount = async () => Number((await sql`select count(*) from platform.holder_vaults`)[0]!.count);
+const close = (...pages: Page[]) => Promise.all(pages.map((p) => p.context().close()));
+const has = (page: Page, ids: string[]) =>
+  expect.poll(async () => (await look(page)).credentials, { timeout: 20_000 }).toEqual([...ids].sort());
+
+/** Cuts this device off from the vault API. The pages themselves keep loading, as `next dev` needs. */
+const setOffline = (page: Page, offline: boolean) =>
+  offline
+    ? page.context().route("**/api/v1/vault{,/**}", (route) => route.abort())
+    : page.context().unroute("**/api/v1/vault{,/**}");
+
+/** The same account, open on two devices. */
+async function twoDevices(browser: Parameters<typeof device>[0]) {
+  const [mac, phone] = [await device(browser), await device(browser)];
+  const name = uniqueName();
+  expect(await create(mac, name)).toBe("ok");
+  const first = await addCredential(mac);
+  await expectSync(mac, "SYNCED");
+  expect(await unlockAs(phone, name)).toBe("ok");
+  await expectSync(phone, "SYNCED");
+  return { mac, phone, name, first };
+}
+/** Another device changes the passphrase. There is no screen for it yet, so the API is called. */
+async function changePassphrase(page: Page, name: string): Promise<void> {
+  const post = async (path: string, data: object) => {
+    const res = await page.request.post(`/api/v1/vault/${path}`, { data, headers: { origin: PLATFORM } });
+    expect(res.ok()).toBe(true);
+    return (await res.json()) as Record<string, never>;
+  };
+  const { salt } = await post("params", { username: name });
+  const old = await core.deriveKeys(name, PASSPHRASE, salt!, 1);
+  const vault = await post("login", { username: name, authKey: old.authKey });
+  const { vaultId, wrapped, keyEpoch } = vault as unknown as { vaultId: string; wrapped: core.Box; keyEpoch: number };
+  // The raw vault key is needed once, to wrap it again.
+  const u = (s: string) => Buffer.from(s, "base64url");
+  const aad = new TextEncoder().encode(`proofpass/key/v1|1|${vaultId}|${keyEpoch}`);
+  const raw = await crypto.subtle.decrypt({ name: "AES-GCM", iv: u(wrapped.iv), additionalData: aad }, old.wrapKey, u(wrapped.ct));
+  const newSalt = randomBytes(16).toString("base64url");
+  const next = await core.deriveKeys(name, NEW, newSalt, 1);
+  const meta = { suite: 1, vaultId, keyEpoch: keyEpoch + 1 };
+  await post("rekey", {
+    currentAuthKey: old.authKey,
+    suite: 1,
+    salt: newSalt,
+    authKey: next.authKey,
+    keyEpoch: meta.keyEpoch,
+    wrapped: await core.wrapVaultKey(new Uint8Array(raw), next.wrapKey, meta),
+  });
+}
+
+test("TE-59 a second device gets the same wallet with the same keys, and later changes both ways", async ({ browser }) => {
+  const { mac, phone, name, first } = await twoDevices(browser);
+  expect((await look(phone)).credentials).toEqual([first]);
+  expect((await look(phone)).keys).toEqual((await look(mac)).keys);
+
+  await finishRequest(mac, "R".repeat(22));
+  const second = await addCredential(phone);
+  for (const page of [mac, phone]) await expectSync(page, "SYNCED");
+  await pullNow(mac);
+  await has(mac, [first, second]);
+  await pullNow(phone);
+  await expect.poll(async () => (await look(phone)).receipts).toEqual(["R".repeat(22)]);
+
+  // Nothing readable is stored on the device or on the server.
+  await act(phone, "signOut");
+  const rows = await sql`select * from platform.holder_vaults v left join platform.holder_vault_history h using (vault_id)`;
+  const stored = JSON.stringify([await dump(phone), rows]);
+  for (const secret of [name, PASSPHRASE, "Zebra", "Shop", first]) expect(stored).not.toContain(secret);
+  await close(mac, phone);
+});
+
+test("TE-59 two changes at the same moment are both kept", async ({ browser }) => {
+  const { mac, phone, first } = await twoDevices(browser);
+  const added = await Promise.all([mac, phone, mac, phone].map((page) => addCredential(page)));
+  for (const page of [mac, phone]) await expectSync(page, "SYNCED");
+  for (const page of [mac, phone]) await pullNow(page);
+  for (const page of [mac, phone]) await has(page, [first, ...added]);
+  await close(mac, phone);
+});
+
+test("TE-59 nothing is lost and nothing comes back after a time offline", async ({ browser }) => {
+  const { mac, phone, first } = await twoDevices(browser);
+  await setOffline(phone, true);
+  const offline = await addCredential(phone);
+  await expectSync(phone, "WAITING");
+  await removeCredential(mac, first);
+  await expectSync(mac, "SYNCED");
+  // It still opens here without the network.
+  await act(phone, "lock");
+  expect(await unlockAs(phone, "")).toBe("ok");
+  await has(phone, [first, offline]);
+  await setOffline(phone, false);
+  await pullNow(phone);
+  await expectSync(phone, "SYNCED");
+  await pullNow(mac);
+  for (const page of [mac, phone]) await has(page, [offline]);
+  await close(mac, phone);
+});
+
+test("TE-59 a change during an upload is uploaded too, and a lost answer repeats nothing", async ({ browser }) => {
+  const { mac, phone, first } = await twoDevices(browser);
+  let release = () => {};
+  const held = new Promise<void>((done) => (release = done));
+  let writes = 0;
+  const hold = async (route: Route) => {
+    if (route.request().method() !== "PUT") return route.continue();
+    writes++;
+    if (writes === 1) await held;
+    // The server has the second one, but its answer never arrives.
+    if (writes === 2) {
+      await route.fetch();
+      return route.abort();
+    }
+    return route.continue();
+  };
+  await mac.context().route(VAULT, hold);
+  const one = await addCredential(mac);
+  await expect.poll(() => writes).toBe(1);
+  const two = await addCredential(mac);
+  release();
+  // The third try finds its own second one on the server and merges with it.
+  await expect.poll(() => writes).toBeGreaterThan(2);
+  await expectSync(mac, "SYNCED");
+  await pullNow(phone);
+  for (const page of [mac, phone]) await has(page, [first, one, two]);
+  await close(mac, phone);
+});
+
+test("TE-59 a login that fails creates nothing, here or on the server", async ({ browser }) => {
+  const [mac, phone] = [await device(browser), await device(browser)];
+  const name = uniqueName();
+  expect(await create(mac, name)).toBe("ok");
+  const before = await vaultCount();
+  expect(await unlockAs(phone, name, `${PASSPHRASE}s`)).toBe(wrongAccount);
+  expect(await unlockAs(phone, uniqueName())).toBe(wrongAccount);
+  // The same name again.
+  expect(await create(phone, name.toUpperCase(), NEW)).toBe("ALREADY_EXISTS");
+  await setOffline(phone, true);
+  expect(await unlockAs(phone, name)).toContain("Could not reach the server");
+  expect(await create(phone, uniqueName())).toBe("NETWORK");
+  expect((await dump(phone)).stores.wallets).toEqual([]);
+  expect(await vaultCount()).toBe(before);
+  // A wallet email stays on this device.
+  await setOffline(phone, false);
+  expect(await create(phone, `${uniqueName()}@demo.proofpass`, PASSPHRASE, {})).toBe("ok");
+  await addCredential(phone);
+  expect((await look(phone)).sync).toBe("OFF");
+  expect(await vaultCount()).toBe(before);
+  await close(mac, phone);
+});
+
+test("TE-59 after a new passphrase elsewhere the old one locks this device, and nothing is lost", async ({ browser }) => {
+  const { mac, phone, name, first } = await twoDevices(browser);
+  await setOffline(phone, true);
+  const offline = await addCredential(phone);
+  await act(phone, "lock");
+  await changePassphrase(mac, name);
+  await setOffline(phone, false);
+
+  expect(await unlockAs(phone, name)).toBe("ok");
+  await expect.poll(async () => (await look(phone)).lockReason).toBe("PASSPHRASE_CHANGED");
+  expect(await look(phone)).toMatchObject({ status: "LOCKED", hasKey: false, credentials: [] });
+  expect(await unlockAs(phone, name, NEW)).toBe("ok");
+  await has(phone, [first, offline]);
+  await expectSync(phone, "SYNCED");
+  // From now on the new one opens it here too, also without the network.
+  await setOffline(phone, true);
+  await act(phone, "lock");
+  expect(await unlockAs(phone, name)).not.toBe("ok");
+  expect(await unlockAs(phone, name, NEW)).toBe("ok");
+  await close(mac, phone);
+});
+
+test("TE-59 an older copy from the server is refused and changes nothing", async ({ browser }) => {
+  const { mac, phone, first } = await twoDevices(browser);
+  const old: unknown = await (await phone.request.get("/api/v1/vault")).json();
+  const second = await addCredential(phone);
+  await expectSync(phone, "SYNCED");
+  const before = (await dump(phone)).stores.wallets;
+  await phone.context().route(VAULT, (route) =>
+    route.request().method() === "GET" ? route.fulfill({ json: old }) : route.continue(),
+  );
+  await pullNow(phone);
+  await expectSync(phone, "ROLLED_BACK");
+  expect((await dump(phone)).stores.wallets).toEqual(before);
+  await has(phone, [first, second]);
+
+  // A changed copy with a higher version is not accepted either.
+  await phone.context().unroute(VAULT);
+  await phone.context().route(VAULT, (route) =>
+    route.request().method() === "GET" ? route.fulfill({ json: { ...(old as object), version: 99 } }) : route.continue(),
+  );
+  await pullNow(phone);
+  await expectSync(phone, "UNREADABLE");
+  expect((await dump(phone)).stores.wallets).toEqual(before);
+  await close(mac, phone);
+});
+
+test("TE-59 the session is renewed while it is used, and its end locks the wallet", async ({ browser }) => {
+  const { mac, phone, name, first } = await twoDevices(browser);
+  const cookie = async () => (await phone.context().cookies(`${PLATFORM}/api/v1/vault`)).find((c) => c.name === "pp_vault");
+  expect(await phone.context().cookies(`${PLATFORM}/api/v1/requests/x`)).toEqual([]);
+  const before = (await cookie())!.expires;
+  await phone.waitForTimeout(2_100);
+  const read = phone.waitForResponse((r) => new URL(r.url()).pathname === "/api/v1/vault");
+  await pullNow(phone);
+  expect((await read).status()).toBe(304);
+  await expect.poll(async () => (await cookie())!.expires - before).toBeGreaterThan(1.5);
+
+  // The twelve hours are over.
+  const { vaultId } = (await (await phone.request.get("/api/v1/vault")).json()) as { vaultId: string };
+  await sql`update platform.holder_sessions set expires_at = now() where vault_id = ${vaultId}`;
+  await pullNow(phone);
+  await expect.poll(async () => (await look(phone)).lockReason).toBe("SESSION_ENDED");
+  expect(await look(phone)).toMatchObject({ status: "LOCKED", hasKey: false, username: name });
+  expect(await unlockAs(phone, "")).toBe("ok");
+  await expectSync(phone, "SYNCED");
+
+  // Opened without the server and without a session: it stays usable and only says so.
+  await act(phone, "lock");
+  await phone.context().clearCookies();
+  await setOffline(phone, true);
+  expect(await unlockAs(phone, "")).toBe("ok");
+  const offline = await addCredential(phone);
+  await setOffline(phone, false);
+  await pullNow(phone);
+  await expectSync(phone, "LOGIN_NEEDED");
+  await has(phone, [first, offline]);
+  await act(phone, "lock");
+  expect(await unlockAs(phone, "")).toBe("ok");
+  await expectSync(phone, "SYNCED");
+  await pullNow(mac);
+  await close(mac, phone);
+});
+
+test("TE-59 a slow upload of one account never reaches the vault of the next", async ({ browser }) => {
+  const page = await device(browser);
+  const [one, two] = [uniqueName(), uniqueName()];
+  expect(await create(page, one)).toBe("ok");
+  await expectSync(page, "SYNCED");
+  let release = () => {};
+  const held = new Promise<void>((done) => (release = done));
+  let writes = 0;
+  await page.context().route(VAULT, async (route) => {
+    if (route.request().method() === "PUT" && ++writes === 1) await held;
+    await route.continue();
+  });
+  const first = await addCredential(page);
+  await expect.poll(() => writes).toBe(1);
+  await act(page, "signOut");
+  const next = create(page, two);
+  await page.waitForTimeout(500);
+  release();
+  expect(await next).toBe("ok");
+  const second = await addCredential(page);
+  await expectSync(page, "SYNCED");
+  await has(page, [second]);
+
+  // Another device sees each account as it was left.
+  const phone = await device(browser);
+  expect(await unlockAs(phone, two)).toBe("ok");
+  await has(phone, [second]);
+  await act(phone, "signOut");
+  await openWalletPage(phone);
+  expect(await unlockAs(phone, one)).toBe("ok");
+  await has(phone, [first]);
+  await close(page, phone);
+});
+
+test("TE-59 a second tab shows what the first one synced", async ({ browser }) => {
+  const { mac, phone, name, first } = await twoDevices(browser);
+  const tab = await mac.context().newPage();
+  await openWalletPage(tab);
+  expect(await unlockAs(tab, name)).toBe("ok");
+  await expectSync(tab, "SYNCED");
+  const second = await addCredential(mac);
+  await expectSync(mac, "SYNCED");
+  await pullNow(tab);
+  await has(tab, [first, second]);
+  await close(mac, phone);
+});

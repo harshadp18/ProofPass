@@ -135,6 +135,9 @@ Status: `not started`, `in progress`, `done`, `deferred`. A feature is `done` on
 | TI-35 (same bytes under other names and types) | `apps/issuer/test/integration/attest.test.ts` |
 | TI-36 (encrypted wallets: routes, limits, races, switch) | `apps/platform/test/integration/holder-vaults.test.ts` |
 | TC-32 (one form of a username, vault schemas) | `packages/core/test/vault.test.ts` |
+| TI-37 (keys, format, 5,000 random merges) | `apps/platform/test/integration/vault-core.test.ts` |
+| TE-58 (several accounts in one browser, move of an old wallet) | `apps/platform/test/e2e/wallet-accounts.spec.ts` |
+| TE-59 (two devices; needs `E2E_WALLET_SYNC=true`) | `apps/platform/test/e2e/wallet-sync.spec.ts` |
 | Names compared in the wallet | `tests/names.test.ts` |
 | TE-50 (request for a signed document), TE-51 (forwarded files, saved again), TE-52 (another name) | `apps/platform/test/e2e/documents.spec.ts` |
 | TE-46 (picture becomes an unverified card, nothing sent), TE-47 (it answers no request), TE-48 (identity numbers), TE-49 (policy of `/ocr`), TE-53 (turned, tilted, large and forwarded photos), TE-54 (unknown page, HEIC, unsigned code), TE-55 (PDF of someone else), TE-56 (original PDF replaces the card) | `apps/platform/test/e2e/scan.spec.ts` |

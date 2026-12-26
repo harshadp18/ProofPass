@@ -22,6 +22,7 @@ import { forgive, ipHash, rateLimit, rateLimitIp } from "./rate-limit";
 
 const COOKIE_PATH = "/api/v1/vault";
 const SESSION_SECONDS = 60 * 60;
+const MAX_SESSION_SECONDS = 12 * 60 * 60;
 const HISTORY = 5;
 
 /** A route that does not exist while sync is off. */
@@ -60,20 +61,29 @@ const sameHash = (a: string, b: string) => timingSafeEqual(Buffer.from(a, "hex")
 const NO_HASH = "0".repeat(64);
 const wrong = () => new ApiError("INVALID_CREDENTIALS", "Username or passphrase is wrong.");
 
-/** Every try counts before the check, so parallel guesses can't slip through; a right one is forgiven. */
+/** Every try counts before the check, so parallel guesses can't slip through; all but failures are forgiven. */
 async function limitFailures<T>(req: Request, name: string, work: () => Promise<T>): Promise<T> {
   // One hash of both, so that no row connects an address with a name.
   const pair = createHash("sha256").update(`${name}|${ipHash(req)}`).digest("hex");
-  await rateLimit("vault-login", pair);
-  await rateLimit("vault-login-name", name);
+  const limits = [
+    ["vault-login", pair],
+    ["vault-login-name", name],
+    ["vault-login-ip", ipHash(req)],
+  ] as const;
+  let counted = 0;
   let failed = false;
   try {
+    for (const [limit, subject] of limits) {
+      counted++;
+      await rateLimit(limit, subject);
+    }
     return await work();
   } catch (e) {
     failed = e instanceof ApiError && e.code === "INVALID_CREDENTIALS";
     throw e;
   } finally {
-    if (!failed) await Promise.all([forgive("vault-login", pair), forgive("vault-login-name", name)]);
+    if (!failed)
+      await Promise.all(limits.slice(0, counted).map(([limit, subject]) => forgive(limit, subject)));
   }
 }
 
@@ -82,7 +92,7 @@ async function newSession(vaultId: string, on: Database | Tx): Promise<string> {
   await on.insert(holderSessions).values({
     tokenHash: await secretHashHex(token),
     vaultId,
-    expiresAt: new Date(Date.now() + SESSION_SECONDS * 1000),
+    expiresAt: sql`now() + make_interval(secs => ${SESSION_SECONDS})`,
   });
   return cookie(token, SESSION_SECONDS);
 }
@@ -154,13 +164,17 @@ export async function loginVault(
 }
 
 interface VaultSession {
+  token: string;
   tokenHash: string;
   vaultId: string;
   usernameHash: string;
   version: number;
 }
 
-/** 401 for a missing or expired session. */
+/**
+ * 401 for a missing or expired session, and for one of another vault than the wallet means: all tabs
+ * share the cookie, so a slow tab could otherwise write one account over another.
+ */
 async function requireSession(req: Request): Promise<VaultSession> {
   const token = sessionToken(req);
   if (!token) throw new ApiError("UNAUTHENTICATED");
@@ -176,13 +190,31 @@ async function requireSession(req: Request): Promise<VaultSession> {
     .innerJoin(vaults, eq(vaults.vaultId, holderSessions.vaultId))
     .where(eq(holderSessions.tokenHash, tokenHash));
   if (!row?.valid) throw new ApiError("UNAUTHENTICATED");
-  return { tokenHash, vaultId: row.vaultId, usernameHash: row.usernameHash, version: row.version };
+  if ((req.headers.get("x-vault-id") ?? row.vaultId) !== row.vaultId) throw new ApiError("UNAUTHENTICATED");
+  return { token, tokenHash, vaultId: row.vaultId, usernameHash: row.usernameHash, version: row.version };
+}
+
+/** Runs a call with a session and, when it worked, renews the session and its cookie. */
+export async function withVaultSession(
+  req: Request,
+  work: (session: VaultSession) => Promise<Response>,
+): Promise<Response> {
+  const session = await requireSession(req);
+  const res = await work(session);
+  const [row] = await db()
+    .update(holderSessions)
+    .set({
+      expiresAt: sql`least(now() + make_interval(secs => ${SESSION_SECONDS}), ${holderSessions.createdAt} + make_interval(secs => ${MAX_SESSION_SECONDS}))`,
+    })
+    .where(eq(holderSessions.tokenHash, session.tokenHash))
+    .returning({ left: sql<number>`ceil(extract(epoch from ${holderSessions.expiresAt} - now()))::int` });
+  if (row) res.headers.append("Set-Cookie", cookie(session.token, Math.max(0, row.left)));
+  return res;
 }
 
 const etag = (version: number) => `"${version}"`;
 
-export async function readVault(req: Request): Promise<Response> {
-  const session = await requireSession(req);
+export async function readVault(req: Request, session: VaultSession): Promise<Response> {
   // A proxy that compresses the answer makes the tag weak.
   const known = /^(?:W\/)?"?(\d+)"?$/.exec(req.headers.get("if-none-match")?.trim() ?? "")?.[1];
   if (known === String(session.version))
@@ -191,10 +223,6 @@ export async function readVault(req: Request): Promise<Response> {
   if (!row) throw new ApiError("UNAUTHENTICATED");
   return Response.json(toResponse(row), { headers: { ETag: etag(row.version) } });
 }
-
-/** For the routes with a large body: the session is checked before the body is read. */
-export const requireVaultSession = async (req: Request): Promise<string> =>
-  (await requireSession(req)).vaultId;
 
 export async function writeVault(vaultId: string, body: VaultPutRequest): Promise<number> {
   const { baseVersion, box } = body;
@@ -232,8 +260,11 @@ async function confirmed(tx: Tx, vaultId: string, authKey: string): Promise<{ ke
 }
 
 /** A new passphrase: the same vault key, wrapped again. Every other device must log in again. */
-export async function rekeyVault(req: Request, body: VaultRekeyRequest): Promise<void> {
-  const session = await requireSession(req);
+export async function rekeyVault(
+  req: Request,
+  session: VaultSession,
+  body: VaultRekeyRequest,
+): Promise<void> {
   const authHash = await secretHashHex(body.authKey);
   await limitFailures(req, session.usernameHash, () =>
     db().transaction(async (tx) => {

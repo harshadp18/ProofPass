@@ -65,11 +65,17 @@ async function readOffers(origin: string, secret: string): Promise<InboxOffer[]>
   return items.map((item) => ({ ...item, iss: origin, issuerName: issuer.name }));
 }
 
-let running: Promise<void> | null = null;
+// Another account, or none, must never see what arrived for the last one.
+useWalletStore.subscribe((now, before) => {
+  if (now.key !== before.key) useInboxStore.setState(EMPTY);
+});
+
+let running: { key: CryptoKey | null; done: Promise<void> } | null = null;
 /** An origin that does not answer keeps what it said last time. */
 export function refreshInbox(): Promise<void> {
-  running ??= (async () => {
-    const { vault, key } = useWalletStore.getState();
+  const { vault, key } = useWalletStore.getState();
+  if (running?.key === key) return running.done;
+  const done = (async () => {
     const platform = platformOrigin();
     const mailboxes = Object.entries(vault?.mailboxes ?? {});
     const now = useInboxStore.getState();
@@ -88,8 +94,11 @@ export function refreshInbox(): Promise<void> {
     ]);
     if (key && useWalletStore.getState().key === key)
       useInboxStore.setState({ requests, offers: offers.flat() });
-  })().finally(() => (running = null));
-  return running;
+  })().finally(() => {
+    if (running?.key === key) running = null;
+  });
+  running = { key, done };
+  return done;
 }
 
 /** Polls while the wallet is unlocked and its tab is visible. It does not count as activity. */

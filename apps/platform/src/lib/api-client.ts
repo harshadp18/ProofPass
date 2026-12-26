@@ -14,20 +14,28 @@ export class ApiError extends Error {
 }
 
 export interface ApiOptions {
-  method?: "GET" | "POST";
+  method?: "GET" | "POST" | "PUT" | "DELETE";
   /** JSON, or a form with a file. */
   body?: unknown;
   headers?: Record<string, string>;
+  signal?: AbortSignal;
 }
 
 /** Calls an API of this app (a path) or of an issuer (a URL) and checks the answer (SPEC §10.4). */
 export async function apiFetch<S extends z.ZodType>(
   url: string,
+  options: ApiOptions & { schema: S; allowNotModified: true },
+): Promise<z.output<S> | null>;
+export async function apiFetch<S extends z.ZodType>(
+  url: string,
   options: ApiOptions & { schema: S },
 ): Promise<z.output<S>>;
 export async function apiFetch(url: string, options?: ApiOptions): Promise<void>;
-export async function apiFetch(url: string, options: ApiOptions & { schema?: z.ZodType } = {}) {
-  const { method = "GET", body, headers, schema } = options;
+export async function apiFetch(
+  url: string,
+  options: ApiOptions & { schema?: z.ZodType; allowNotModified?: true } = {},
+) {
+  const { method = "GET", body, headers, schema, signal, allowNotModified } = options;
   const isForm = body instanceof FormData;
   let status = 0;
   let json: unknown;
@@ -38,8 +46,11 @@ export async function apiFetch(url: string, options: ApiOptions & { schema?: z.Z
       body: isForm ? body : body === undefined ? undefined : JSON.stringify(body),
       cache: "no-store",
       referrerPolicy: "no-referrer",
+      signal,
     });
     status = res.status;
+    // The answer to `If-None-Match`: null for the caller.
+    if (status === 304 && allowNotModified) return null;
     if (res.ok && !schema) return undefined;
     json = await res.json();
   } catch {

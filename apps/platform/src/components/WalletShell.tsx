@@ -140,7 +140,7 @@ export function WalletShell({
     router.replace("/wallet/unlock");
   }
   function handleSignOut() {
-    signOut();
+    void signOut().catch(() => undefined);
     router.replace("/");
   }
 

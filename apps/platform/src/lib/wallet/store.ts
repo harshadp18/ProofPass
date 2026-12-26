@@ -9,10 +9,14 @@ import {
   LOCKOUT_COOLDOWN_MS,
   MAX_FAILED_ATTEMPTS,
 } from "@/lib/store-constants";
+import { ApiError } from "@/lib/api-client";
+import { isWalletSyncEnabled } from "@/lib/features";
 import { clearPendingOffer } from "./links";
+import { connectSync, endSession, followWallet, openWallet, pushChanges, signUp, type LockReason } from "./sync";
 import * as disk from "./vault";
 import {
   VaultError,
+  type OpenWallet,
   type OpenRequest,
   type Receipt,
   type ScannedCard,
@@ -22,6 +26,7 @@ import {
 
 const MAX_OPEN_REQUESTS = 20;
 const WRONG_PASSPHRASE = "Wrong passphrase, or the wallet data has been changed.";
+const WRONG_ACCOUNT = "Incorrect username or passphrase. Try again.";
 
 export type WalletStatus = "LOADING" | "UNAVAILABLE" | "NO_VAULT" | "LOCKED" | "UNLOCKED";
 
@@ -29,23 +34,32 @@ interface WalletState {
   status: WalletStatus;
   vault: VaultPlain | null;
   key: CryptoKey | null;
+  /** The account that is open or locked now. Null after signing out: the next login names one. */
+  accountId: string | null;
+  username: string | null;
+  /** Set when the wallet locked because of the server. */
+  lockReason: LockReason | null;
   /** Did the browser promise to keep the data (`navigator.storage.persist`)? */
   persisted: boolean | null;
   lastActivity: number;
   hiddenSince: number | null;
-  username: string | null;
+  /** Of the open wallet. */
   receipts: Receipt[];
   failedAttempts: number;
   cooldownUntil: number | null;
   toastMessage: string | null;
 
   init: () => Promise<void>;
-  /** `mailboxes` come with a wallet account (DV-52). */
+  /** `mailboxes` come with a wallet account (DV-52), which is never synced. */
   create: (passphrase: string, username: string, mailboxes?: Record<string, string>) => Promise<void>;
   unlock: (passphrase: string, username: string) => Promise<{ ok: true } | { ok: false; error: string }>;
   lock: () => void;
-  /** Forgets the key and everything decrypted, in every tab. The encrypted wallet stays on the device. */
-  signOut: () => void;
+  /**
+   * Forgets the account and everything decrypted, in every tab. The encrypted wallet stays here. The
+   * memory is empty at once; the promise ends when the name is gone from the device too.
+   */
+  signOut: () => Promise<void>;
+  /** Removes the wallet of this account from this browser. */
   reset: () => Promise<void>;
   /** `insteadOf`: the picture card that this credential replaces. */
   addCredential: (credential: VaultCredential, insteadOf?: string) => Promise<void>;
@@ -73,39 +87,79 @@ export interface ProofInput {
   nonce: string;
 }
 
-const LOCKED = {
-  status: "LOCKED",
+/** Everything in memory that belongs to one account. */
+const CLOSED = {
   vault: null,
   key: null,
+  receipts: [] as Receipt[],
   hiddenSince: null,
   original: null,
-} as const;
+  toastMessage: null,
+};
+const NOBODY = { ...CLOSED, accountId: null, username: null, lockReason: null };
 
-let signOutChannel: BroadcastChannel | null = null;
+/** Tells the other tabs which account is open now; null: none. */
+let accountChannel: BroadcastChannel | null = null;
+const announce = (accountId: string | null) => accountChannel?.postMessage({ accountId });
+let reads = 0;
+
+/** Takes ids out of the wallet for good, on every device. */
+const remove = (vault: VaultPlain, ids: string[]): VaultPlain => {
+  const removed = { ...vault.removed, ...Object.fromEntries(ids.map((id) => [id, true as const])) };
+  const stays = (id: string) => !Object.hasOwn(removed, id);
+  return {
+    ...vault,
+    removed,
+    credentials: vault.credentials.filter((c) => stays(c.id)),
+    scans: vault.scans.filter((s) => stays(s.id)),
+    openRequests: vault.openRequests.filter((r) => stays(r.requestId)),
+    receipts: vault.receipts.filter((r) => stays(r.id)),
+  };
+};
 
 export const useWalletStore = create<WalletState>((set, get) => {
   /** Changes the stored vault; the wallet locks when its data can no longer be opened. */
   async function update(change: (vault: VaultPlain) => VaultPlain): Promise<void> {
-    const { key } = get();
-    if (!key) throw new VaultError("VAULT_LOCKED");
+    const { key, accountId } = get();
+    if (!key || !accountId) throw new VaultError("VAULT_LOCKED");
     try {
-      const vault = await disk.updateVault(key, change);
-      if (get().key === key) set({ vault });
+      show(key, await disk.updateVault(accountId, key, change));
+      if (get().key === key) pushChanges();
     } catch (e) {
-      if (e instanceof VaultError && e.code === "WRONG_PASSPHRASE") get().lock();
+      if (e instanceof VaultError && e.code !== "IDB_UNAVAILABLE" && get().key === key) get().lock();
       throw e;
     }
   }
-  const opened = ({ vault, key }: disk.OpenVault) =>
-    ({
+  const show = (key: CryptoKey, vault: VaultPlain) => {
+    if (get().key === key) set({ vault, receipts: vault.receipts });
+  };
+  const lockFor = (lockReason: LockReason | null) => {
+    if (get().status !== "UNLOCKED") return;
+    followWallet(null);
+    set({ ...CLOSED, status: "LOCKED", lockReason });
+  };
+  connectSync({ show, lock: lockFor });
+
+  /** One account is open at a time: this replaces everything that belonged to another one. */
+  function enter(wallet: OpenWallet): void {
+    const before = get().key && get().accountId;
+    if (before && before !== wallet.id) clearPendingOffer();
+    set({
+      ...CLOSED,
       status: "UNLOCKED",
-      vault,
-      key,
+      vault: wallet.vault,
+      receipts: wallet.vault.receipts,
+      key: wallet.key,
+      accountId: wallet.id,
+      username: wallet.name,
+      lockReason: null,
       lastActivity: Date.now(),
-      hiddenSince: null,
       failedAttempts: 0,
       cooldownUntil: null,
-    }) as const;
+    });
+    announce(wallet.id);
+    followWallet(wallet);
+  }
   const failed = (error: string) => {
     const failedAttempts = get().failedAttempts + 1;
     const wait = failedAttempts >= MAX_FAILED_ATTEMPTS;
@@ -119,91 +173,96 @@ export const useWalletStore = create<WalletState>((set, get) => {
 
   return {
     status: "LOADING",
-    vault: null,
-    key: null,
+    ...NOBODY,
     persisted: null,
     lastActivity: 0,
-    hiddenSince: null,
-    username: null,
-    receipts: [],
     failedAttempts: 0,
     cooldownUntil: null,
-    toastMessage: null,
-    original: null,
 
     init: async () => {
       if (get().status !== "LOADING") return;
+      // Another tab may change the account while this one reads: only the last answer counts.
+      const read = ++reads;
+      const isLast = () => read === reads && get().status === "LOADING";
       try {
-        const exists = await disk.vaultExists();
-        const [username, receipts, persisted] = await Promise.all([
-          disk.readUsername(),
-          disk.listReceipts(),
+        const [{ exists, active }, persisted] = await Promise.all([
+          disk.readDevice(),
           navigator.storage?.persisted().catch(() => null) ?? null,
         ]);
-        if (get().status === "LOADING")
-          set({ status: exists ? "LOCKED" : "NO_VAULT", username, receipts, persisted });
+        if (isLast())
+          set({
+            status: exists ? "LOCKED" : "NO_VAULT",
+            accountId: active?.id ?? null,
+            username: active?.username ?? null,
+            persisted,
+          });
       } catch {
-        set({ status: "UNAVAILABLE" });
+        if (isLast()) set({ status: "UNAVAILABLE" });
       }
     },
 
     create: async (passphrase, username, mailboxes) => {
-      const wallet = await disk.createVault(passphrase, mailboxes);
-      await disk.saveUsername(username);
+      const wallet =
+        !mailboxes && isWalletSyncEnabled()
+          ? await signUp(username, passphrase)
+          : await disk.createVault(username, passphrase, mailboxes);
       const persisted = (await navigator.storage?.persist().catch(() => false)) ?? false;
-      set({ ...opened(wallet), username, persisted, receipts: [] });
+      set({ persisted });
+      enter(wallet);
     },
 
     unlock: async (passphrase, username) => {
       const { cooldownUntil } = get();
       if (cooldownUntil && Date.now() < cooldownUntil)
         return { ok: false, error: "Too many wrong attempts. Wait 30 seconds before trying again." };
-      const expected = get().username;
-      if (expected && username && username.toLowerCase() !== expected.toLowerCase())
-        return failed("Incorrect username or passphrase. Try again.");
+      const locked = get().username;
+      if (locked && username && !disk.sameAccount(username, locked)) return failed(WRONG_ACCOUNT);
+      const name = locked ?? username;
+      if (!name) return failed(WRONG_ACCOUNT);
       try {
-        const wallet = await disk.openVault(passphrase);
-        set({ ...opened(wallet), receipts: await disk.listReceipts() });
+        enter(await openWallet(name, passphrase));
         return { ok: true };
       } catch (e) {
-        if (e instanceof VaultError && e.code === "WRONG_PASSPHRASE") return failed(WRONG_PASSPHRASE);
+        if (e instanceof ApiError) return { ok: false, error: e.message };
+        const code = e instanceof VaultError ? e.code : null;
+        if (code === "NO_WALLET") return failed(WRONG_ACCOUNT);
+        if (code === "WRONG_PASSPHRASE") return failed(locked ? WRONG_PASSPHRASE : WRONG_ACCOUNT);
+        if (code && code !== "IDB_UNAVAILABLE")
+          return { ok: false, error: "Your wallet data could not be read. Nothing was changed." };
         return { ok: false, error: "This browser blocks wallet storage. Use a normal browser window." };
       }
     },
 
-    lock: () => {
-      if (get().status === "UNLOCKED") set(LOCKED);
-    },
+    lock: () => lockFor(null),
 
-    signOut: () => {
+    signOut: async () => {
       clearPendingOffer();
+      followWallet(null);
       // Not LOCKED: that sends the open page to the unlock screen. The next wallet page reads the
-      // device again and finds the locked wallet.
-      set({ ...LOCKED, status: "LOADING", receipts: [], toastMessage: null });
-      signOutChannel?.postMessage("signed-out");
+      // device again and finds the locked wallets.
+      set({ ...NOBODY, status: "LOADING" });
+      // Asked for before the other tabs hear of it, so they read the device after it.
+      const forgotten = disk.forgetActive();
+      announce(null);
+      endSession();
+      await forgotten;
     },
 
     reset: async () => {
-      await disk.deleteWallet();
+      followWallet(null);
+      await disk.removeWallet(get().accountId);
       clearPendingOffer();
-      set({
-        ...LOCKED,
-        status: "NO_VAULT",
-        username: null,
-        receipts: [],
-        failedAttempts: 0,
-        cooldownUntil: null,
-      });
+      set({ ...NOBODY, status: "NO_VAULT", failedAttempts: 0, cooldownUntil: null });
+      announce(null);
+      endSession();
     },
 
     addCredential: (credential, insteadOf) =>
       update((v) => ({
-        ...v,
+        ...remove(v, insteadOf ? [insteadOf] : []),
         credentials: [credential, ...v.credentials],
-        scans: v.scans.filter((s) => s.id !== insteadOf),
       })),
-    removeCredential: (id) =>
-      update((v) => ({ ...v, credentials: v.credentials.filter((c) => c.id !== id) })),
+    removeCredential: (id) => update((v) => remove(v, [id])),
     addScan: async ({ type, fields }) => {
       const { maskNumbers } = await import("@proofpass/attest/browser");
       const card: ScannedCard = {
@@ -218,29 +277,34 @@ export const useWalletStore = create<WalletState>((set, get) => {
       await update((v) => ({ ...v, scans: [card, ...v.scans] }));
     },
     setOriginal: (original) => set({ original }),
-    removeScan: (id) => update((v) => ({ ...v, scans: v.scans.filter((s) => s.id !== id) })),
+    removeScan: (id) => update((v) => remove(v, [id])),
     addOpenRequest: async (request) => {
-      if (get().vault?.openRequests.some((r) => r.requestId === request.requestId)) return;
-      await update((v) => ({
-        ...v,
-        openRequests: [
-          request,
-          ...v.openRequests.filter((r) => Date.parse(r.expiresAt) > Date.now()),
-        ].slice(0, MAX_OPEN_REQUESTS),
-      }));
+      const { requestId } = request;
+      const known = (v: VaultPlain) =>
+        // It was closed here or on another device, and an id that was removed never comes back.
+        Object.hasOwn(v.removed, requestId) || v.openRequests.some((r) => r.requestId === requestId);
+      const { vault } = get();
+      if (vault && known(vault)) return;
+      await update((v) => {
+        if (known(v)) return v;
+        const open = v.openRequests.filter((r) => Date.parse(r.expiresAt) > Date.now());
+        const kept = [request, ...open].slice(0, MAX_OPEN_REQUESTS);
+        const gone = v.openRequests.filter((r) => !kept.includes(r)).map((r) => r.requestId);
+        return { ...remove(v, gone), openRequests: kept };
+      });
     },
     dropOpenRequest: async (requestId) => {
       if (!get().vault?.openRequests.some((r) => r.requestId === requestId)) return;
-      await update((v) => ({
-        ...v,
-        openRequests: v.openRequests.filter((r) => r.requestId !== requestId),
-      }));
+      await update((v) => remove(v, [requestId]));
     },
-    finishRequest: async (receipt) => {
-      await disk.saveReceipt(receipt);
-      set({ receipts: await disk.listReceipts() });
-      await get().dropOpenRequest(receipt.requestId);
-    },
+    // One receipt per request: a second one gets a new id and replaces the first on every device.
+    finishRequest: (receipt) =>
+      update((v) => {
+        const old = v.receipts.filter((r) => r.requestId === receipt.requestId).map((r) => r.id);
+        const rest = remove(v, [receipt.requestId, ...old]);
+        const row = { ...receipt, id: crypto.randomUUID(), createdAt: new Date().toISOString() };
+        return { ...rest, receipts: [row, ...rest.receipts] };
+      }),
 
     // The only place that uses a holder key. The key is imported as non-extractable, signs once
     // and is dropped (DV-31).
@@ -257,14 +321,8 @@ export const useWalletStore = create<WalletState>((set, get) => {
       });
     },
 
-    removeReceipt: async (id) => {
-      await disk.deleteReceipt(id);
-      set({ receipts: await disk.listReceipts() });
-    },
-    clearReceipts: async () => {
-      await disk.clearReceipts();
-      set({ receipts: [] });
-    },
+    removeReceipt: (id) => update((v) => remove(v, [id])),
+    clearReceipts: () => update((v) => remove(v, v.receipts.map((r) => r.id))),
     showToast: (toastMessage) => set({ toastMessage }),
   };
 });
@@ -277,10 +335,17 @@ export const useOpenRequests = () => useWalletStore((s) => s.vault?.openRequests
 
 export const useScans = () => useWalletStore((s) => s.vault?.scans ?? NO_SCANS);
 
-/** Signing out in one tab locks the wallet in the others. */
-function startSignOutChannel(): void {
-  signOutChannel = new BroadcastChannel("proofpass-wallet");
-  signOutChannel.onmessage = () => useWalletStore.getState().lock();
+/** Another tab opened another account, or signed out: this one forgets its own and reads the device. */
+function startAccountChannel(): void {
+  accountChannel = new BroadcastChannel("proofpass-wallet");
+  accountChannel.onmessage = ({ data }: MessageEvent<{ accountId: string | null }>) => {
+    const { accountId, init } = useWalletStore.getState();
+    if (data.accountId !== null && data.accountId === accountId) return;
+    clearPendingOffer();
+    followWallet(null);
+    useWalletStore.setState({ ...NOBODY, status: "LOADING" });
+    void init();
+  };
 }
 
 /** Locks after 5 idle minutes or 60 seconds in a hidden tab, on whichever page the user is. */
@@ -306,5 +371,5 @@ function startAutoLock(): void {
 }
 if (typeof window !== "undefined") {
   startAutoLock();
-  startSignOutChannel();
+  startAccountChannel();
 }

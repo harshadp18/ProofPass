@@ -2192,7 +2192,9 @@ No CORS headers are sent on these routes, so web pages cannot read them. The ext
 | `POST /rekey` | `{keyEpoch}`; ends all other sessions |
 | `POST /logout`, `DELETE /` | 204 |
 
-Cookie: `__Secure-pp_vault`, `Path=/api/v1/vault`, `HttpOnly`, `Secure`, `SameSite=Strict`, one hour.
+Cookie: `__Secure-pp_vault`, `Path=/api/v1/vault`, `HttpOnly`, `Secure`, `SameSite=Strict`, one hour. `GET`, `PUT` and `/rekey` renew the session and the cookie for another hour when they work, up to 12 hours after the login. With the header `x-vault-id` they answer 401 when the session belongs to another vault.
+
+Limits: `/params` 30 a minute and `/signup` 5 an hour per address; failed logins 10 in 15 minutes per name and address, 100 an hour per name, 50 in 15 minutes per address.
 
 ## 8.3 Error code catalogue (`packages/core/src/api/errors.ts`)
 
@@ -2293,6 +2295,8 @@ Each feature lists: flow, frontend (routes, components, state), backend (endpoin
 - Revoking an `OFFERED` credential is not allowed (409); cancel the offer instead.
 
 ## 9.4 F-04 Wallet vault
+
+> DV-80 changes this section: the IndexedDB database has version 2 with one record for each account in the store `wallets`; the plaintext has version 3 with `removed` and `receipts`; a wallet with a username can be a copy of an encrypted vault on the server. `docs/WALLET_SYNC_PLAN.md` holds the design until this section is rewritten.
 
 **Storage** (`lib/wallet/vault.ts`), IndexedDB database `proofpass-wallet`, version 1, object stores:
 - `meta` (key `"vault"`): `{ v: 1, kdf: { name: "PBKDF2", hash: "SHA-256", iterations: 600000, salt: base64url(16 bytes) }, iv: base64url(12 bytes), ciphertext: base64url, createdAt: Iso }`.

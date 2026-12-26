@@ -30,6 +30,8 @@ export const LIMITS = {
   "vault-login": { limit: 10, windowSeconds: 15 * MINUTE },
   /** Failures for one name from everywhere. */
   "vault-login-name": { limit: 100, windowSeconds: 60 * MINUTE },
+  /** Failures from one address for all names. A college shares one address, so it is not lower. */
+  "vault-login-ip": { limit: 50, windowSeconds: 15 * MINUTE },
 } as const;
 export type RateLimitRoute = keyof typeof LIMITS;
 

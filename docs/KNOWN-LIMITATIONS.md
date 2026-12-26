@@ -10,6 +10,12 @@ From SPEC §11.5, as built. Every deviation from the specification is in `DEVIAT
 - While the wallet is unlocked, a script that runs on the platform's own pages could use it. The enforced content security policy, and the absence of raw HTML in the code, are the protection against that.
 - Two verifiers can recognise that they saw the same credential: its public key, dates and status index are always visible.
 
+## Wallet sync (DV-80, not switched on yet)
+
+- After 100 failed logins in an hour a username is blocked at the server for the rest of that hour, wherever they come from. Someone who knows a username and has many addresses can cause this on purpose. A device that already has the wallet still opens it and works, but does not sync until the hour is over; a new device can't log in.
+- After 50 failed logins in 15 minutes from one address, nobody behind that address can log in to the server for the rest of the 15 minutes. A college network can be one address.
+- A wallet that was opened without the server syncs again only after the next unlock, unless its last session is still valid: the passphrase is not kept.
+
 ## Wallet email and Inbox
 
 - Wallet emails exist for the five demo students only (`student001@demo.proofpass` to `student005@demo.proofpass`). There is no public registration, and no mail is sent to these addresses.

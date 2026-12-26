@@ -348,6 +348,8 @@ export const holderSessions = platform.table("holder_sessions", {
     .notNull()
     .references(() => holderVaults.vaultId, { onDelete: "cascade" }),
   expiresAt: ts("expires_at").notNull(),
+  /** Every call renews the session, but never past 12 hours from here. */
+  createdAt: ts("created_at").notNull().defaultNow(),
 });
 
 export const rateLimits = platform.table(

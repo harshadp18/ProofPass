@@ -335,7 +335,7 @@ describe("TP-20 no holder identifier in the platform database", () => {
     const isVault = (n: string) => /^holder_(?:vaults|vault_history|sessions)\./.test(n);
     const names = columns.map((c) => c.name);
     expect(names.filter(isVault).sort()).toEqual([
-      ...["expires_at", "token_hash", "vault_id"].map((c) => `holder_sessions.${c}`),
+      ...["created_at", "expires_at", "token_hash", "vault_id"].map((c) => `holder_sessions.${c}`),
       ...["ciphertext", "iv", "saved_at", "vault_id", "version"].map((c) => `holder_vault_history.${c}`),
       ...["auth_hash", "ciphertext", "created_at", "iv", "key_epoch", "salt", "suite", "updated_at"].map((c) => `holder_vaults.${c}`),
       ...["username_hash", "vault_id", "version", "wrapped_iv", "wrapped_key"].map((c) => `holder_vaults.${c}`),

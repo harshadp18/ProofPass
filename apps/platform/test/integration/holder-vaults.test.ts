@@ -250,6 +250,71 @@ describe("session", () => {
     expect(await rowOf(a)).toBeDefined();
   });
 
+  it("is renewed by every call that works, and ends after 12 hours", async () => {
+    const { a, cookie } = await created();
+    const session = async () =>
+      (
+        await db()
+          .select({
+            left: sql<number>`extract(epoch from ${sessions.expiresAt} - now())::int`,
+            age: sql<number>`extract(epoch from now() - ${sessions.createdAt})::int`,
+          })
+          .from(sessions)
+          .where(eq(sessions.vaultId, a.vaultId))
+      )[0]!;
+    const set = (createdMinutes: number, leftMinutes: number) =>
+      db()
+        .update(sessions)
+        .set({
+          createdAt: sql`now() - make_interval(mins => ${createdMinutes})`,
+          expiresAt: sql`now() + make_interval(mins => ${leftMinutes})`,
+        })
+        .where(eq(sessions.vaultId, a.vaultId));
+    const maxAge = (res: Response) => Number(/Max-Age=(\d+)/.exec(res.headers.get("set-cookie") ?? "")?.[1] ?? -1);
+
+    let version = 1;
+    const calls = [
+      () => get(cookie),
+      () => get(cookie, { "if-none-match": String(version) }),
+      () => put(cookie, version++),
+      () => rekey(cookie, a.authKey).then((r) => r.res),
+    ];
+    for (const work of calls) {
+      await set(50, 10);
+      const res = await work();
+      expect(res.status).toBeLessThan(400);
+      expect(res.headers.get("set-cookie")).toMatch(/^pp_vault=[\w-]{43}; HttpOnly; SameSite=Strict; Path=\/api\/v1\/vault;/);
+      expect(cookieFrom(res)).toBe(cookie);
+      expect(maxAge(res)).toBeGreaterThan(3590);
+      expect((await session()).left).toBeGreaterThan(3590);
+    }
+    // A call that fails renews nothing.
+    await set(50, 10);
+    const failed = await put(cookie, 99);
+    expect([failed.status, maxAge(failed)]).toEqual([409, -1]);
+    expect((await session()).left).toBeLessThanOrEqual(600);
+    // Half an hour before the end only that half hour is left.
+    await set(11 * 60 + 30, 20);
+    expect(maxAge(await get(cookie))).toBeLessThanOrEqual(1800);
+    expect((await session()).left).toBeGreaterThan(1790);
+    expect((await session()).left).toBeLessThanOrEqual(1800);
+    await set(12 * 60, 0);
+    expect((await get(cookie)).status).toBe(401);
+  });
+
+  it("is refused when the wallet means another vault", async () => {
+    const [one, two] = [await created(), await created()];
+    const wrong = { "x-vault-id": two.a.vaultId };
+    const right = { "x-vault-id": one.a.vaultId };
+    const write = (headers: Record<string, string>) =>
+      call(putRoute, "/x", { method: "PUT", cookie: one.cookie, headers, body: { baseVersion: 1, box: box() } });
+    expect((await write(wrong)).status).toBe(401);
+    expect((await get(one.cookie, { ...wrong, "if-none-match": "1" })).status).toBe(401);
+    expect((await rowOf(one.a))!.version).toBe(1);
+    expect((await write(right)).status).toBe(200);
+    expect((await get(one.cookie, right)).status).toBe(200);
+  });
+
   it("is refused for another origin", async () => {
     const { a, cookie } = await created();
     for (const origin of [null, "https://evil.example"]) {
@@ -349,6 +414,24 @@ describe("limits", () => {
         for (let i = 0; i < 10; i++)
           expect((await login(name, randomB64u43(), from(`203.0.113.${ip}`))).status).toBe(401);
       expect((await login(name, randomB64u43(), from("203.0.113.99"))).status).toBe(429);
+    });
+  });
+
+  it("stops one address that tries many names at 50 failures", async () => {
+    const { a } = await created();
+    await withEnv(live, async () => {
+      const at = from("203.0.113.7");
+      // A class behind one address: logins that work are not counted.
+      for (let i = 0; i < 60; i++) expect((await login(a.username, a.authKey, at)).status).toBe(200);
+      const tries = await Promise.all(Array.from({ length: 60 }, () => login(newName(), randomB64u43(), at)));
+      expect(tries.filter((r) => r.status === 401)).toHaveLength(50);
+      expect(tries.filter((r) => r.status === 429)).toHaveLength(10);
+      expect((await login(a.username, a.authKey, at)).status).toBe(429);
+      expect((await login(a.username, a.authKey, from("203.0.113.8"))).status).toBe(200);
+      // What was refused is no failure, so it leaves no count behind.
+      const rows = await db().select().from(rateLimits);
+      expect(rows.find((r) => r.key.startsWith("vault-login-ip:") && r.count > 0)?.count).toBe(50);
+      expect(rows.filter((r) => r.key.startsWith("vault-login:") && r.count > 0)).toHaveLength(50);
     });
   });
 
