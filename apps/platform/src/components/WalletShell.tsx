@@ -126,10 +126,19 @@ export function WalletShell({
   }, [init]);
 
   useEffect(() => {
-    if (!requireUnlock) return;
+    if (!requireUnlock || (status !== "NO_VAULT" && status !== "LOCKED")) return;
+    const page = status === "LOCKED" ? "unlock" : "setup";
     const next = encodeURIComponent(pathname || "/wallet");
-    if (status === "NO_VAULT") router.replace(`/wallet/setup?next=${next}`);
-    else if (status === "LOCKED") router.replace(`/wallet/unlock?next=${next}`);
+    // Another page that was still loading can cancel this navigation: it is tried again until it works.
+    let wait = 2_000;
+    let timer: ReturnType<typeof setTimeout>;
+    const leave = () => {
+      router.replace(`/wallet/${page}?next=${next}`);
+      timer = setTimeout(leave, wait);
+      wait *= 2;
+    };
+    leave();
+    return () => clearTimeout(timer);
   }, [requireUnlock, status, pathname, router]);
 
   const isWallet = pathname === "/wallet";

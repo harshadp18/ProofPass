@@ -1,14 +1,14 @@
 /** Drives the wallet store itself, for what has no screen yet (DV-80, phase 2). */
-import { expect, type Browser, type Page } from "@playwright/test";
+import { devices, expect, type Browser, type Page } from "@playwright/test";
 import type { WalletTestHooks } from "../../src/lib/wallet/test-hooks";
 import { PLATFORM } from "./env";
 import { PASSPHRASE } from "./helpers";
 
 type Hooked = { proofpassTest: WalletTestHooks };
 
-/** A device: its own storage and cookies. */
-export async function device(browser: Browser): Promise<Page> {
-  const context = await browser.newContext({ baseURL: PLATFORM });
+/** A device: its own storage and cookies. A phone also has the size, touch and name of an iPhone. */
+export async function device(browser: Browser, kind: "mac" | "phone" = "mac"): Promise<Page> {
+  const context = await browser.newContext({ ...(kind === "phone" && devices["iPhone 15"]), baseURL: PLATFORM });
   const page = await context.newPage();
   await openWalletPage(page);
   return page;

@@ -1,7 +1,20 @@
 /** TE-58: several accounts in one browser, and the move of a wallet from before (DV-80). Sync on or off. */
 import { expect, test, type Page } from "@playwright/test";
-import { PLATFORM } from "./env";
-import { PASSPHRASE } from "./helpers";
+import { PLATFORM, studentPassword } from "./env";
+import {
+  addMarksheet,
+  createInvite,
+  createWallet,
+  credential,
+  holderName,
+  logIn,
+  openPage,
+  PASSPHRASE,
+  signInIssuer,
+  signInVerifier,
+  signOutOfWallet,
+  unlock,
+} from "./helpers";
 import {
   act,
   addCredential,
@@ -230,4 +243,72 @@ test("TE-58 a wallet from before without a name is kept until someone opens it w
   // It is open now, so it survives a reload (DV-81).
   expect(after.stores.meta!.map((m) => m.key)).toEqual(["active", "reload"]);
   await context.close();
+});
+
+/** The first time a demo student opens their wallet in this browser. */
+async function openStudent(page: Page, email: string): Promise<void> {
+  await page.goto("/wallet/setup?mode=signup");
+  await page.getByLabel("Username").fill(email);
+  await page.getByLabel("Passphrase", { exact: true }).fill(studentPassword());
+  await page.getByRole("button", { name: "Create wallet" }).click();
+  await expect(page.getByRole("heading", { name: "My credentials" })).toBeVisible();
+  await expect(page.getByText("No credentials yet").first()).toBeVisible();
+}
+const inboxLink = (page: Page) => page.getByRole("link", { name: /^Activity \d+$/ });
+
+test("TE-58 one person and two students use one browser, and each finds only their own documents and inbox", async ({
+  browser,
+}) => {
+  test.setTimeout(240_000);
+  const [page, issuer, verifier] = [await openPage(browser), await openPage(browser), await openPage(browser)];
+  const [student, other] = ["student004@demo.proofpass", "student005@demo.proofpass"];
+  await Promise.all([signInIssuer(issuer), signInVerifier(verifier)]);
+  await page.goto("/wallet/setup?mode=signup");
+  await createWallet(page);
+  await expect(page.getByRole("heading", { name: "My credentials" })).toBeVisible();
+  await addMarksheet(page);
+  await signOutOfWallet(page);
+
+  // The student receives a credential in the same browser.
+  await openStudent(page, student);
+  // By its link: other tests issue to the same student, and the inbox shows their offers too.
+  await page.goto((await createInvite(issuer, "004")).link);
+  await unlock(page);
+  await page.getByRole("button", { name: "Add to my wallet" }).click();
+  // The page of the offer has the same heading.
+  await expect(page).toHaveURL(`${PLATFORM}/wallet`);
+  await expect(credential(page, "Student enrolment")).toBeVisible();
+  await expect(credential(page, "Marksheet")).toHaveCount(0);
+  await signOutOfWallet(page);
+
+  // Back to the first person, and then the other way round.
+  await page.goto("/wallet");
+  await logIn(page, holderName(page));
+  await expect(credential(page, "Marksheet")).toBeVisible();
+  await expect(credential(page, "Student enrolment")).toHaveCount(0);
+  await signOutOfWallet(page);
+
+  // A request for the first student is not in the inbox of the second.
+  await verifier.goto("/verify");
+  await verifier.getByRole("heading", { name: "Student discount eligibility" }).click();
+  await verifier.getByLabel("Wallet email (optional)").fill(student);
+  await verifier.getByRole("button", { name: "Create request" }).last().click();
+  await expect(verifier.getByText("Waiting for a response…")).toBeVisible();
+  const inbox = () => page.waitForResponse((r) => new URL(r.url()).pathname === "/api/v1/wallet/inbox" && r.ok());
+  const read = inbox();
+  await openStudent(page, other);
+  await read;
+  await page.getByRole("link", { name: /^Activity/ }).first().click();
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await inbox();
+  await expect(page.getByText("Acme Internships")).toHaveCount(0);
+  await signOutOfWallet(page);
+
+  await page.goto("/wallet");
+  await logIn(page, student, studentPassword());
+  await expect(credential(page, "Student enrolment")).toBeVisible();
+  await expect(credential(page, "Marksheet")).toHaveCount(0);
+  await inboxLink(page).click();
+  await expect(page.getByText("Acme Internships")).toBeVisible();
+  for (const p of [page, issuer, verifier]) await p.context().close();
 });

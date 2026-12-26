@@ -4,16 +4,19 @@ From SPEC §11.5, as built. Every deviation from the specification is in `DEVIAT
 
 ## Wallet
 
-- The wallet lives in one browser profile. Its keys are encrypted in software, not in hardware, and nothing is synchronised: a credential received on one device is not on another one.
-- There is no recovery. If the password is forgotten or the browser storage is cleared, the credentials must be issued again. Password change and reset are not built.
+- The keys of a wallet are encrypted in software, not in hardware. A wallet with a username opens on every device while sync is switched on (DV-80). A wallet email, a wallet without sync, and every wallet while the switch is off live in one browser profile: a credential received there is not on another device.
+- There is no recovery. If the passphrase is forgotten, the credentials must be issued again, also for a synced wallet: the copy on the server can't be opened without it. A wallet without sync is lost too when the browser storage is cleared. The passphrase of a synced wallet can be changed, not reset.
 - A person with a copy of the browser storage can try passwords offline. The key derivation makes each guess slow; a weak password stays weak.
 - While the wallet is unlocked, a script that runs on the platform's own pages could use it. The enforced content security policy, and the absence of raw HTML in the code, are the protection against that.
 - A page reload keeps the wallet open for up to 5 minutes after the last activity (DV-81). Until it is locked, a full copy of the browser profile may open it without the passphrase. On a shared computer, lock the wallet or sign out.
 - With the same wallet open in two tabs, a lock in one of them, also the automatic one, means that the other asks for the passphrase after its next reload.
 - Two verifiers can recognise that they saw the same credential: its public key, dates and status index are always visible.
 
-## Wallet sync (DV-80, not switched on yet)
+## Wallet sync (DV-80, only while the switch is on)
 
+- Someone who steals the database can guess weak passphrases offline.
+- A web app trusts its own server for its code. A hacked deployment could steal a passphrase when it is typed. The content security policy lowers this risk but does not remove it.
+- A server could show an old copy to a brand-new device. Devices that synced before detect this.
 - After 100 failed logins in an hour a username is blocked at the server for the rest of that hour, wherever they come from. Someone who knows a username and has many addresses can cause this on purpose. A device that already has the wallet still opens it and works, but does not sync until the hour is over; a new device can't log in.
 - After 50 failed logins in 15 minutes from one address, nobody behind that address can log in to the server for the rest of the 15 minutes. A college network can be one address.
 - A wallet that was opened without the server syncs again only after the next unlock, unless its last session is still valid: the passphrase is not kept. The wallet then says "Sync paused. Lock and unlock to sync again."

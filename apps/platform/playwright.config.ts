@@ -36,6 +36,11 @@ export default defineConfig({
     actionTimeout: 20_000,
     screenshot: "only-on-failure",
   },
+  projects: [
+    { name: "chromium" },
+    // Two devices with one wallet, in the engine of the iPhone. It needs `playwright install webkit`.
+    { name: "webkit", testMatch: "wallet-sync.spec.ts", use: { ...devices["Desktop Safari"], viewport: { width: 1440, height: 900 } } },
+  ],
   webServer: [
     server(".", PLATFORM, platformEnv()),
     server("../issuer", ISSUER, issuerEnv()),

@@ -60,9 +60,9 @@
 | D-04 | **Library first, behind a gate.** In the first 2 hours of Phase 1, run gate tests G-01 to G-08 (§5.13) against the maintained `@sd-jwt` TypeScript packages (SD-JWT VC package plus its Node and browser hashing/signing helpers, names as given in the library's own documentation at install time). If every gate test passes, `packages/core/src/sdjwt/*` wraps the library. If any fails, implement §5.4–§5.6 directly on `jose` + WebCrypto, and keep the library as an interoperability cross-check. Either way, the behaviour in §5.4–§5.6 is mandatory and tested by the same vectors; ProofPass-specific logic (verification order, registry, status, policy, consent, receipts) is always our own code. Record the gate result in `docs/DEVIATIONS.md`. | Avoid re-implementing protocol machinery when a maintained implementation meets the profile; keep a specified fallback. |
 | D-05 | Status mechanism: IETF Token Status List, pinned to `draft-ietf-oauth-status-list-22` (as built) and recorded in `docs/VERSIONS.md`. 2 bits per entry, 16,384 entries per list. Phase 1 task S-PIN (§5.7.0) checks every detail of §5.7 against the pinned revision before coding. | Native status mechanism for SD-JWT VC; supports revoked and suspended. |
 | D-06 | Onchain: one contract `IssuerRegistry` on Base Sepolia storing issuers, key thumbprints and status-list anchors. No personal data onchain. | Public, tamper-evident issuer trust. |
-| D-07 | Holder key protection: exportable ECDSA P-256 keys stored only inside an AES-256-GCM encrypted vault whose key is derived from the passphrase with PBKDF2-SHA-256 (600,000 iterations, parameters stored with the vault). Private keys are imported into WebCrypto only for the duration of one signing operation and the `CryptoKey` reference is dropped afterwards. This is **not** hardware-backed and **not** XSS-proof: script running in the wallet origin while the vault is unlocked can use the keys. Losing the passphrase or the browser storage permanently loses the credentials (re-issue required). | A non-exportable key cannot be wrapped by the passphrase, so the lock would be cosmetic; with this design nothing can sign while locked. |
+| D-07 | Holder key protection: exportable ECDSA P-256 keys stored only inside an AES-256-GCM encrypted vault whose key is derived from the passphrase with PBKDF2-SHA-256 (600,000 iterations, parameters stored with the vault). Private keys are imported into WebCrypto only for the duration of one signing operation and the `CryptoKey` reference is dropped afterwards. This is **not** hardware-backed and **not** XSS-proof: script running in the wallet origin while the vault is unlocked can use the keys. Losing the passphrase permanently loses the credentials (re-issue required); so does losing the browser storage of a wallet without sync. **With sync (DV-80)** a wallet with a username is encrypted with a random 256-bit vault key. That key is wrapped with a key derived from the passphrase (PBKDF2-SHA-256, 1,000,000 iterations, then HKDF); another key from the same derivation is the auth key, the only one the server sees, and it opens nothing. A page reload does not lock the wallet (DV-81). | A non-exportable key cannot be wrapped by the passphrase, so the lock would be cosmetic; with this design nothing can sign while locked. |
 | D-08 | Fresh holder key per credential. | Reduces cross-credential linkability. |
-| D-09 | Holder activity and receipts are stored only in the wallet (IndexedDB). The server stores verifier-side events with no holder identifier. | Prevents the platform from linking holders to verifiers. |
+| D-09 | Holder activity and receipts are stored only in the wallet, inside its encrypted vault. The server stores verifier-side events with no holder identifier. A synced wallet also has an end-to-end encrypted copy on the platform, which the platform cannot open and which no column connects to a request, a verifier or a wallet email (DV-80). | Prevents the platform from linking holders to verifiers. |
 | D-09a | An **issuer** MAY store a pseudonymous mailbox hash linked to a member it has already issued a credential to (`issuer.wallet_links`, F-24). The **platform** never sees mailbox secrets or hashes. | The issuer already knows the member and the holder key it issued to; direct delivery adds no new linkage on the platform. |
 | D-10 | No AI or ML in any check. Policy evaluation is deterministic code. Decoding a QR code from a picture (F-16, F-26) is deterministic image decoding by `qr-scanner`, and marksheet text is read from the PDF text layer (F-27). OCR only helps the user fill an unverified card on the device. It never supports a verification result. (DV-75) | Predictable, auditable checks. |
 | D-11 | Authentication for issuer admins, verifiers and platform admins: email + password (scrypt), opaque session cookie. No third-party auth. | No external dependency. |
@@ -2296,17 +2296,27 @@ Each feature lists: flow, frontend (routes, components, state), backend (endpoin
 
 ## 9.4 F-04 Wallet vault
 
-> DV-80 changes this section: the IndexedDB database has version 2 with one record for each account in the store `wallets`; the plaintext has version 3 with `removed` and `receipts`; a wallet with a username can be a copy of an encrypted vault on the server; the setup page has one login form for every account; the unlock page has "Use another account" and "Remove this wallet from this browser"; the passphrase of a synced wallet can be changed in Settings. `docs/WALLET_SYNC_PLAN.md` holds the design until this section is rewritten.
+> Rewritten for DV-80 (sync, several accounts in one browser) and DV-81 (reload). The reasons are in `docs/WALLET_SYNC_PLAN.md`.
 
-**Storage** (`lib/wallet/vault.ts`), IndexedDB database `proofpass-wallet`, version 1, object stores:
-- `meta` (key `"vault"`): `{ v: 1, kdf: { name: "PBKDF2", hash: "SHA-256", iterations: 600000, salt: base64url(16 bytes) }, iv: base64url(12 bytes), ciphertext: base64url, createdAt: Iso }`.
-- `receipts` (keyPath `id`): receipt records (F-14), stored in plain form; they contain no claim values and no credential.
+**Storage** (`lib/wallet/vault.ts`), IndexedDB database `proofpass-wallet`, version 2, object stores:
+- `wallets`: one record for each account, under a hash of its name. A wallet of this browser only: `{ v: 1, kdf: { name: "PBKDF2", hash: "SHA-256", iterations: 600000, salt }, iv, ciphertext, createdAt }`. A synced wallet: `{ v: 2, vaultId, suite: 1, salt, keyEpoch, wrapped, seen, rev, dirty, box: { iv, ct } }`; `seen` is the last version of the server that is contained, `dirty` says that the server lacks a change.
+- `meta`: `active` (the account of this browser), `reload` (DV-81), and until its first unlock the wallet of an older version (`vault`, `receiptsOf`).
+- `receipts`: only the plain receipts of an older version, until its owner unlocks the wallet; then they move into the vault.
+
+**Sync** (`vault-core.ts`, `sync.ts`; routes in §8.2.8), only while `NEXT_PUBLIC_WALLET_SYNC_ENABLED` is `true` and never for a wallet email:
+- The passphrase (NFC, never trimmed) and the username give, with the salt of the vault, an auth key and a wrap key (PBKDF2-SHA-256 with 1,000,000 iterations, then HKDF). The server gets the auth key and stores a hash of it. The wrap key opens the random vault key.
+- Every save goes to this browser first and then to the server, which accepts a version only if it follows the last one. Otherwise the wallet merges both and tries again. `removed` keeps a deleted credential from coming back.
+- An older or changed copy from the server is refused. A new passphrase raises `keyEpoch` and ends every other session; the other devices lock and ask for it.
+- Without a session the wallet stays usable and says "Sync paused. Lock and unlock to sync again.", never "Synced".
 
 Vault plaintext (JSON, encrypted as a whole with AES-256-GCM, 12-byte random IV regenerated on every save):
 
 ```ts
 type VaultPlain = {
-  v: 2;                         // v4.2; a v1 vault is upgraded in memory on unlock (mailboxes = {}, openRequests = []) and saved as v2 on the next save
+  v: 3;                         // DV-80; an older vault is upgraded in memory on unlock and saved as v3 on the next save
+  removed: Record<string, true>; // ids that were deleted, so that a merge does not bring them back
+  receipts: Receipt[];          // F-14 History
+  scans: ScannedCard[];         // DV-75, cards from a picture that proves nothing
   mailboxes: Record<string, string>;   // issuer origin → mailbox secret (F-24); never sent anywhere except as x-mailbox-secret to that origin
   openRequests: Array<{         // F-14 Inbox: requests opened but not finished; max 20, oldest dropped
     requestId: string; verifierName: string; verifierDomain: string; purpose: string; expiresAt: string; openedAt: string;
@@ -2335,13 +2345,14 @@ type VaultPlain = {
 - `save(vault)`: re-encrypt with a fresh IV and write.
 - `lock()`: clear the store (set `vault = null`, `key = null`).
 - Auto-lock: after 5 minutes without pointer or key events, and on `visibilitychange` to hidden for longer than 5 minutes (60 s before DV-81). A page reload within these 5 minutes keeps the wallet open (DV-81).
-- `resetWallet()`: delete the IndexedDB database after the user types `DELETE` in a confirmation field.
+- Removal, after the user types `DELETE`: a wallet of this browser only is deleted ("Reset wallet"). A synced one has two actions: "Remove from this device" keeps the copy on the server, and "Delete wallet everywhere", which also needs the passphrase, deletes both. Other accounts of the browser are untouched.
+- Change of passphrase, synced wallets only: the vault key is wrapped again; the content is not encrypted again.
 
 **Zustand store** (`lib/wallet/store.ts`): `{ status: 'NO_VAULT' | 'LOCKED' | 'UNLOCKED', vault: VaultPlain | null, key: CryptoKey | null, persisted: boolean | null, lastActivity: number }` with actions `init()`, `create()`, `unlock()`, `lock()`, `addCredential()`, `removeCredential()`, and (v4.2) `setMailbox(origin, secret)`, `addOpenRequest()`, `removeOpenRequest(requestId)`.
 
 **Routing gate** (`wallet/layout.tsx`): `NO_VAULT` → redirect `/wallet/setup`; `LOCKED` → redirect `/wallet/unlock?next=<path without hash>`; an offer fragment (`#o=…&c=…`) is never put in `?next=`: it is saved in `sessionStorage` key `pp_pending_offer` first (P-7); routes `setup` and `unlock` are exempt.
 
-**UI**: `/wallet/setup` — passphrase + repeat, strength hint (length ≥ 12 recommended), dashed warning card "No recovery. If you forget this passphrase or lose this device, ask your issuers to issue your credentials again." Button "Create wallet". `/wallet/unlock` — passphrase field, "Unlock" button, link "Reset wallet" (to settings reset flow).
+**UI**: `/wallet/setup` — passphrase + repeat, strength hint (length ≥ 12 recommended), dashed warning card "No recovery. If you forget this passphrase or lose this device, ask your issuers to issue your credentials again." Button "Create wallet". For a synced wallet the card says "ProofPass stores an encrypted copy that it cannot read. Nobody can recover a forgotten passphrase." The same page has one login form for every account. `/wallet/unlock` — passphrase field, "Unlock" button, links "Use another account" and "Remove this wallet from this browser".
 
 **Edge cases**: wrong passphrase → inline error; after 5 consecutive failures the button is disabled for 30 s (see `unlock`), and the vault is never deleted or permanently locked; IndexedDB unavailable (private mode in some browsers, `IDB_UNAVAILABLE`) → full-page message "This browser blocks wallet storage. Use a normal browser window."; `persist()` false → settings shows "Your browser may clear wallet data. Install the app to keep it."
 
@@ -3047,7 +3058,7 @@ Each item maps to tests in §12 (traceability in §12.3).
 | S-05 | Nonce and audience bound; one final result per request via the `VERIFYING` lock and guarded finalisation. |
 | S-06 | Status checked on every verification; stale or unavailable status never yields VERIFIED. |
 | S-07 | Policy checked server-side at request creation and wallet-side before consent; security checks not configurable. |
-| S-08 | No personal data onchain; no holder identifiers or mailbox values on the platform; IPs stored only as HMAC hashes; birth dates never leave the issuer (only `ageOver*` facts are issued). |
+| S-08 | No personal data onchain; no readable holder identifiers or mailbox values on the platform (a synced wallet is found by a keyed hash of its username, and its content is encrypted end to end, DV-80); IPs stored only as HMAC hashes; birth dates never leave the issuer (only `ageOver*` facts are issued). |
 | S-09 | Secrets never logged; redacting logger. |
 | S-10 | Offer and claim codes hashed; attempt limits and locks. |
 | S-11 | Wallet vault encrypted; private keys usable only while unlocked; auto-lock; tampered vault data rejected. |

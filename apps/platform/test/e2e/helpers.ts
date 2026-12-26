@@ -25,8 +25,16 @@ export async function openPage(browser: Browser, consoleErrors: string[] = []): 
   return page;
 }
 
+/** WebKit reports a page as loaded before React runs in it. What is typed until then is lost. */
+async function formReady(page: Page): Promise<void> {
+  await page.waitForFunction(() => {
+    const inputs = [...document.querySelectorAll("form input")];
+    return inputs.length > 0 && inputs.every((el) => Object.keys(el).some((key) => key.startsWith("__reactProps")));
+  });
+}
 export async function signIn(page: Page, url: string, email: string, password: string): Promise<void> {
   await page.goto(url);
+  await formReady(page);
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password").fill(password);
   await page.getByRole("button", { name: "Sign in" }).click();
@@ -73,6 +81,8 @@ export async function revokeCredential(issuer: Page, credentialId: string): Prom
 
 /** Fills the wallet setup form that is on the screen. */
 export async function createWallet(holder: Page, username = holderName(holder)): Promise<void> {
+  await holder.getByLabel("Username").waitFor();
+  await formReady(holder);
   await holder.getByLabel("Username").fill(username);
   await holder.getByLabel("Passphrase", { exact: true }).fill(PASSPHRASE);
   await holder.getByLabel("Repeat passphrase").fill(PASSPHRASE);
@@ -90,6 +100,15 @@ export async function createRequest(verifier: Page): Promise<string> {
   return `${PLATFORM}/wallet/r/${id}`;
 }
 
+/** Asks for one fact, without a wallet email, and returns the wallet link. */
+export async function askFor(verifier: Page, policy: RegExp): Promise<string> {
+  await verifier.goto("/verify");
+  await verifier.getByRole("heading", { name: policy }).first().click();
+  await verifier.getByRole("button", { name: "Create request" }).last().click();
+  await expect(verifier.getByText("Waiting for a response…")).toBeVisible();
+  return `${PLATFORM}/wallet/r/${new URL(verifier.url()).pathname.split("/").pop()!}`;
+}
+
 export async function pasteLink(holder: Page, link: string): Promise<void> {
   await holder.getByRole("link", { name: "Scan" }).first().click();
   await holder.getByText("Paste link").click();
@@ -102,6 +121,8 @@ export async function openInWallet(holder: Page, link: string): Promise<void> {
 }
 
 export async function submitPassphrase(page: Page): Promise<void> {
+  await page.getByLabel("Username").waitFor();
+  await formReady(page);
   await page.getByLabel("Username").fill(holderName(page));
   await page.getByLabel("Passphrase", { exact: true }).fill(PASSPHRASE);
   await page.getByRole("button", { name: "Unlock" }).click();
@@ -109,10 +130,34 @@ export async function submitPassphrase(page: Page): Promise<void> {
 /** After "Sign out" the wallet pages show the one login form for every account. */
 export async function logIn(page: Page, username = holderName(page), passphrase = PASSPHRASE): Promise<void> {
   await expect(page.getByRole("heading", { name: "Log in to your wallet" })).toBeVisible();
+  await formReady(page);
   await page.getByLabel("Username or wallet email").fill(username);
   await page.getByLabel("Passphrase", { exact: true }).fill(passphrase);
   await page.getByRole("button", { name: "Log in" }).click();
 }
+/** The wallet stays on the device, and the next person gets an empty login form. */
+export async function signOutOfWallet(page: Page): Promise<void> {
+  await page.getByLabel("Account menu").locator("visible=true").click();
+  await page.getByRole("button", { name: "Sign out" }).locator("visible=true").click();
+  await expect(page).toHaveURL(`${PLATFORM}/`);
+}
+/** Adds the signed demo marksheet to the open wallet. */
+export async function addMarksheet(page: Page): Promise<void> {
+  await page.goto("/wallet/document");
+  await unlock(page);
+  await page.getByRole("tab", { name: "Marksheet" }).click();
+  await page.getByLabel("Signed PDF").setInputFiles("public/demo/marksheet-good.pdf");
+  await page.getByRole("checkbox").check();
+  await page.getByRole("button", { name: "Check document" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Yes, it is mine" }).click();
+  await expect(page.getByRole("heading", { name: "Signature verified" })).toBeVisible();
+  await page.getByRole("button", { name: "Add to my wallet" }).click();
+  await expect(page).toHaveURL(`${PLATFORM}/wallet`);
+  await expect(credential(page, "Marksheet")).toBeVisible();
+}
+/** A credential in the list of the wallet. */
+export const credential = (page: Page, name: "Marksheet" | "Student enrolment") =>
+  page.getByRole("heading", { name, exact: true }).first();
 /** For a tab that must be locked, whatever happened before: only then the passphrase is needed. */
 export async function lockWallet(page: Page): Promise<void> {
   await page.getByLabel("Account menu").locator("visible=true").click();

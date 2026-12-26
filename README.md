@@ -20,7 +20,7 @@ Registry contract: [`0xf9a4941d36F72ead76b6ab007D6379Eb756cD2F3`](https://sepoli
 
 ## What it does
 
-1. **Issue.** The college selects a student and a credential type. The offer appears in the student's wallet; the student accepts it, and the credential is bound to a key that never leaves the browser.
+1. **Issue.** The college selects a student and a credential type. The offer appears in the student's wallet; the student accepts it, and the credential is bound to a key that only this wallet can use.
 2. **Bring a document.** The wallet reads the signed Aadhaar QR code from a photo or the e-Aadhaar PDF, in the browser. The Document Bridge checks the signature of UIDAI, returns a credential and keeps nothing. A signed PDF, such as a marksheet or degree from DigiLocker, is sent to the Bridge as a whole, checked there and not kept. A genuine document from a signer that ProofPass does not know gives a "Signed document" that names the signer and holds no marks.
 3. **Ask.** A verifier selects a purpose, such as "student discount". The request appears in the person's wallet, or is passed on as a link or QR code.
 4. **Share.** The wallet shows who asks and what will be shared. Only the approved facts leave it.
@@ -149,5 +149,5 @@ The integration and browser tests use their own databases and a local chain. Do 
 - A checked document is proven to be authentic, not to belong to the person who uploads it.
 - A photo of a marksheet proves nothing. It is verified only by a signed QR code, and school boards publish no key for theirs; today only the demo board works. OCR only helps the user fill an unverified card on the device. It never supports a verification result.
 - Two genuine class 12 marksheets from DigiLocker pass. Every other kind of signed PDF was tested with invented files only. A genuine file that cannot be read completely gives a credential without marks, name or age.
-- The wallet lives in one browser and has no recovery.
+- Nobody can recover a forgotten passphrase. A wallet with a username has an end-to-end encrypted copy on the server while wallet sync is switched on (DV-80); a wallet email stays in one browser.
 - This is a demonstration on a test network, not a service for real personal data.

@@ -8,16 +8,21 @@ From SPEC §11.3 and §11.4, as built.
 |---|---|---|
 | Fake issuer | Platform-admin registration, onchain registry, key thumbprint checks (steps 5–9) | A malicious platform admin could register a fake issuer (see admin row) |
 | Fake verifier / phishing QR | Admin-approved verifiers, verified domain shown, wallet origin rules, policy check before consent (F-13, §9.8) | A holder who ignores warnings can still approve; lookalike domains are flagged only for punycode |
-| Stolen or copied wallet storage | AES-256-GCM vault, PBKDF2 600k, holder binding prevents use without the key | Offline guessing of weak passphrases; passphrase policy reduces but does not remove this |
+| Stolen or copied wallet storage | AES-256-GCM vault, PBKDF2 600k (1,000k for a synced wallet), holder binding prevents use without the key | Offline guessing of weak passphrases; passphrase policy reduces but does not remove this |
 | Somebody copies the browser profile, or uses the computer, while a wallet is open or was not locked (DV-81) | The wallet key on disk is encrypted with a secret of this tab, which only its `sessionStorage` holds. Both go at a lock, after 5 idle minutes and at the sign-out; a new or copied tab starts locked | A browser may write `sessionStorage` to the disk to restore tabs. Until the wallet is locked, and after a crash or a closed browser until the next visit to the wallet, a full copy of the profile can contain both halves and then opens the wallet **without the passphrase**. The 5 minutes are checked by ProofPass, not by the encryption. Lock the wallet on a shared computer |
 | Malicious QR request (tampered fields) | Request data fetched from the platform by ID, policy hash checked, `responseUri` computed by the wallet | — |
 | Replayed presentation | Nonce, audience, KB-JWT freshness, `VERIFYING` lock, single finalisation | — |
 | Compromised issuer signing key | `markKeyCompromised`, issuer suspension (§6.6) | Credentials signed before detection are accepted until the key is marked |
 | Malicious issuer endpoint (SSRF, huge or slow responses) | safeFetch: registered origin only, IP range checks at connect time, no redirects, size and time limits | — |
 | Database compromise (runtime credential) | Separate runtime roles without DDL, minimal stored data, no holder identifiers, hashed codes | Verification results of the last 30 days are exposed |
+| Somebody gets the encrypted wallets from the server, also the operator (DV-80) | The content is encrypted in the browser; the server never gets the passphrase or a key that opens it. Usernames are stored as a keyed hash | Offline guessing of weak passphrases, one million PBKDF2 rounds for each guess. Whoever has the database **and** `VAULT_INDEX_SECRET` can also test whether a username exists |
+| The platform sends a changed script to the wallet | Nonce CSP, public source code | As for every web app, the page that encrypts comes from the platform. A malicious platform could read the passphrase at the next login. End-to-end encryption protects against a stolen database, not against that |
+| Somebody guesses the passphrase of a synced wallet online | 10 wrong tries in 15 minutes for a name from one address, 100 an hour for a name, 50 in 15 minutes for an address; the same answer for an unknown name | A weak passphrase; somebody can block a name on purpose for an hour (`KNOWN-LIMITATIONS.md`) |
+| The server returns an old, changed or foreign copy of a wallet | Id, version and place are authenticated with the content; a version older than the last one is refused; `x-vault-id` prevents a write into another wallet | On a new device there is nothing to compare with: it accepts the newest copy that the server shows. A device that never comes online again does not learn of a new passphrase |
+| A stolen session cookie of a vault | `HttpOnly`, `SameSite=Strict`, only for `/api/v1/vault`, 1 hour, at most 12; ends with a new passphrase | The thief can read the encrypted copy and overwrite it, not open it. The last five versions are kept |
 | XSS in the wallet | Nonce CSP, no inline scripts, React escaping, no `dangerouslySetInnerHTML`, dependency audit (`pnpm audit --prod` in Phase 8) | While unlocked, also after a reload, injected script could sign presentations and read both halves of the key (DV-81) |
 | Malicious or careless administrator | Least-privilege roles, audit log, delayed two-step admin transfer on the contract | Admins remain trusted; no two-person control |
-| Compromised platform app | Cannot forge credentials or issuer signatures; cannot read wallets | Can show a false result to a verifier, register fake issuers, or approve fake verifiers |
+| Compromised platform app | Cannot forge credentials or issuer signatures; cannot read the stored wallets | Can show a false result to a verifier, register fake issuers, or approve fake verifiers |
 | Compromised issuer app | Limited to its own credentials; platform still checks onchain key authorisation | Can issue false credentials for that issuer until suspended |
 | Compromised holder device | — | Outside ProofPass's protection; a compromised device undermines the wallet |
 | Chain RPC unavailable or lying | Two providers with fallback; fail closed as UNABLE_TO_VERIFY | A single malicious RPC could return wrong data; mitigated only by provider choice |
@@ -51,6 +56,6 @@ From SPEC §11.3 and §11.4, as built.
 | Verifier identity | `platform.verifiers` | Platform admin, verifier (domain proof) |
 | Verification request state and results | `platform.verification_requests` | Platform app only |
 | Policies | `platform.policies` (seeded) | Seed/migration only |
-| Credentials and holder keys | Holder's wallet | Holder |
+| Credentials and holder keys | Holder's wallet; the copy on the server is only a store (DV-80) | Holder |
 | Contract calls | Platform app (`registerIssuer`, `setIssuerActive`, `setIssuerController`, admin-side `markKeyCompromised`); issuer app (`addKey`, `retireKey`, `markKeyCompromised`, `setStatusAnchor`) | — |
 | Database schemas | `pp_issuer` → `issuer` only; `pp_platform` → `platform` only; `pp_migrator` → both, migrations and seed only | — |

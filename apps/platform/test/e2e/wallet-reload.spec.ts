@@ -1,7 +1,7 @@
 /** TE-61: a page reload does not lock the wallet, and everything else still does (DV-81). Sync on or off. */
 import { expect, test, type Page } from "@playwright/test";
 import { PLATFORM } from "./env";
-import { lockWallet, PASSPHRASE } from "./helpers";
+import { credential, lockWallet, PASSPHRASE } from "./helpers";
 import { act, addCredential, create, device, dump, look, openWalletPage, uniqueName, unlockAs } from "./wallet-hooks";
 
 const KEY = "pp_reload";
@@ -222,3 +222,23 @@ test("TE-61 signing out, another account and removing a wallet delete both halve
   expect(await look(other)).toMatchObject({ ...LOCKED, username: null });
   await page.context().close();
 });
+
+for (const late of ["before", "after"] as const)
+  test(`TE-61 a lock while another page is still loading leads to the unlock page: it arrives ${late} the unlock page`, async ({
+    browser,
+  }) => {
+    const page = await device(browser);
+    await openOne(page);
+    await page.goto("/wallet");
+    await expect(credential(page, "Student enrolment")).toBeVisible();
+    const slow = (part: string, ms: number) =>
+      page.route(new RegExp(`/wallet/${part}.*_rsc`), async (route) => {
+        await new Promise((done) => setTimeout(done, ms));
+        await route.continue().catch(() => undefined);
+      });
+    await slow("credentials/", late === "before" ? 700 : 2_000);
+    await slow("unlock", late === "before" ? 1_500 : 0);
+    await credential(page, "Student enrolment").click();
+    await lockWallet(page);
+    await page.context().close();
+  });

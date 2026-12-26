@@ -21,12 +21,15 @@ From SPEC §11.2, as built. Nothing personal is written to the blockchain.
 | Extension request: site origin and time | `platform.verification_requests` | Platform (server only) | Site origin nulled after 24 h (at the next daily run, so at most 48 h); row deleted after 30 days |
 | Extension flow data (`state`, `nonce`, tab id) | `chrome.storage.session` | The extension | Deleted when the flow ends or Chrome closes |
 | Issued credential snapshot and status index | `issuer.credentials` | Issuer admins | While the issuer keeps the record; this build has no deletion UI (demo database is discarded after the event) |
-| Credential, holder keys, mailbox secrets, opened requests | Holder's browser (encrypted vault) | Holder only | Until the holder removes them or clears storage |
+| Credential, holder keys, mailbox secrets, opened requests | Holder's browser (encrypted vault). A synced wallet: also the row below | Holder only | Until the holder removes them or clears storage |
+| Synced wallet (DV-80): everything in the vault, encrypted in the browser before it is sent; a keyed hash of the username; salt and a hash of the auth key; size, version and times | `platform.holder_vaults`, with the last five versions in `platform.holder_vault_history` | Nobody can read the content without the passphrase. The platform sees that a wallet exists, how large it is and when it changes, but not whose it is | Until "Delete wallet everywhere". "Remove from this device" keeps it |
+| Session of a synced wallet: hash of a token | `platform.holder_sessions` | Nobody through the app | 1 hour after the last use, at most 12 hours. The cookie goes to the vault routes only, never with a request, a proof or the inbox |
+| Wallet key for a page reload (DV-81), encrypted | Holder's browser, one half in IndexedDB and one in the tab | Holder only | Until the lock, the sign-out or 5 idle minutes |
 | Disclosed claims and outcome | `platform.verification_requests` | The requesting verifier | 30 days, then deleted (§7.3) |
 | Verifier and admin account data, also from sign-up (name, email, organisation, domain, password hash) | `platform.users`, `platform.verifiers`, `issuer.admins` | Platform or issuer admins | Demo duration |
 | Hashed IP rate-limit keys | `*.rate_limits` | Nobody through the app | 1 day |
 | Server logs | Vercel logs | Operators | Vercel's default retention; contain no secrets, codes, nonces or credentials (§4.4) |
-| Proof receipts | Holder's browser | Holder only | Until deleted by the holder |
+| Proof receipts | Holder's encrypted vault; in the encrypted copy of a synced wallet too | Holder only | Until deleted by the holder |
 | Issuer registry entries | Base Sepolia | Public | Permanent; contain no personal data |
 
 ## What remains observable
@@ -35,4 +38,4 @@ The platform sees request timing and network metadata at the moment a wallet fet
 
 ## Wallet email
 
-The wallet email (DV-52) is a delivery address, not an identity. The wallet derives one secret for each server from the password with PBKDF2 (600,000 rounds), and each server stores only a SHA-256 hash of its own secret. The password, the vault and the credentials never leave the browser. A verifier that enters an unknown address gets the same answer as for a known one. While a request to a wallet email is open, the platform can see which account it is for; this is a change from the original design, where the platform knew no holder at all. People without a wallet email use the link or the QR code as before, and nothing about them is stored.
+The wallet email (DV-52) is a delivery address, not an identity. The wallet derives one secret for each server from the password with PBKDF2 (600,000 rounds), and each server stores only a SHA-256 hash of its own secret. The password never leaves the browser. A wallet with a wallet email is never synced, so its vault and credentials stay in this browser too. A verifier that enters an unknown address gets the same answer as for a known one. While a request to a wallet email is open, the platform can see which account it is for; this is a change from the original design, where the platform knew no holder at all. People without a wallet email use the link or the QR code as before; the platform stores nothing about them that it can read. If such a wallet is synced, there is one encrypted copy, and nothing connects it to the requests that the wallet answers.
