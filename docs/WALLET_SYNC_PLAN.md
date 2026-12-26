@@ -208,7 +208,7 @@ CREATE TABLE platform.holder_sessions (
 - `PUT` is one transaction with `UPDATE ... WHERE vault_id = $1 AND version = $2`. No row changed means 409. Copy the old blob to history and keep five.
 - Username rule on **both** sides, from one function in `packages/core`: NFKC, trim, remove a leading `@`, lower case, then `^[a-z0-9][a-z0-9._-]{1,30}[a-z0-9]$`. The server rejects a name that is not already normal. My first prototype failed here: "Harshad.P" and "harshad.p" became two accounts.
 - Use `secretHashHex` for tokens and compare hashes in constant time. Insert with `onConflictDoNothing`, so that no database error text contains a hash.
-- Limits, keyed by `username_hash`, never by the plain name: `/params` 30 per minute per IP; `/signup` 5 per hour per IP; `/login` 10 failures per 15 minutes per name **and** IP, and 100 per hour per name. Do not reuse `assertAccountNotLocked`: it would let a stranger lock someone out.
+- Limits, keyed by `username_hash`, never by the plain name: `/params` 30 per minute per IP; `/signup` 30 per hour per IP; `/login` 10 failures per 15 minutes per name **and** IP, and 100 per hour per name. Do not reuse `assertAccountNotLocked`: it would let a stranger lock someone out.
 - `housekeeping()` deletes expired `holder_sessions`. `resetDemo()` does not touch the three tables. Write no audit rows for vault calls, because they would record a person's activity.
 
 ## Phase 2: Client crypto and sync

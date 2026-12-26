@@ -2194,7 +2194,7 @@ No CORS headers are sent on these routes, so web pages cannot read them. The ext
 
 Cookie: `__Secure-pp_vault`, `Path=/api/v1/vault`, `HttpOnly`, `Secure`, `SameSite=Strict`, one hour. `GET`, `PUT` and `/rekey` renew the session and the cookie for another hour when they work, up to 12 hours after the login. With the header `x-vault-id` they answer 401 when the session belongs to another vault.
 
-Limits: `/params` 30 a minute and `/signup` 5 an hour per address; failed logins 10 in 15 minutes per name and address, 100 an hour per name, 50 in 15 minutes per address.
+Limits: `/params` 30 a minute and `/signup` 30 an hour per address; failed logins 10 in 15 minutes per name and address, 100 an hour per name, 50 in 15 minutes per address.
 
 ## 8.3 Error code catalogue (`packages/core/src/api/errors.ts`)
 

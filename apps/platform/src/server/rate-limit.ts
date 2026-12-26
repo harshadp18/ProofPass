@@ -25,7 +25,7 @@ export const LIMITS = {
   "ext-result": { limit: 30, windowSeconds: MINUTE },
   "ext-global": { limit: 300, windowSeconds: MINUTE },
   "vault-params": { limit: 30, windowSeconds: MINUTE },
-  "vault-signup": { limit: 5, windowSeconds: 60 * MINUTE },
+  "vault-signup": { limit: 30, windowSeconds: 60 * MINUTE },
   /** Failures for one name from one address. */
   "vault-login": { limit: 10, windowSeconds: 15 * MINUTE },
   /** Failures for one name from everywhere. */

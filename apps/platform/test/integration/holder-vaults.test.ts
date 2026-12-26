@@ -445,10 +445,10 @@ describe("limits", () => {
     expect(await rowOf(a)).toBeDefined();
   });
 
-  it("allows 30 questions for a salt a minute and 5 sign-ups an hour per address", async () => {
+  it("allows 30 questions for a salt a minute and 30 sign-ups an hour per address", async () => {
     const asked = await Promise.all(Array.from({ length: 31 }, () => params(newName())));
     expect(asked.filter((r) => r.status === 429)).toHaveLength(1);
-    for (let i = 0; i < 5; i++) expect((await signup(account())).status).toBe(201);
+    for (let i = 0; i < 30; i++) expect((await signup(account())).status).toBe(201);
     const a = account();
     expect((await signup(a)).status).toBe(429);
     expect(await rowOf(a)).toBeUndefined();
